@@ -91,7 +91,7 @@ Private Sub OpenPicked()
         Case "t": key = "review": tv = "ReviewTaskID"
         Case "q": key = "approvals": tv = "ApprovalsQuestionID"
         Case "x": key = "approvals": tv = "ApprovalsExamID"
-        Case "r": key = "qedit"
+        Case "r": key = "qedit": TempVars("EditQuestionID") = n   ' PageAllowed("qedit") reads it
         Case Else: Exit Sub
     End Select
     If Not PageAllowed(key) Then

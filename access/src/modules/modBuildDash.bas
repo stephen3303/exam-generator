@@ -49,7 +49,7 @@ End Function
 ' everything waiting on the person, the longest waiting first, with Open,
 ' and the recent activity on the right. The tiles' values are set in code.
 Public Sub Build_pgDash()
-    Dim c As Control, y As Long, h As Long, tw As Long, i As Long, x As Long, mw As Long
+    Dim c As Control, y As Long, h As Long, tw As Long, i As Long, x As Long, mw As Long, d As Object
     Dim tiles As Variant, labels As Variant, glyphs As Variant
     NewForm "", 0, PAGE_W, PAGE_H
     Ev F, "OnLoad"
@@ -77,10 +77,14 @@ Public Sub Build_pgDash()
 
     x = PAGE_PAD + mw + px(12)
     Card "Activity", "Recent activity", x, y, SIDE_W, h, , 1, 2
+    Set d = NamesNow()   ' the card's contents move with it (AnchorSince)
     GridHeaders "hdrActivity", ActivityCols(), x + px(16), y + px(40), w:=SIDE_W - px(32)
+    Set d = AnchorSince(d, 1, 0)
     Set c = SubF("sfActivity", "subGridActivity", x + px(16), y + px(62), SIDE_W - px(32), h - px(78)): Anchor c, 1, 2
+    Set d = AnchorSince(d, 1, 2)
     EmptyState "emptyActivity", x + px(16), y + px(70), SIDE_W - px(32), "E81C", "No activity yet", _
         "Saves, approvals and exams generated show here as they happen."
+    Set d = AnchorSince(d, 1, 0)
     SaveForm "pgDash"
 End Sub
 
@@ -94,7 +98,7 @@ End Sub
 ' the picked topic's references on the right. Print and Export take the
 ' topics table.
 Public Sub Build_pgStats()
-    Dim c As Control, x As Long, y As Long, h As Long, tw As Long, i As Long, mw As Long
+    Dim c As Control, x As Long, y As Long, h As Long, tw As Long, i As Long, mw As Long, d As Object
     Dim tiles As Variant, labels As Variant, glyphs As Variant
     NewForm "", 0, PAGE_W, PAGE_H
     Ev F, "OnLoad"
@@ -138,10 +142,14 @@ Public Sub Build_pgStats()
 
     x = PAGE_PAD + mw + px(12)
     Card "Refs", "References", x, y, SIDE_W, h, , 1, 2
+    Set d = NamesNow()   ' the card's contents move with it (AnchorSince)
     GridHeaders "hdrRefs", StatRefCols(), x + px(16), y + px(40), w:=SIDE_W - px(32), sortSf:="sfRefs"
+    Set d = AnchorSince(d, 1, 0)
     Set c = SubF("sfRefs", "subGridStatRefs", x + px(16), y + px(62), SIDE_W - px(32), h - px(78)): Anchor c, 1, 2
+    Set d = AnchorSince(d, 1, 2)
     EmptyState "emptyRefs", x + px(16), y + px(62), SIDE_W - px(32), "E8F1", "No references", _
         "Pick a topic to see which references its questions cite."
+    Set d = AnchorSince(d, 1, 0)
     SaveForm "pgStats"
 End Sub
 

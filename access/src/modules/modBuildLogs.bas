@@ -88,6 +88,7 @@ Public Sub Build_pgAdmLogs()
     c.ControlTipText = "Copy the whole entry, to paste into an email or a report"
     Set c = Lbl("lblDetailEmpty", "Pick an entry in the list to see all of it here.", fx, y + px(120), fw, px(20), 9, False, _
         CLR_MUTED_FG)
+    Anchor c, 1, 0
     c.TextAlign = 2
     SaveForm "pgAdmLogs"
 End Sub

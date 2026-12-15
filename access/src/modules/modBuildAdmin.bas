@@ -49,7 +49,7 @@ End Sub
 ' listed on the left, and the open person's switches (access, admin and the
 ' four roles) are on the right; each switch saves at once.
 Public Sub Build_pgAdmPeople()
-    Dim c As Control, i As Long, cw As Long, x As Long, y As Long, h As Long, fx As Long, fw As Long
+    Dim c As Control, i As Long, cw As Long, x As Long, y As Long, h As Long, fx As Long, fw As Long, d As Object
     Dim codes As Variant, titles As Variant, tg As Variant, caps As Variant, subs As Variant
     NewForm "", 0, PAGE_W, PAGE_H
     Ev F, "OnLoad"
@@ -84,6 +84,7 @@ Public Sub Build_pgAdmPeople()
     ' The open person.
     x = DetailX(): fx = x + px(16): fw = DETAIL_W - px(32)
     Card "Detail", "Person", x, y, DETAIL_W, h, , 1, 2
+    Set d = NamesNow()   ' the detail's contents move with the card (AnchorSince)
     Lbl "lblName", "", fx, y + px(44), fw, px(24), 11, True
     Lbl "lblWho", "", fx, y + px(68), fw, px(18), 9, False, CLR_MUTED_FG
     tg = Array("tgActive", "tgAdmin", "tgSME", "tgDH", "tgXO", "tgSM")
@@ -99,6 +100,7 @@ Public Sub Build_pgAdmPeople()
     Lbl "lblTopics", "", fx, y + px(342), fw, px(52), 9, False, CLR_MUTED_FG
     Set c = Lbl("lblDetailEmpty", "Pick someone in the list to see their roles.", fx, y + px(120), fw, px(20), _
         9, False, CLR_MUTED_FG)
+    Set d = AnchorSince(d, 1, 0)
     c.TextAlign = 2
     SaveForm "pgAdmPeople"
 End Sub
@@ -199,7 +201,7 @@ End Function
 ' description), its SMEs with a picker to add one, and an alert with its
 ' approved questions against what the rule needs.
 Public Sub Build_pgAdmTopics()
-    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, sy As Long, ay As Long
+    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, sy As Long, ay As Long, d As Object
     NewForm "", 0, PAGE_W, PAGE_H
     Ev F, "OnLoad"
     PageHeader "Admin: Topics", "The subjects questions are written in, how many questions each gets on an exam " & _
@@ -213,6 +215,7 @@ Public Sub Build_pgAdmTopics()
     ' The open topic.
     x = DetailX(): fx = x + px(16): fw = DETAIL_W - px(32)
     Card "Detail", "Topic", x, y, DETAIL_W, h, , 1, 2
+    Set d = NamesNow()   ' the detail's contents move with the card (AnchorSince)
     Set c = Btn("btnMore", "More", x + DETAIL_W - px(16) - px(72), y + px(8), px(72), px(28), "ghost"): Anchor c, 1, 0
     c.ControlTipText = "Turn the topic off or on, or delete it (or right-click its row)"
     Set c = SubF("sfDetail", "", fx, y + px(40), fw, px(206)): Anchor c, 1, 0
@@ -228,8 +231,11 @@ Public Sub Build_pgAdmTopics()
     c.ControlTipText = "Make the picked person an SME of this topic"
     Set c = Btn("btnRemoveSME", "Remove", fx + px(264), sy + px(18), px(64), px(30), "ghost")
     c.ControlTipText = "Take the selected SME off this topic"
+    Set d = AnchorSince(d, 1, 0)
     SubF "sfSMEs", "subGridSMEs", fx, sy + px(56), fw, ay - px(8) - (sy + px(56))
+    Set d = AnchorSince(d, 1, 2)
     Alert "alSupply", fx, ay, fw, px(56)
+    Set d = AnchorSince(d, 1, 1)
     SaveForm "pgAdmTopics"
 End Sub
 
@@ -289,7 +295,7 @@ End Sub
 ' Add topic and Change open dlgTemplateTopic; the arrows move the selected
 ' topic; Remove takes it off.
 Public Sub Build_pgAdmTemplates()
-    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, ty As Long, btnY As Long
+    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, ty As Long, btnY As Long, d As Object
     NewForm "", 0, PAGE_W, PAGE_H
     Ev F, "OnLoad"
     PageHeader "Admin: Templates", "Each kind of exam: the topics it covers, in order, and how many questions " & _
@@ -303,6 +309,7 @@ Public Sub Build_pgAdmTemplates()
     ' The open template.
     x = DetailX(): fx = x + px(16): fw = DETAIL_W - px(32)
     Card "Detail", "Template", x, y, DETAIL_W, h, , 1, 2
+    Set d = NamesNow()   ' the detail's contents move with the card (AnchorSince)
     Set c = Btn("btnMore", "More", x + DETAIL_W - px(16) - px(72), y + px(8), px(72), px(28), "ghost"): Anchor c, 1, 0
     c.ControlTipText = "Copy the template, or delete it (or right-click its row)"
     Set c = SubF("sfDetail", "", fx, y + px(40), fw, px(150)): Anchor c, 1, 0
@@ -316,7 +323,9 @@ Public Sub Build_pgAdmTemplates()
     Set c = Lbl("lblTotal", "", fx + px(180), ty, fw - px(180), px(16), 9, False, CLR_MUTED_FG)
     c.TextAlign = 3
     GridHeaders "hdrTopics", TplTopicCols(), fx, ty + px(22), w:=fw
+    Set d = AnchorSince(d, 1, 0)
     SubF "sfTopics", "subGridTplTopics", fx, ty + px(44), fw, btnY - px(8) - (ty + px(44))
+    Set d = AnchorSince(d, 1, 2)
     Set c = Btn("btnAddTopic", "Add topic", fx, btnY, px(96), px(28), "outline")
     c.ControlTipText = "Add a topic to this template"
     Set c = Btn("btnChange", "Change", fx + px(104), btnY, px(72), px(28), "ghost")
@@ -325,6 +334,7 @@ Public Sub Build_pgAdmTemplates()
     GlyphBtn "btnDown", &HE70D, "Move the selected topic down", fx + px(220), btnY
     Set c = Btn("btnRemove", "Remove", fx + px(256), btnY, px(72), px(28), "ghost")
     c.ControlTipText = "Take the selected topic off this template"
+    Set d = AnchorSince(d, 1, 1)
     SaveForm "pgAdmTemplates"
 End Sub
 

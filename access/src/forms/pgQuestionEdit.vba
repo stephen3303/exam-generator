@@ -743,7 +743,7 @@ End Sub
 Private Sub SaveClicked()
     Dim wasNew As Boolean, oldVer As Long
     If m_noRight Then
-        KitMsgBox "Only its author or an SME on its topic can change " & Called() & ".", vbInformation, MSG_TITLE
+        KitMsgBox QuestionWriteProblem(m_id), vbInformation, MSG_TITLE
         Exit Sub
     End If
     If m_readOnly Then
@@ -892,7 +892,7 @@ Private Sub ShowState()
                 If Len(why) > 110 Then why = Left$(why, 107) & "..."    ' the whole reason is in the tip and in History
                 s = s & IIf(Len(why) > 0, " " & why, " See History for why.") & " Change it and submit it again."
         End Select
-        If m_noRight Then s = s & " Only its author or an SME on its topic can change it."
+        If m_noRight Then s = s & " " & QuestionWriteProblem(m_id)
     End If
     If Not m_readOnly And IsDirty() Then s = s & "  Unsaved changes."
     Me.lblSubtitle.Caption = s
