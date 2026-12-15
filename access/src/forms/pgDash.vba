@@ -95,7 +95,7 @@ Private Sub OpenPicked()
         Case Else: Exit Sub
     End Select
     If Not PageAllowed(key) Then
-        If Len(tv) > 0 Then TempVars(tv) = Null
+        If Len(tv) > 0 Then TempVars(tv) = Null Else TempVars("EditQuestionID") = Null
         KitMsgBox "Your roles changed since you signed in. Close Exam Generator and open it again.", vbInformation, "Dashboard"
         Exit Sub
     End If

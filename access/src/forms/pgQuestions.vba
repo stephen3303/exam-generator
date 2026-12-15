@@ -264,7 +264,7 @@ Public Sub GridClick(ByVal grid As String, ByVal dbl As Boolean)
         Case "sfList"
             id = Nz(Me.sfList.Form.txtSel, 0)
             ShowQuestion id
-            If dbl And id <> 0 And HasRole("SME") Then EditQuestion id, False
+            If dbl And id <> 0 Then If HasRole("SME") Or IsOwnQuestion(id) Then EditQuestion id, False
         Case "sfRefs"
             id = Nz(Me.sfRefs.Form.txtSel, 0)
             If id = m_rid Then Exit Sub

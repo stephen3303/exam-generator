@@ -69,7 +69,7 @@ Private m_skipShown As Boolean   ' TellAdminSkipped has shown its notice in this
 '         (qedit: an SME, or the author of the question it is opening, who sees
 '         it read only unless they may change it: QuestionWriteProblem)
 ' Returns True for every page in a UI-only build (no data file).
-' Errors: none.
+' Errors: the engine's (qedit reads the question's author).
 Public Function PageAllowed(ByVal key As String) As Boolean
     If Not DataLinked() Then PageAllowed = True: Exit Function
     Select Case key

@@ -87,7 +87,7 @@ Public Function Shortcut(ByVal action As String) As Boolean
             SaveClicked
             Shortcut = True
         Case SHORTCUT_NEW
-            If CanLeave() Then LoadQuestion 0, False
+            NewQuestion
             Shortcut = True
     End Select
     Exit Function
@@ -157,18 +157,27 @@ Private Sub btnMore_Click()
         If Not CanWriteQuestion(m_id) Then canNew = False: canDel = False
     End If
     Select Case KitMenu(Me.btnMore, IIf(IsDirty() And Not m_readOnly, "", "~") & "undo|Undo changes|E7A7", _
-            IIf(canNew, "", "~") & "newver|Edit as new version|E70F", "new|New question|E710", _
+            IIf(canNew, "", "~") & "newver|Edit as new version|E70F", IIf(CanWriteQuestion(0), "", "~") & "new|New question|E710", _
             IIf(m_key <> 0, "", "~") & "hist|History|E81C", "-", _
             IIf(canDel, "", "~") & "del|!Delete draft|E74D")
         Case "undo": UndoChanges
         Case "newver": LoadQuestion m_id, True
-        Case "new": If CanLeave() Then LoadQuestion 0, False
+        Case "new": NewQuestion
         Case "hist": RunDialog "dlgHistory", "key=" & m_key
         Case "del": DeleteThis
     End Select
     Exit Sub
 Err_Handler:
     HandleError "pgQuestionEdit.btnMore_Click", m_id
+End Sub
+
+' A blank question, when this person may write one (an SME) and the one
+' open can be left.
+Private Sub NewQuestion()
+    Dim problem As String
+    problem = QuestionWriteProblem(0)
+    If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: Exit Sub
+    If CanLeave() Then LoadQuestion 0, False
 End Sub
 
 ' ---------------------------------------------------------------------------
@@ -705,6 +714,7 @@ Private Sub LoadQuestion(ByVal qid As Long, ByVal asNewVersion As Boolean)
     ' it (not its author, nor an SME on its topic). Save checks again.
     m_noRight = False
     If m_id <> 0 And StatusEditable(m_status) Then m_noRight = Not CanWriteQuestion(m_id)
+    If m_id = 0 And m_baseId = 0 Then m_noRight = Not CanWriteQuestion(0)   ' a blank one: SMEs only
     m_readOnly = (m_id <> 0 And Not StatusEditable(m_status)) Or m_noRight
     m_stamp = LastQuestionAudit(m_key)
     m_workDirty = False
@@ -741,9 +751,11 @@ Private Sub UndoChanges()
 End Sub
 
 Private Sub SaveClicked()
-    Dim wasNew As Boolean, oldVer As Long
+    Dim wasNew As Boolean, oldVer As Long, problem As String
     If m_noRight Then
-        KitMsgBox QuestionWriteProblem(m_id), vbInformation, MSG_TITLE
+        problem = QuestionWriteProblem(m_id)
+        If Len(problem) = 0 Then problem = "Your roles changed since you opened " & Called() & ". Open it again to change it."
+        KitMsgBox problem, vbInformation, MSG_TITLE
         Exit Sub
     End If
     If m_readOnly Then
@@ -890,7 +902,7 @@ Private Sub ShowState()
                 why = RejectionText(m_id)
                 tip = why
                 If Len(why) > 110 Then why = Left$(why, 107) & "..."    ' the whole reason is in the tip and in History
-                s = s & IIf(Len(why) > 0, " " & why, " See History for why.") & " Change it and submit it again."
+                s = s & IIf(Len(why) > 0, " " & why, " See History for why.") & IIf(m_noRight, "", " Change it and submit it again.")
         End Select
         If m_noRight Then s = s & " " & QuestionWriteProblem(m_id)
     End If
