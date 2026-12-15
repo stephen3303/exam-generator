@@ -82,7 +82,7 @@ End Sub
 ' Enter as a new line, and Esc there didn't reach Cancel).
 Private Sub Form_KeyDown(KeyCode As Integer, Shift As Integer)
     On Error GoTo Err_Handler
-    If KeyCode = vbKeyEscape Then
+    If KeyCode = vbKeyEscape And Me.ActiveControl.Name <> "cboTopic" Then   ' Esc there closes its list
         KeyCode = 0
         btnCancel_Click
     End If

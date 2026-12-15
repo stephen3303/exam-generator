@@ -884,7 +884,7 @@ Private Sub ShowState()
     Dim s As String, stepCode As String, why As String, tip As String
     If m_key = 0 Then
         s = "New question, not saved yet."
-        If m_noRight Then s = s & " " & QuestionWriteProblem(0)
+        If m_noRight Then s = s & " Only an SME can write one.": tip = QuestionWriteProblem(0)
     ElseIf m_baseId <> 0 Then
         s = QuestionRef(m_key, m_ver) & ", a new version of v" & m_ver - 1 & ", not saved yet. v" & m_ver - 1 & _
             " stays in use until this one is approved."
@@ -905,7 +905,10 @@ Private Sub ShowState()
                 If Len(why) > 110 Then why = Left$(why, 107) & "..."    ' the whole reason is in the tip and in History
                 s = s & IIf(Len(why) > 0, " " & why, " See History for why.") & IIf(m_noRight, "", " Change it and submit it again.")
         End Select
-        If m_noRight Then s = s & " " & QuestionWriteProblem(m_id)
+        If m_noRight Then
+            tip = Trim$(tip & " " & QuestionWriteProblem(m_id))
+            s = s & " Only an SME can change it."     ' the whole reason is in the tip
+        End If
     End If
     If Not m_readOnly And IsDirty() Then s = s & "  Unsaved changes."
     Me.lblSubtitle.Caption = s
