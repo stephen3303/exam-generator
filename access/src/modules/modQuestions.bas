@@ -241,7 +241,7 @@ Public Function QuestionWriteProblem(ByVal qid As Long, Optional ByVal topicId A
         If HasRole("SME") Then
             QuestionWriteProblem = "Only an active SME can change questions. Your SME role may have been taken away since you signed in."
         Else                                    ' such as the author of an imported draft, who may open it to read
-            QuestionWriteProblem = "Only an SME can change questions, and you don't have the SME role. The admin gives it on Admin: People and routing."
+            QuestionWriteProblem = "Only an SME can change questions, and you aren't one."
         End If
         Exit Function
     End If

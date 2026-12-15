@@ -542,19 +542,19 @@ End Sub
 Public Sub Build_dlgReject()
     Dim c As Control, w As Long, iw As Long
     w = px(500): iw = w - px(40)
-    NewDialog "Reject", w, px(400)
-    Ev F, "OnLoad"
+    NewDialog "Reject", w, px(408)
+    Ev F, "OnLoad", "OnKeyDown": F.KeyPreview = True   ' Esc cancels, even from the reason box (Form_KeyDown)
     Lbl "lblHead", "", px(20), px(20), iw, px(24), 11, True
-    Lbl "lblSub", "", px(20), px(46), iw, px(20), 9, False, CLR_MUTED_FG
-    FieldLbl "capTo", "GOES BACK TO", px(20), px(80), iw
-    RO "txtTo", "", px(20), px(98), iw, px(48), 10
-    FieldLbl "capReason", "REASON (REQUIRED)", px(20), px(156), iw
-    Set c = Txt("txtReason", "", px(20), px(174), iw, px(128))
+    Lbl "lblSub", "", px(20), px(46), iw, px(32), 9, False, CLR_MUTED_FG
+    FieldLbl "capTo", "GOES BACK TO", px(20), px(88), iw
+    RO "txtTo", "", px(20), px(106), iw, px(48), 10
+    FieldLbl "capReason", "REASON (REQUIRED)", px(20), px(164), iw
+    Set c = Txt("txtReason", "", px(20), px(182), iw, px(128))
     c.EnterKeyBehavior = True: c.ScrollBars = 2
-    Lbl "lblHint", "Say what to change. Its author reads this in the question's history and in the editor.", px(20), px(306), _
+    Lbl "lblHint", "Say what to change. Its author reads this in the question's history and in the editor.", px(20), px(314), _
         iw, px(20), 9, False, CLR_MUTED_FG
-    Set c = Btn("btnReject", "Reject", w - px(20) - 2 * px(88) - px(8), px(346), px(88), px(30), "destructive")
-    Set c = Btn("btnCancel", "Cancel", w - px(20) - px(88), px(346), px(88), px(30), "outline")
+    Set c = Btn("btnReject", "Reject", w - px(20) - 2 * px(88) - px(8), px(354), px(88), px(30), "destructive")
+    Set c = Btn("btnCancel", "Cancel", w - px(20) - px(88), px(354), px(88), px(30), "outline")
     c.Cancel = True
     SaveForm "dlgReject"
 End Sub

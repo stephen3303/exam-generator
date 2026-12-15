@@ -28,12 +28,12 @@ Private Function WaitingCols() As Variant
 End Function
 
 Private Function ActivityCols() As Variant
-    ActivityCols = Array("when_txt|When|84|m|ActionOn", "who|Who|110|", "what|What|134|")
+    ActivityCols = Array("when_txt|When|80|m|ActionOn", "who|Who|88|", "what|What|160|")
 End Function
 
 Private Function StatTopicCols() As Variant
     StatTopicCols = Array("TopicName|Topic|160|bs", "nq|Given|56|r", "nx|Exams|56|r", "nref|Refs|52|r", _
-        "top_txt|Top share|72|r|top_pct", "top_ref_txt|Most cited reference|192|s")
+        "top_txt|Top share|88|r|top_pct", "top_ref_txt|Most cited reference|176|s")
 End Function
 
 Private Function StatRefCols() As Variant

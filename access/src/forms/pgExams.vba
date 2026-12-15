@@ -292,12 +292,13 @@ Private Sub ShowExam(ByVal examId As Long)
                 Case Else
                     s = "In no known state."
             End Select
+            Me.lblState.ControlTipText = s       ' the whole of it; the line shows three lines' worth
+            If Len(s) > 170 Then s = Left$(s, 167) & "..."
             Me.lblState.Caption = s
             Me.lblTopics.Caption = nDone & " of " & nT & " signed off"
             Me.txtPct = IIf(nT = 0, 0, Int(100 * nDone / nT))
             Me.sfTopics.Form.RecordSource = ExamTopicsSql(examId)
             SetEnabled Me.btnDownload, st = ES_APPROVED
-            SetStep Me, "stpExam", ExamStepNumber(examId)
         End If
         rs.Close
     End If
@@ -310,4 +311,7 @@ Private Sub ShowExam(ByVal examId As Long)
         End Select
     Next
     SetVisible Me.lblDetailEmpty, Not isOpen
+    ' After the loop: showing every stpExam part would show each step's fill and ring
+    ' at once (dark circles); SetStep shows the right one of each, as Approvals does.
+    If isOpen Then SetStep Me, "stpExam", ExamStepNumber(m_id)
 End Sub

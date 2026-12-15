@@ -73,7 +73,7 @@ Public Sub Build_pgAdmPeople()
     Set c = Btn("btnAdd", "Add person", PAGE_PAD + px(308), y, px(112), px(30), "outline")
     c.ControlTipText = "Give the picked person access to the Exam Generator and list them here"
     Lbl "lblAddHint", "Only people in the Personnel file can be picked. Add anyone missing there first.", _
-        PAGE_PAD + px(432), y, ListW() - px(432), px(30), 9, False, CLR_MUTED_FG
+        PAGE_PAD + px(432), y, ContentW() - px(432), px(30), 9, False, CLR_MUTED_FG   ' above both cards, so the page's width
     ' The list.
     y = px(212): h = PAGE_H - y - px(16)
     Card "List", "People", PAGE_PAD, y, ListW(), h, , 2, 2
@@ -224,7 +224,7 @@ Public Sub Build_pgAdmTopics()
     c.TextAlign = 2
     ' Its SMEs.
     sy = y + px(258): ay = y + h - px(16) - px(56)
-    FieldLbl "lblSMEs", "SMES (THEY REVIEW THIS TOPIC'S QUESTIONS AND EXAMS)", fx, sy, fw
+    FieldLbl "lblSMEs", "SMES (THEY REVIEW ITS QUESTIONS AND EXAMS)", fx, sy, fw
     Set c = PersonPickBox("txtSME", "", fx, sy + px(18), px(184), px(30))
     Ev c, "OnKeyDown"
     Set c = Btn("btnAddSME", "Add", fx + px(192), sy + px(18), px(64), px(30), "outline")
@@ -319,8 +319,8 @@ Public Sub Build_pgAdmTemplates()
     c.TextAlign = 2
     ' Its topics.
     ty = y + px(202): btnY = y + h - px(16) - px(28)
-    FieldLbl "lblTopics", "TOPICS, IN EXAM ORDER", fx, ty, px(180)
-    Set c = Lbl("lblTotal", "", fx + px(180), ty, fw - px(180), px(16), 9, False, CLR_MUTED_FG)
+    FieldLbl "lblTopics", "TOPICS, IN ORDER", fx, ty, px(120)
+    Set c = Lbl("lblTotal", "", fx + px(120), ty, fw - px(120), px(16), 9, False, CLR_MUTED_FG)
     c.TextAlign = 3
     GridHeaders "hdrTopics", TplTopicCols(), fx, ty + px(22), w:=fw
     Set d = AnchorSince(d, 1, 0)

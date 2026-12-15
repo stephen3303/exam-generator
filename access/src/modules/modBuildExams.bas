@@ -89,13 +89,13 @@ Public Sub Build_pgReview()
     Set d = NamesNow()   ' the detail's contents move with the card (AnchorSince)
     Lbl "lblExam", "", fx, y + px(40), fw, px(24), 11, True
     Lbl "lblExamBy", "", fx, y + px(64), fw, px(32), 9, False, CLR_MUTED_FG
-    Alert "alReview", fx, y + px(100), fw, px(56)
-    FieldLbl "capQs", "QUESTIONS DRAWN", fx, y + px(164), fw
-    GridHeaders "hdrQs", ExamQCols(), fx, y + px(182), w:=fw, sortSf:="sfQs"
-    Set c = SubF("sfQs", "subGridExamQs", fx, y + px(204), fw, px(120))
-    FieldLbl "capPreview", "THE PICKED QUESTION", fx, y + px(332), fw
+    Alert "alReview", fx, y + px(100), fw, px(88)    ' a "Sent back" title and three lines of its reason
+    FieldLbl "capQs", "QUESTIONS DRAWN", fx, y + px(196), fw
+    GridHeaders "hdrQs", ExamQCols(), fx, y + px(214), w:=fw, sortSf:="sfQs"
+    Set c = SubF("sfQs", "subGridExamQs", fx, y + px(236), fw, px(120))
+    FieldLbl "capPreview", "THE PICKED QUESTION", fx, y + px(364), fw
     Set d = AnchorSince(d, 1, 0)
-    Set c = RO("txtPreview", "", fx, y + px(350), fw, btnY - px(8) - (y + px(350)), 10)
+    Set c = RO("txtPreview", "", fx, y + px(382), fw, btnY - px(8) - (y + px(382)), 10)
     Set d = AnchorSince(d, 1, 2)
     c.ScrollBars = 2
     Set c = Btn("btnSignOff", "Sign off", fx, btnY, px(96), px(30))
@@ -206,7 +206,7 @@ Public Sub Build_dlgRejectExam()
     Dim c As Control, w As Long, iw As Long
     w = px(500): iw = w - px(40)
     NewDialog "Send back", w, px(462)
-    Ev F, "OnLoad"
+    Ev F, "OnLoad", "OnKeyDown": F.KeyPreview = True   ' Esc cancels, even from the reason box (Form_KeyDown)
     Lbl "lblHead", "", px(20), px(20), iw, px(24), 11, True
     Lbl "lblSub", "", px(20), px(46), iw, px(32), 9, False, CLR_MUTED_FG
     FieldLbl "capTopic", "SEND BACK", px(20), px(88), iw
