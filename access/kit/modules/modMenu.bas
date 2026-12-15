@@ -508,6 +508,7 @@ Private Sub AnchoredY(c As Control, frm As Object, y As Long, h As Long)
     y = c.Top: h = c.Height
     On Error Resume Next
     If c.Section <> acDetail Then Exit Sub
+    If frm.DefaultView <> 0 Then Exit Sub         ' a continuous form's detail repeats, it doesn't grow
     va = c.VerticalAnchor
     designH = frm.Section(acDetail).Height
     designH = designH + HeaderHeight(frm)

@@ -884,6 +884,7 @@ Private Sub ShowState()
     Dim s As String, stepCode As String, why As String, tip As String
     If m_key = 0 Then
         s = "New question, not saved yet."
+        If m_noRight Then s = s & " " & QuestionWriteProblem(0)
     ElseIf m_baseId <> 0 Then
         s = QuestionRef(m_key, m_ver) & ", a new version of v" & m_ver - 1 & ", not saved yet. v" & m_ver - 1 & _
             " stays in use until this one is approved."
