@@ -91,11 +91,11 @@ Private Sub OpenPicked()
         Case "t": key = "review": tv = "ReviewTaskID"
         Case "q": key = "approvals": tv = "ApprovalsQuestionID"
         Case "x": key = "approvals": tv = "ApprovalsExamID"
-        Case "r": key = "qedit"
+        Case "r": key = "qedit": TempVars("EditQuestionID") = n   ' PageAllowed("qedit") reads it
         Case Else: Exit Sub
     End Select
     If Not PageAllowed(key) Then
-        If Len(tv) > 0 Then TempVars(tv) = Null
+        If Len(tv) > 0 Then TempVars(tv) = Null Else TempVars("EditQuestionID") = Null
         KitMsgBox "Your roles changed since you signed in. Close Exam Generator and open it again.", vbInformation, "Dashboard"
         Exit Sub
     End If

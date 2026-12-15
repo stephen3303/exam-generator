@@ -213,6 +213,23 @@ Public Function NamesNow() As Object
     Set NamesNow = d
 End Function
 
+' Anchor (see Anchor) every control built since before (NamesNow) h and v,
+' and return the names now, for the next run of controls. A detail card
+' anchored right (Card ..., 1, 2) moves with the window's right edge, but
+' what is built inside it stays where it was drawn unless it is anchored
+' right too; on a window wider than the page, the list stretched over it.
+' So a detail card's contents go in runs: the top ones 1, 0, a preview or
+' table that fills down to the buttons 1, 2, and the buttons along the
+' bottom 1, 1:
+'   Set d = NamesNow(): <top controls>: Set d = AnchorSince(d, 1, 0)
+Public Function AnchorSince(before As Object, ByVal h As Integer, ByVal v As Integer) As Object
+    Dim c As Control
+    For Each c In F.Controls
+        If Not before.Exists(c.Name) Then Anchor c, h, v
+    Next
+    Set AnchorSince = NamesNow()
+End Function
+
 ' List the controls built since before that show (Visible) in a hidden
 ' label nm, "a;b;c", for the page to show and hide as a group.
 Public Sub GroupSince(before As Object, ByVal nm As String)

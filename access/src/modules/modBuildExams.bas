@@ -68,7 +68,7 @@ End Function
 ' where the topic stands, the questions drawn for it with the picked one in
 ' full under them, Sign off and Swap.
 Public Sub Build_pgReview()
-    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, btnY As Long, lw As Long
+    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, btnY As Long, lw As Long, d As Object
     NewForm "", 0, PAGE_W, PAGE_H
     Ev F, "OnLoad", "OnTimer"             ' OnTimer: the opening sweep's emails, sent once loaded
     PageHeader "My reviews", "Each exam topic you review: check the questions drawn for it, swap any out and sign off. " & _
@@ -86,6 +86,7 @@ Public Sub Build_pgReview()
         "When the DH generates an exam, each topic you're an SME of shows here.", "Clear search"
 
     Card "Detail", "Review", x, y, RevDetailW(), h, , 1, 2
+    Set d = NamesNow()   ' the detail's contents move with the card (AnchorSince)
     Lbl "lblExam", "", fx, y + px(40), fw, px(24), 11, True
     Lbl "lblExamBy", "", fx, y + px(64), fw, px(32), 9, False, CLR_MUTED_FG
     Alert "alReview", fx, y + px(100), fw, px(56)
@@ -93,14 +94,18 @@ Public Sub Build_pgReview()
     GridHeaders "hdrQs", ExamQCols(), fx, y + px(182), w:=fw, sortSf:="sfQs"
     Set c = SubF("sfQs", "subGridExamQs", fx, y + px(204), fw, px(120))
     FieldLbl "capPreview", "THE PICKED QUESTION", fx, y + px(332), fw
+    Set d = AnchorSince(d, 1, 0)
     Set c = RO("txtPreview", "", fx, y + px(350), fw, btnY - px(8) - (y + px(350)), 10)
+    Set d = AnchorSince(d, 1, 2)
     c.ScrollBars = 2
     Set c = Btn("btnSignOff", "Sign off", fx, btnY, px(96), px(30))
     c.ControlTipText = "The questions are right: complete this topic for every SME on it"
     Set c = Btn("btnSwap", "Swap...", fx + px(104), btnY, px(88), px(30), "outline")
     c.ControlTipText = "Put another approved question of the topic in place of the picked one (or double-click its row)"
+    Set d = AnchorSince(d, 1, 1)
     Set c = Lbl("lblDetailEmpty", "Pick an exam topic in the list to see it here.", fx, y + px(120), fw, px(20), 9, False, _
         CLR_MUTED_FG)
+    Set d = AnchorSince(d, 1, 0)
     c.TextAlign = 2
     SaveForm "pgReview"
 End Sub
@@ -115,7 +120,7 @@ End Sub
 ' reason when it was sent back), its topics with who signed each off,
 ' Download a copy and History. The DH's New exam button is top right.
 Public Sub Build_pgExams()
-    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, btnY As Long, lw As Long
+    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, btnY As Long, lw As Long, d As Object
     NewForm "", 0, PAGE_W, PAGE_H
     Ev F, "OnLoad", "OnTimer"             ' OnTimer: the opening sweep's emails, sent once loaded
     PageHeader "Exams", "Every exam and where it stands in review and approval. The department head starts a new exam here; " & _
@@ -135,6 +140,7 @@ Public Sub Build_pgExams()
         "When the DH generates an exam it shows here, from SME review to final approval.", "Show all"
 
     Card "Detail", "Exam", x, y, EXAM_DETAIL_W, h, , 1, 2
+    Set d = NamesNow()   ' the detail's contents move with the card (AnchorSince)
     Stepper "stpExam", fx, y + px(44), fw, 1, "", "SME", "DH", "XO", "SM"
     Lbl "lblExam", "", fx, y + px(104), fw, px(22), 11, True
     Lbl "lblExamBy", "", fx, y + px(126), fw, px(32), 9, False, CLR_MUTED_FG
@@ -145,13 +151,17 @@ Public Sub Build_pgExams()
     c.Visible = False: c.TabStop = False
     Progress "prgTopics", "[txtPct]", fx + px(148), y + px(241), fw - px(148), px(6)
     GridHeaders "hdrTopics", ExamTopicCols(), fx, y + px(262), w:=fw
+    Set d = AnchorSince(d, 1, 0)
     Set c = SubF("sfTopics", "subGridExamTopics", fx, y + px(284), fw, btnY - px(12) - (y + px(284)))
+    Set d = AnchorSince(d, 1, 2)
     c.TabStop = False
     Set c = Btn("btnDownload", "Download a copy", fx, btnY, px(136), px(30))
     c.ControlTipText = "Save a copy of the approved exam's Word document"
     Set c = Btn("btnHistory", "History", fx + fw - px(88), btnY, px(88), px(30), "outline")
     c.ControlTipText = "Who generated, signed off, approved, sent back and downloaded it, and when"
+    Set d = AnchorSince(d, 1, 1)
     Set c = Lbl("lblDetailEmpty", "Pick an exam in the list to see it here.", fx, y + px(120), fw, px(20), 9, False, CLR_MUTED_FG)
+    Set d = AnchorSince(d, 1, 0)
     c.TextAlign = 2
     SaveForm "pgExams"
 End Sub
