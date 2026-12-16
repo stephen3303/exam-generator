@@ -259,6 +259,7 @@ End Sub
 Private Sub ShowExam(ByVal examId As Long)
     Dim rs As DAO.Recordset, isOpen As Boolean, c As Control, s As String, by As String, st As String, mk As String
     Dim nT As Long, nDone As Long, nQ As Long
+    On Error GoTo Err_Handler
     m_id = examId
     isOpen = (examId <> 0)
     If isOpen Then
@@ -292,7 +293,7 @@ Private Sub ShowExam(ByVal examId As Long)
                 Case Else
                     s = "In no known state."
             End Select
-            Me.lblState.ControlTipText = s       ' the whole of it; the line shows three lines' worth
+            Me.lblState.ControlTipText = TipText(s)   ' as much as a tip holds; the line shows three lines' worth
             If Len(s) > 170 Then s = Left$(s, 167) & "..."
             Me.lblState.Caption = s
             Me.lblTopics.Caption = nDone & " of " & nT & " signed off"
@@ -314,4 +315,12 @@ Private Sub ShowExam(ByVal examId As Long)
     ' After the loop: showing every stpExam part would show each step's fill and ring
     ' at once (dark circles); SetStep shows the right one of each, as Approvals does.
     If isOpen Then SetStep Me, "stpExam", ExamStepNumber(m_id)
+    Exit Sub
+Err_Handler:
+    HandleError "pgExams.ShowExam", examId
+    ' Never leave one exam's title over another's state: show the hint instead.
+    If examId <> 0 Then
+        On Error Resume Next
+        ShowExam 0
+    End If
 End Sub
