@@ -22,6 +22,8 @@ Public Const DATEFIELD_W As Long = 2310
 ' SecretBox: the input mask that hides its text, and the eye button's
 ' glyphs (Segoe MDL2 Assets View and Hide) for "show" and "hide".
 Public Const SECRET_MASK As String = "Password"
+' A BuildGrid table's detail section Tag when it keeps its scroll bar (GridKeepsBar).
+Public Const GRID_KEEP_BAR As String = "keepbar"
 Public Const EYE_SHOW As Long = &HE890&
 Public Const EYE_HIDE As Long = &HED1A&
 ' Badge variants a status pill can take (BadgeColors).
@@ -1614,6 +1616,10 @@ Public Sub BuildGrid(ByVal finalName As String, ByVal cols As Variant, ByVal w A
     F.Section(acDetail).AlternateBackColor = IIf(zebra, CLR_ROW2, back)
     F.Tag = "grid:" & w
     F.ScrollBars = 0                        ' GridScroll shows it when the rows overflow
+    ' A fill column with columns after it: GridScroll keeps the vertical bar
+    ' on, so those columns stay put under their captions (GridHeaders allows
+    ' for the bar) instead of moving left when the rows start to scroll.
+    If GridKeepsBar(cols, fit) Then F.Section(acDetail).Tag = GRID_KEEP_BAR
     F.OnCurrent = "=GridScroll([Form])"
     F.OrderByOnLoad = False                 ' a sort saved with the form would show no arrow (GridSort)
     F.ShortcutMenu = False                  ' a right-click opens the host's GridRightClick menu instead
@@ -1687,6 +1693,20 @@ Private Function GridFillCol(ByVal cols As Variant, ByVal fit As Boolean) As Lon
         p = Split(cols(i) & "|||", "|")
         If InStr(p(3), "f") > 0 Then GridFillCol = i: Exit Function
     Next
+End Function
+
+' True when a BuildGrid table's fill column ("f") has columns after it: the
+' table keeps its vertical scroll bar (GridScroll), since those columns are
+' anchored to the right edge and the bar moves that edge.
+Public Function GridKeepsBar(ByVal cols As Variant, ByVal fit As Boolean) As Boolean
+    Dim fc As Long
+    fc = GridFillCol(cols, fit)
+    GridKeepsBar = fc >= 0 And fc < UBound(cols)
+End Function
+
+' The width of a table's vertical scroll bar (17px at 100% scaling).
+Public Function GridBarW() As Long
+    GridBarW = px(17)
 End Function
 
 ' The design widths of every column of cols but column skip, added up.
@@ -1789,6 +1809,9 @@ Public Sub GridHeaders(ByVal prefix As String, ByVal cols As Variant, ByVal x As
         If fill And i = fillCol Then
             ' BuildGrid's fill cell: the table's width less the other columns.
             cellW = w - px(16) - GridOtherW(cols, i)
+            ' The table keeps its scroll bar, which narrows the fill column and
+            ' moves the columns after it left (GridKeepsBar).
+            If GridKeepsBar(cols, fit) Then cellW = cellW - GridBarW()
             If InStr(opts, "f") > 0 And cellW < px(24) Then cellW = px(24)
         End If
         cw = cellW - px(8)

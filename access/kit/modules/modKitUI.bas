@@ -326,7 +326,8 @@ Public Function GridScroll(g As Form)
         End With
     End If
     ' Only the vertical bar (2) changes; a horizontal one (1, set by ResizeGrid) stays.
-    sb = (g.ScrollBars And 1) Or IIf(n * rowH > g.InsideHeight, 2, 0)
+    ' A table with columns after its fill column keeps the bar (BuildGrid).
+    sb = (g.ScrollBars And 1) Or IIf(n * rowH > g.InsideHeight Or g.Section(acDetail).Tag = GRID_KEEP_BAR, 2, 0)
     If g.ScrollBars <> sb Then g.ScrollBars = sb
     Exit Function
 Fail:

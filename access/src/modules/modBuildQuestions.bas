@@ -54,13 +54,15 @@ Public Sub BuildQuestionGrids()
     BuildGrid "subGridHistory", HistoryCols(), TabInW()
     BuildGrid "subGridHistoryDlg", HistoryCols(), px(720)
     BuildGrid "subGridApprovals", ApprovalCols(), ApprListW() - px(32), 2
-    BuildGrid "subGridExamQueue", ExamQueueCols(), ApprListW() - px(32), 2
+    BuildGrid "subGridExamQueue", ExamQueueCols(), ApprListW() - px(32), 3
 End Sub
 
 ' "field|caption|width px|options[|sort field]"
 Private Function QuestionCols() As Variant
-    QuestionCols = Array("ref|#|60|m|QuestionKey", "QuestionText|Question|200|ws|qsort", "TopicName|Topic|104|s", _
-        "type_short|Type|60|m", "LevelName|Difficulty|76|m", "status|Status|88|p")
+    ' The question takes the width the window gives (f); the topic wraps
+    ' onto the second line rather than being cut.
+    QuestionCols = Array("ref|#|60|m|QuestionKey", "QuestionText|Question|200|wsf|qsort", "TopicName|Topic|112|ws", _
+        "type_short|Type|60|m", "LevelName|Difficulty|100|m", "status|Status|88|p")
 End Function
 
 Private Function RefCols() As Variant
@@ -92,10 +94,11 @@ Private Function ApprovalCols() As Variant
 End Function
 
 Private Function ExamQueueCols() As Variant
-    ' Two lines a row: who the exam is for takes the width the window gives
-    ' (f), and it and the template wrap rather than being cut.
-    ExamQueueCols = Array("ref|#|60|m|id", "exam|Exam for|140|bwsf", "TemplateName|Template|136|ws", "step|Step|60|m", _
-        "since_txt|Waiting since|116|m|since")
+    ' Three lines a row: who the exam is for takes the width the window gives
+    ' (f), and it and the template wrap rather than being cut. The captions
+    ' with a funnel need their text's width and the funnel's.
+    ExamQueueCols = Array("ref|#|52|m|id", "exam|Exam for|140|bwsf", "TemplateName|Template|120|ws", "step|Step|64|m", _
+        "since_txt|Waiting since|132|m|since")
 End Function
 
 Private Function HistoryCols() As Variant
