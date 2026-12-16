@@ -189,7 +189,7 @@ Private Sub NewTopic()
         DefaultQuestionCount() & ", True)")
     If Len(m_search) > 0 Then m_search = "": SetSearch Me, "txtSearch", ""
     RefreshList id
-    KitToast "Topic added. Add its SMEs on the right: only they can write its questions.", "success"
+    KitToast "Topic added. Add its SMEs on the right.", "success"
 End Sub
 
 ' The open topic's actions: turn it off or on, or delete it.

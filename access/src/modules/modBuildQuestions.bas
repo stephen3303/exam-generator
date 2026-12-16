@@ -230,14 +230,14 @@ Public Sub Build_pgQuestionEdit()
     NewForm "", 0, PAGE_W, PAGE_H
     Ev F, "OnLoad"
     PageHeader "Question editor", "Write a question with its parts, portion markings, answer options and references. " & _
-        "Save keeps it as a draft; Submit sends it to the DH.", PAGE_PAD
+        "Save keeps it as a draft; Submit sends it for review and approval.", PAGE_PAD
     ' The header's buttons, right to left.
     bx = PAGE_W - PAGE_PAD - px(88)
     Set c = Btn("btnSave", "Save", bx, px(24), px(88), px(32)): Anchor c, 1, 0
     c.ControlTipText = "Save the question as a draft (Ctrl+S)"
     bx = bx - px(8) - px(164)
     Set c = Btn("btnSubmit", "Submit for approval", bx, px(24), px(164), px(32), "outline"): Anchor c, 1, 0
-    c.ControlTipText = "Save it and send it to the department head"
+    c.ControlTipText = "Save it and send it on: to its topic's SMEs unless you're one, then the department head"
     bx = bx - px(8) - px(72)
     Set c = Btn("btnMore", "More", bx, px(24), px(72), px(32), "ghost"): Anchor c, 1, 0
     c.ControlTipText = "Undo changes, new version, history, delete a draft"
@@ -248,8 +248,7 @@ Public Sub Build_pgQuestionEdit()
     x = PAGE_PAD: y = FIELD_Y
     FieldLbl "capTopic", "TOPIC", x, y, px(260)
     Set c = PickBox("txtTopic", "", TopicPickSql(), x, y + px(18), px(260), px(30), _
-        "Type part of one of your topics")
-    c.ControlTipText = "Lists the topics you're an SME on. The admin adds SMEs to a topic on Admin: Topics."
+        "Type part of a topic's name")
     Ev c, "OnKeyDown"
     x = x + px(271)
     FieldLbl "capType", "TYPE", x, y, px(330)

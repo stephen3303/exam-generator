@@ -6,9 +6,13 @@ Option Explicit
 ' text the Approvals page shows.
 '
 ' A submitted question waits at one step of the chain at a time
-' (tblQuestions.CurrentStepRoleID): the DH, then the XO, then the SM, in
-' tblRoles.ChainOrder. Each approver's queue is the questions in review
-' whose step is a role they hold. Approve moves the question to the next
+' (tblQuestions.CurrentStepRoleID): the SMEs of its topic, then the DH, the
+' XO and the SM, in tblRoles.ChainOrder. The SME step is only for a question
+' submitted by someone who isn't an SME on its topic, while the topic has an
+' SME who can review it (modQuestions.FirstStepRoleID); others start at the
+' DH. Each approver's queue is the questions in review whose step is a role
+' they hold, and for the SME step, in a topic they are an SME on
+' (StepHolderSql). Approve moves the question to the next
 ' step; the last step's approval makes it Approved and current, and, for a
 ' new version, retires the version it replaces, in one transaction, so the
 ' bank never has two current versions of a question or none. Reject sends
@@ -18,8 +22,9 @@ Option Explicit
 '
 ' Who may approve or reject is checked in the data file at the moment of the
 ' write (RequireApprover), not from the roles read at sign-in: an active
-' person who holds the step's role now and may still use the app, and who
-' did not write or change this version of the question. One person may hold
+' person who holds the step's role now (at the SME step, an SME on the
+' question's topic) and may still use the app, and who did not write or
+' change this version of the question. One person may hold
 ' the DH, XO and SM roles and approve every step. Every approval, rejection
 ' and retirement writes an audit row (modQuestions.AddAudit); the reason
 ' for a rejection is its Comments.
@@ -69,9 +74,9 @@ End Function
 ' or a step someone else moved on, counts at once. expectStep, when given,
 ' is the step the person saw: one moved on since counts as acted on.
 Public Function ApproveProblem(ByVal qid As Long, Optional ByVal expectStep As Long = 0) As String
-    Dim rs As DAO.Recordset, pid As Long, st As String, stepId As Long, code As String, author As Long
+    Dim rs As DAO.Recordset, pid As Long, st As String, stepId As Long, code As String, author As Long, topicId As Long
     If Not DataLinked() Then ApproveProblem = "This copy has no data file.": Exit Function
-    Set rs = CurrentDb.OpenRecordset("SELECT StatusID, CurrentStepRoleID, AuthorPersonID FROM tblQuestions WHERE QuestionID=" & qid, _
+    Set rs = CurrentDb.OpenRecordset("SELECT StatusID, CurrentStepRoleID, AuthorPersonID, TopicID FROM tblQuestions WHERE QuestionID=" & qid, _
         dbOpenSnapshot)
     If rs.EOF Then
         rs.Close
@@ -81,6 +86,7 @@ Public Function ApproveProblem(ByVal qid As Long, Optional ByVal expectStep As L
     st = QStatusName(Nz(rs!StatusID, 0))
     stepId = Nz(rs!CurrentStepRoleID, 0)
     author = Nz(rs!AuthorPersonID, 0)
+    topicId = Nz(rs!TopicID, 0)
     rs.Close
     If st <> QS_REVIEW Or stepId = 0 Then
         ApproveProblem = "It is " & LCase$(st) & " now, so it isn't waiting for an approval."
@@ -96,6 +102,11 @@ Public Function ApproveProblem(ByVal qid As Long, Optional ByVal expectStep As L
     End If
     If Not PersonCanUse(pid, APP_CODE) Then
         ApproveProblem = "Your access to the Exam Generator has been turned off in Personnel."
+        Exit Function
+    End If
+    If code = "SME" And Not TopicSMEOf(pid, topicId) Then
+        ApproveProblem = "It is waiting on the SMEs of " & Nz(DLookup("TopicName", "tblTopics", "TopicID=" & topicId), "its topic") & _
+            ", and you aren't one of them now."
         Exit Function
     End If
     If pid = author Then
@@ -123,6 +134,17 @@ Public Function NotEditorSql(ByVal idExpr As String, ByVal pidExpr As String) As
     NotEditorSql = "NOT EXISTS (SELECT * FROM tblAuditTrail AS ap WHERE ap.ItemType=" & Q(ITEM_QUESTION) & _
         " AND ap.ItemID=" & idExpr & " AND ap.PersonID=" & pidExpr & " AND ap.ActionType IN (" & Q(AU_AUTHORED) & ", " & _
         Q(AU_EDITED) & ", " & Q(AU_NEWVERSION) & "))"
+End Function
+
+' A condition, as SQL, that is True when question qa (an alias, such as
+' "q", or a table name) waits at a step person pidExpr holds: a role they
+' have, and for the SME step, in a topic they are an SME on. For the
+' queues, the Dashboard and the emails, so they match ApproveProblem.
+' Builds the SQL only (it reads the SME role's id).
+Public Function StepHolderSql(ByVal qa As String, ByVal pidExpr As String) As String
+    StepHolderSql = qa & ".CurrentStepRoleID IN (SELECT RoleID FROM tblPersonRoles WHERE PersonID=" & pidExpr & ") AND (" & _
+        qa & ".CurrentStepRoleID<>" & RoleID("SME") & " OR " & qa & ".TopicID IN (SELECT TopicID FROM tblTopicSMEs WHERE PersonID=" & _
+        pidExpr & "))"
 End Function
 
 ' Raise ERR_NOT_ALLOWED unless the signed-in person may approve or reject
@@ -277,8 +299,7 @@ End Function
 ' search keeps those whose text, topic or Q number has it.
 Public Function ApprovalQueueSql(ByVal search As String) As String
     Dim where As String, t As String
-    where = "q.StatusID=" & QStatusID(QS_REVIEW) & " AND q.CurrentStepRoleID IN (SELECT RoleID FROM tblPersonRoles WHERE PersonID=" & _
-        SignedInPersonID() & ")"
+    where = "q.StatusID=" & QStatusID(QS_REVIEW) & " AND " & StepHolderSql("q", CStr(SignedInPersonID()))
     If Len(search) > 0 Then
         t = Q("*" & LikeLiteral(search) & "*")
         where = where & " AND (q.QuestionText LIKE " & t & " OR tp.TopicName LIKE " & t & " OR ('Q' & q.QuestionKey) LIKE " & t & ")"
@@ -296,8 +317,8 @@ End Function
 ' How many questions wait for the signed-in person (the Questions tab's count).
 Public Function ApprovalCount() As Long
     If Not DataLinked() Then Exit Function
-    ApprovalCount = DCount("*", "tblQuestions", "StatusID=" & QStatusID(QS_REVIEW) & " AND CurrentStepRoleID IN " & _
-        "(SELECT RoleID FROM tblPersonRoles WHERE PersonID=" & SignedInPersonID() & ")")
+    ApprovalCount = DCount("*", "tblQuestions", "StatusID=" & QStatusID(QS_REVIEW) & " AND " & _
+        StepHolderSql("tblQuestions", CStr(SignedInPersonID())))
 End Function
 
 ' A person's name as the pickers show it, "" when they aren't listed.

@@ -412,7 +412,13 @@ Private Sub ShowQuestion(ByVal qid As Long)
             m_qstep = Nz(rs!CurrentStepRoleID, 0)
             stepNo = StepNumber(m_qstep)
             problem = ApproveProblem(qid)
-            If Len(problem) > 0 Then s = problem Else s = "Waiting on you as the " & RoleCodeOf(rs!CurrentStepRoleID) & "."
+            If Len(problem) > 0 Then
+                s = problem
+            ElseIf RoleCodeOf(rs!CurrentStepRoleID) = "SME" Then
+                s = "Waiting on your review as an SME on its topic. Approve sends it on to the DH."
+            Else
+                s = "Waiting on you as the " & RoleCodeOf(rs!CurrentStepRoleID) & "."
+            End If
             If Nz(rs!ReplacesQuestionID, 0) <> 0 Then
                 oldVer = DLookup("VersionNo", "tblQuestions", "QuestionID=" & rs!ReplacesQuestionID)
                 If Not IsNull(oldVer) Then s = s & " A new version of v" & oldVer & ", which stays in use until this one's last approval."

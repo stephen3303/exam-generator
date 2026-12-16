@@ -66,17 +66,18 @@ Private m_skipShown As Boolean   ' TellAdminSkipped has shown its notice in this
 ' decides what the sidebar shows and where Ctrl+K may go; every write checks
 ' the right again in the data file.
 '   key   a sidebar key, or settings or qedit (keys only PageForm knows)
-'         (qedit: an SME, or the author of the question it is opening, who sees
-'         it read only unless they may change it: QuestionWriteProblem)
+'         (qedit: anyone, since anyone may write a question in any topic; a
+'         question opens read only unless they may change it:
+'         QuestionWriteProblem)
 ' Returns True for every page in a UI-only build (no data file).
-' Errors: the engine's (qedit reads the question's author).
+' Errors: the engine's.
 Public Function PageAllowed(ByVal key As String) As Boolean
     If Not DataLinked() Then PageAllowed = True: Exit Function
     Select Case key
         Case "dash", "exams", "questions", "stats", "settings": PageAllowed = True
         Case "review": PageAllowed = HasRole("SME")
-        Case "qedit": PageAllowed = HasRole("SME") Or IsOwnQuestion(Nz(TempVars("EditQuestionID"), 0))
-        Case "approvals": PageAllowed = HasRole("DH") Or HasRole("XO") Or HasRole("SM")
+        Case "qedit": PageAllowed = True
+        Case "approvals": PageAllowed = HasRole("SME") Or HasRole("DH") Or HasRole("XO") Or HasRole("SM")  ' SMEs review their topics' questions
         Case "topics", "templates", "people", "rules", "helptopics", "logs": PageAllowed = IsExamAdmin()
     End Select
 End Function

@@ -33,7 +33,7 @@ Run these on a Windows VM with Access, Word and Outlook (desktop, with a mail pr
 13. **Upgrade backup and skipped checks.**
    - After check 1, `ExamGen_BE.accdb.v1.bak` should sit next to the data file.
    - Put two rows in the data file that break a check the upgrade adds (for example a duplicate) before upgrading. The upgrade should finish, and an admin should be told once at start-up which check was left out, not again on a palette switch.
-14. **Topic list in the question editor.**
-   - As the admin, add a topic on Admin: Topics. Sign in as an SME who isn't its SME and start a new question. The topic shouldn't be in the Topic list, and the Topic box's tip should say the list holds only your topics.
-   - Back as the admin, add that SME to the topic, then sign in as them again. The topic should now be in the list, and a question saved in it.
-   - Give someone the SME role on Admin: People and routing without adding them to any topic, and sign in as them. New question on the Question bank, and in the editor's More menu (open any bank question first), should say they aren't an SME on any topic and name Admin: Topics, not open a blank question with an empty list.
+14. **Anyone writes in any topic; its SMEs review.**
+   - As the admin, add a topic on Admin: Topics and give it no SMEs. Sign in as someone with no SME role (for example the XO) and start a new question. The new topic should be in the Topic list with every other topic in use, and no turned-off topic. Submit a question in it: it should go straight to the DH.
+   - As the DH (not an SME on Damage Control), write and submit a Damage Control question. The toast should say it went to the topic's SMEs and name them. Each of them should see it on Approvals and the Dashboard, with an email if emails are on; an SME on other topics only, and the DH, should not. Approving it as one of its SMEs should send it on to the DH.
+   - As an SME on a topic, submit a question in that topic: it should skip the SME step and go to the DH.

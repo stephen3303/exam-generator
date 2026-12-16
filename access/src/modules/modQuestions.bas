@@ -34,11 +34,16 @@ Option Explicit
 '
 ' Who may change a question is checked in the data file at the moment of
 ' every write (RequireQuestionWriter), not from the roles read at sign-in:
-' an active SME who wrote the question, or who is an SME on its topic, and
-' only into a topic they are an SME on. The pages grey out what the person
-' can't do (CanWriteQuestion), but the check at the write is the one that
-' counts. References are shared by every question: any active SME, or the
-' admin, may add or correct them (RequireReferenceWriter).
+' anyone active who may use the app writes a new question, in any active
+' topic; its author, or an SME on its topic, changes it after. A question
+' submitted by someone who isn't an SME on its topic goes first to that
+' topic's SMEs for review (SubmitQuestion, FirstStepRoleID), then to the DH;
+' one submitted by an SME on its topic, or in a topic no SME can review yet,
+' starts at the DH. The pages grey out what the person can't do
+' (CanWriteQuestion), but the check at the write is the one that counts.
+' References are shared by every question: anyone who may write a question
+' may add one; any active SME, or the admin, may correct them
+' (RequireReferenceWriter).
 '
 ' Owner: the question bank (build phase 5). Depends on: modAdmin, modErrors,
 ' modGlobals, modSignIn; the kit's modKitLocks, modKitUI, modPersonnel.
@@ -48,10 +53,6 @@ Public Const QS_REVIEW As String = "In Review"
 Public Const QS_APPROVED As String = "Approved"
 Public Const QS_REJECTED As String = "Rejected"
 Public Const QS_RETIRED As String = "Retired"
-
-' The rows of tblTopics the editor's topic picker lists (TopicPickSql) and
-' NoTopicProblem counts: active, and the signed-in person an SME on it.
-Private Const TOPIC_PICK_WHERE As String = "IsActive AND TopicWritable(TopicID)"
 
 Public Const QT_MC As String = "Multiple Choice"
 Public Const QT_TF As String = "True/False"
@@ -227,40 +228,29 @@ End Function
 ' ---------------------------------------------------------------------------
 
 ' Why the signed-in person may not change question qid now, or "" when
-' they may. Reads the data file, so a role or topic taken away since sign-in
-' counts at once.
+' they may. Reads the data file, so access or a topic taken away since
+' sign-in counts at once.
 '   qid      the question being changed; for a new version, the approved
 '            version it starts from; 0 for a new question.
-'   topicId  the topic it is being saved under (0: leave the topic out of
-'            the check).
-' Allowed: an active SME (tblPeople, tblPersonRoles, and the Personnel file
-' still letting them use the app) who wrote qid or is an SME on its topic;
-' and, when topicId is another topic than qid's, an SME on topicId.
+'   topicId  the topic it is being saved under. Any topic may take a
+'            question, so it isn't checked; kept for the callers.
+' Allowed: anyone active here who may still use the app (tblPeople and the
+' Personnel file) for a new question; for qid, its author or an SME on its
+' topic (TopicSMEOf).
 ' A front end with no data file has nothing to protect: "".
 Public Function QuestionWriteProblem(ByVal qid As Long, Optional ByVal topicId As Long = 0) As String
     Dim pid As Long, author As Long, ownTopic As Long
     If Not DataLinked() Then Exit Function
     pid = SignedInPersonID()
-    If Not IsActiveSME(pid) Then
-        If HasRole("SME") Then
-            QuestionWriteProblem = "Only an active SME can change questions. Your SME role may have been taken away since you signed in."
-        Else                                    ' such as the author of an imported draft, who may open it to read
-            QuestionWriteProblem = "Only an SME can change questions, and you don't have the SME role. The admin gives it on Admin: People and routing."
-        End If
+    If Not IsActiveUser(pid) Then
+        QuestionWriteProblem = "Your access to the Exam Generator was turned off since you signed in, so you can't change questions."
         Exit Function
     End If
     If qid <> 0 Then
         author = Nz(DLookup("AuthorPersonID", "tblQuestions", "QuestionID=" & qid), 0)
         ownTopic = Nz(DLookup("TopicID", "tblQuestions", "QuestionID=" & qid), 0)
-        If author <> pid And Not IsTopicSME(pid, ownTopic) Then
+        If author <> pid And Not TopicSMEOf(pid, ownTopic) Then
             QuestionWriteProblem = "Only the question's author or an SME on its topic can change it."
-            Exit Function
-        End If
-    End If
-    If topicId <> 0 And topicId <> ownTopic Then
-        If Not IsTopicSME(pid, topicId) Then
-            QuestionWriteProblem = "You aren't an SME on " & Nz(DLookup("TopicName", "tblTopics", "TopicID=" & topicId), "that topic") & _
-                ", so you can't put a question in it. The admin adds SMEs to topics on the Topics page."
         End If
     End If
 End Function
@@ -285,9 +275,8 @@ Public Function CanWriteQuestion(ByVal qid As Long) As Boolean
 End Function
 
 ' True when the signed-in person wrote question qid (its AuthorPersonID),
-' such as a draft they imported. Its author may open it in the editor
-' without the SME role; it is read only unless they may change it
-' (QuestionWriteProblem). False for qid 0 or a question that is gone.
+' such as a draft they imported. False for qid 0 or a question that is
+' gone.
 ' Errors: the engine's.
 Public Function IsOwnQuestion(ByVal qid As Long) As Boolean
     Dim pid As Long
@@ -297,46 +286,66 @@ Public Function IsOwnQuestion(ByVal qid As Long) As Boolean
     IsOwnQuestion = (Nz(DLookup("AuthorPersonID", "tblQuestions", "QuestionID=" & qid), 0) = pid)
 End Function
 
-' True when the signed-in person is an SME on a topic now: the editor's
-' topic picker lists only these. True in a front end with no data file.
-'   topicId   TopicID, or Null (False)
-' Errors: the engine's.
-Public Function TopicWritable(ByVal topicId As Variant) As Boolean
-    If Not DataLinked() Then TopicWritable = True: Exit Function
-    If IsNull(topicId) Then Exit Function
-    TopicWritable = IsTopicSME(SignedInPersonID(), CLng(topicId))
-End Function
-
-' The editor's topic picker's rows (PickBox): the active topics the
-' signed-in person is an SME on (TopicWritable). A topic the admin adds
-' has no SMEs, so it shows here only once the admin adds its SMEs on
-' Admin: Topics. The seed's topic list check runs this same query.
+' The editor's topic picker's rows (PickBox): every active topic, since
+' anyone may write a question in any topic. A topic the admin has just added
+' is listed at once, SMEs or not. The seed's topic list check runs this
+' same query.
 Public Function TopicPickSql() As String
-    TopicPickSql = "SELECT TopicID, TopicName FROM tblTopics WHERE " & TOPIC_PICK_WHERE
+    TopicPickSql = "SELECT TopicID, TopicName FROM tblTopics WHERE IsActive"
 End Function
 
-' Why the topic picker is empty for the signed-in person, or "" when it
-' lists a topic (or there is no data file). Checked before a new question
-' opens, so an empty list says why instead of only "No matches".
+' The step a question starts at when person pid submits it (SubmitQuestion):
+' the SME step, so its topic's SMEs review it, unless pid is an SME on its
+' topic or no SME on the topic can review it (TopicReviewerCount is 0: no
+' SMEs yet, or none active who didn't write or change it); then the DH.
+'   qid   the question's QuestionID
 ' Errors: the engine's.
-Public Function NoTopicProblem() As String
-    Dim s As String
-    If Not DataLinked() Then Exit Function
-    If DCount("*", "tblTopics", TOPIC_PICK_WHERE) > 0 Then Exit Function
-    If DCount("*", "tblTopicSMEs", "PersonID=" & SignedInPersonID()) > 0 Then
-        s = "Every topic you're an SME on is turned off, so there's no topic to put a question in."
-        NoTopicProblem = s & IIf(IsExamAdmin(), " Turn one on, or add yourself to another, on Admin: Topics.", _
-            " The admin turns topics on and adds SMEs on Admin: Topics.")
+Public Function FirstStepRoleID(ByVal qid As Long, ByVal pid As Long) As Long
+    Dim topicId As Long
+    topicId = Nz(DLookup("TopicID", "tblQuestions", "QuestionID=" & qid), 0)
+    If TopicSMEOf(pid, topicId) Or TopicReviewerCount(qid) = 0 Then
+        FirstStepRoleID = RoleID("DH")
     Else
-        s = "You aren't an SME on any topic, so there's no topic to put a question in."
-        NoTopicProblem = s & IIf(IsExamAdmin(), " Add yourself to a topic on Admin: Topics.", _
-            " The admin adds SMEs to topics on Admin: Topics.")
+        FirstStepRoleID = RoleID("SME")
     End If
 End Function
 
+' How many SMEs on question qid's topic could review it now: on the topic
+' (tblTopicSMEs), active, holding the SME role, still let into the app by
+' Personnel, and not its author nor anyone who wrote or changed this
+' version (modApprovals.NotEditorSql), as the SME step's ApproveProblem
+' asks.
+' Errors: the engine's.
+Public Function TopicReviewerCount(ByVal qid As Long) As Long
+    Dim rs As DAO.Recordset, topicId As Long, author As Long
+    topicId = Nz(DLookup("TopicID", "tblQuestions", "QuestionID=" & qid), 0)
+    author = Nz(DLookup("AuthorPersonID", "tblQuestions", "QuestionID=" & qid), 0)
+    If topicId = 0 Then Exit Function
+    Set rs = CurrentDb.OpenRecordset("SELECT ts.PersonID FROM tblTopicSMEs AS ts INNER JOIN tblPeople AS p ON ts.PersonID=p.PersonID " & _
+        "WHERE ts.TopicID=" & topicId & " AND p.IsActive AND ts.PersonID<>" & author & _
+        " AND ts.PersonID IN (SELECT PersonID FROM tblPersonRoles WHERE RoleID=" & RoleID("SME") & ")" & _
+        " AND " & NotEditorSql(CStr(qid), "ts.PersonID"), dbOpenSnapshot)
+    Do While Not rs.EOF
+        If PersonCanUse(rs!PersonID, APP_CODE) Then TopicReviewerCount = TopicReviewerCount + 1
+        rs.MoveNext
+    Loop
+    rs.Close
+End Function
+
+' True when person pid is an SME on topic topicId now: listed on the topic
+' (tblTopicSMEs) and holding the SME role. Such a person may change the
+' topic's questions, and their own submissions skip the SME step.
+' Errors: the engine's.
+Public Function TopicSMEOf(ByVal pid As Long, ByVal topicId As Long) As Boolean
+    If pid = 0 Or topicId = 0 Then Exit Function
+    If Not IsTopicSME(pid, topicId) Then Exit Function
+    TopicSMEOf = PersonHasRole(pid, "SME")
+End Function
+
 ' Raise ERR_NOT_ALLOWED unless the signed-in person is an active SME or the
-' admin now. Called first by every write to the shared reference list
-' (AddReference, ChangeReference, SetReferenceActive, DeleteReference).
+' admin now. Called first by every change to the shared reference list
+' (ChangeReference, SetReferenceActive, DeleteReference); adding one is
+' open to anyone who may write a question (AddReference).
 ' Errors: ERR_NOT_ALLOWED with the reason for the user.
 ' Side effects: none of its own (RequireExamAdmin sets TempVars EGIsAdmin).
 Public Sub RequireReferenceWriter()
@@ -344,6 +353,13 @@ Public Sub RequireReferenceWriter()
     If IsActiveSME(SignedInPersonID()) Then Exit Sub
     RequireExamAdmin                        ' raises when they aren't the admin either
 End Sub
+
+' pid is active here and may still use the app (any role, or the admin).
+Private Function IsActiveUser(ByVal pid As Long) As Boolean
+    If pid = 0 Then Exit Function
+    If Not Nz(DLookup("IsActive", "tblPeople", "PersonID=" & pid), False) Then Exit Function
+    IsActiveUser = PersonCanUse(pid, APP_CODE)
+End Function
 
 ' pid is active here, holds the SME role, and may still use the app.
 Private Function IsActiveSME(ByVal pid As Long) As Boolean
@@ -975,8 +991,10 @@ Private Sub WriteParts(db As DAO.Database, ByVal qid As Long)
     src.Close: dst.Close
 End Sub
 
-' Send a question to the approval chain: In Review, at the DH's step. Its
-' rules must already pass for submission. The status change and its
+' Send a question to the approval chain: In Review, at its first step
+' (FirstStepRoleID): its topic's SMEs when the person submitting isn't one
+' of them and one can review it, otherwise the DH. Its rules must already
+' pass for submission. The status change and its
 ' Submitted audit row are one transaction, and the change only matches a
 ' question still in draft or rejected.
 '   qid   the question's QuestionID
@@ -984,25 +1002,25 @@ End Sub
 ' Errors: ERR_NOT_ALLOWED unless the signed-in person may write it; others
 '   pass up through RaiseAgain after the rollback.
 Public Function SubmitQuestion(ByVal qid As Long) As String
-    Dim st As String, dh As Long, ver As Long, ws As DAO.Workspace, inTrans As Boolean
+    Dim st As String, firstStep As Long, ver As Long, ws As DAO.Workspace, inTrans As Boolean
     RequireQuestionWriter qid
     st = QStatusName(Nz(DLookup("StatusID", "tblQuestions", "QuestionID=" & qid), 0))
     If Not StatusEditable(st) Then SubmitQuestion = "It is " & LCase$(st) & ", so it can't be submitted.": Exit Function
-    dh = RoleID("DH")
+    firstStep = FirstStepRoleID(qid, SignedInPersonID())   ' the first step: the topic's SMEs or the DH
     ver = Nz(DLookup("VersionNo", "tblQuestions", "QuestionID=" & qid), 0)
     On Error GoTo Fail
     Set ws = DBEngine.Workspaces(0)
     ws.BeginTrans: inTrans = True
-    If KitExecute("UPDATE tblQuestions SET StatusID=" & QStatusID(QS_REVIEW) & ", CurrentStepRoleID=" & dh & _
+    If KitExecute("UPDATE tblQuestions SET StatusID=" & QStatusID(QS_REVIEW) & ", CurrentStepRoleID=" & firstStep & _
             " WHERE QuestionID=" & qid & " AND StatusID IN (" & QStatusID(QS_DRAFT) & "," & QStatusID(QS_REJECTED) & ")") = 0 Then
         ws.Rollback: inTrans = False
         SubmitQuestion = "Someone else moved this question on while you had it open, so it wasn't submitted. " & _
             "Undo your changes to see it as it stands."
         Exit Function
     End If
-    AddAudit ITEM_QUESTION, qid, ver, AU_SUBMITTED, dh
+    AddAudit ITEM_QUESTION, qid, ver, AU_SUBMITTED, firstStep
     ws.CommitTrans: inTrans = False
-    NoticeQuestionAtStep qid                ' queues the DHs' emails; never raises
+    NoticeQuestionAtStep qid                ' queues the step's emails; never raises
     Exit Function
 Fail:
     If inTrans Then RollbackKeepingError ws
@@ -1107,12 +1125,15 @@ End Function
 '   title, number, rev   the fields as typed; an empty number or revision is
 '                        saved as Null
 ' Returns the new RefID.
-' Errors: ERR_NOT_ALLOWED unless the signed-in person is an SME or the admin
+' Anyone who may write a question may add one, since they may need to cite
+' it (RequireQuestionWriter); changing, turning off and deleting stay with
+' the SMEs and the admin (RequireReferenceWriter).
+' Errors: ERR_NOT_ALLOWED unless the signed-in person may write questions
 '   now; 3022 when the same title and number was added at the same moment;
 '   others pass up through RaiseAgain after the rollback.
 Public Function AddReference(ByVal title As Variant, ByVal number As Variant, ByVal rev As Variant) As Long
     Dim rs As DAO.Recordset, ws As DAO.Workspace, inTrans As Boolean, id As Long
-    RequireReferenceWriter
+    RequireQuestionWriter 0
     On Error GoTo Fail
     Set ws = DBEngine.Workspaces(0)
     ws.BeginTrans: inTrans = True

@@ -89,9 +89,9 @@ Public Function SeedDemoRun(ByVal bePath As String, ByVal ownerUser As String, B
     m_step = "references": AddReferences
     m_step = "the question bank": AddBank
     m_step = "questions in the approval chain": AddWorkflowQuestions
+    m_step = "the open topic checks": CheckOpenTopics owner
     m_step = "exams": AddExams makeDocs
     m_step = "spreading the dates": SpreadDates
-    m_step = "the topic list check": CheckTopicPicker owner
     m_step = "the summary": Summarize
     SignOutSeed
     g_Silent = False
@@ -335,67 +335,6 @@ Private Sub AddTopic(ByVal code As String, ByVal nm As String, ByVal desc As Str
     End If
 End Sub
 
-' The question editor's topic list (TopicPickSql) for a topic the admin
-' has just added, as Admin: Topics adds it. For the owner, on no topic's
-' SME list (the list reads tblTopicSMEs only, not the SME role): the list
-' is empty and says why (NoTopicProblem), then holds the topic once they
-' are on its SME list, and no longer says it is empty; with the topic
-' turned off, it is gone again and the message says so. For
-' achen, an SME on other topics: the new topic isn't in their list. The
-' topic and its SME row are taken away again, even when a step fails.
-' Raises when the list is wrong.
-Private Sub CheckTopicPicker(ByVal owner As Long)
-    Dim id As Long, ownerBefore As Long, ownerAfter As Long, ownerOff As Long, smeList As Long
-    Dim whyBefore As String, whyAfter As String, whyOff As String, problem As String, n As Long, d As String, src As String
-    On Error GoTo Fail
-    ActAsId owner
-    id = InsertRow("INSERT INTO tblTopics (TopicName, DefaultCount, IsActive) VALUES (" & Q("Topic list check") & ", " & _
-        DefaultQuestionCount() & ", True)")
-    ownerBefore = PickerLists(id): whyBefore = NoTopicProblem()
-    KitExecute "INSERT INTO tblTopicSMEs (TopicID, PersonID) VALUES (" & id & ", " & owner & ")"
-    ownerAfter = PickerLists(id): whyAfter = NoTopicProblem()
-    KitExecute "UPDATE tblTopics SET IsActive=False WHERE TopicID=" & id
-    ownerOff = PickerLists(id): whyOff = NoTopicProblem()
-    KitExecute "UPDATE tblTopics SET IsActive=True WHERE TopicID=" & id
-    ActAs "achen"
-    smeList = PickerLists(id)
-    RemoveCheckTopic id
-    If ownerBefore <> 0 Then problem = problem & " It was in the owner's list before they were its SME."
-    If Len(whyBefore) = 0 Then problem = problem & " The owner's empty list didn't say why."
-    If ownerAfter <> 1 Then problem = problem & " It wasn't in the owner's list once they were its SME."
-    If Len(whyAfter) > 0 Then problem = problem & " The owner's list still said it was empty."
-    If ownerOff <> 0 Then problem = problem & " It stayed in the owner's list once turned off."
-    If Left$(whyOff, 13) <> "Every topic y" Then problem = problem & " With it turned off, the message didn't say their topics are off."
-    If smeList <> 0 Then problem = problem & " It was in achen's list, who isn't its SME."
-    If Len(problem) > 0 Then Err.Raise 5, "modSeedDemo", "Topic list check failed:" & problem
-    Note "Topic list check: PASS. A new topic is in the question editor's list once its SME is added, only for them, and an empty list says why."
-    Exit Sub
-Fail:
-    n = Err.Number: d = Err.Description: src = Err.Source
-    If id <> 0 Then
-        On Error Resume Next
-        RemoveCheckTopic id
-        On Error GoTo 0
-    End If
-    Err.Raise n, src, d
-End Sub
-
-' Take the topic list check's topic and its SME rows away.
-Private Sub RemoveCheckTopic(ByVal id As Long)
-    KitExecute "DELETE FROM tblTopicSMEs WHERE TopicID=" & id
-    KitExecute "DELETE FROM tblTopics WHERE TopicID=" & id
-End Sub
-
-' How many times the topic picker's rows hold topic topicId, for the
-' signed-in person.
-Private Function PickerLists(ByVal topicId As Long) As Long
-    Dim rs As DAO.Recordset
-    Set rs = CurrentDb.OpenRecordset("SELECT Count(*) AS n FROM (" & TopicPickSql() & ") AS q WHERE q.TopicID=" & topicId, _
-        dbOpenSnapshot)
-    PickerLists = rs!n
-    rs.Close
-End Function
-
 Private Sub AddTemplateTopic(ByVal tplId As Long, ByVal code As String, ByVal n As Long)
     KitExecute "INSERT INTO tblTemplateTopics (TemplateID, TopicID, QuestionCount, SortOrder) VALUES (" & tplId & ", " & _
         m_topics(code) & ", " & n & ", " & NextOrder("tblTemplateTopics", "SortOrder", "TemplateID=" & tplId) & ")"
@@ -636,6 +575,81 @@ Private Sub AddWorkflowQuestions()
         "1 rejected by each of the DH, XO and SM; 3 approved versions 2 (versions 1 retired); a version 2 in draft and one " & _
         "waiting on the DH."
 End Sub
+
+' Anyone may write a question in any topic, and its SMEs review it first
+' unless the writer is one; a topic with no SME skips that review. Checks it
+' with demo data that stays:
+' - a topic added as Admin: Topics adds it, with no SMEs, is at once in the
+'   question editor's topic list (TopicPickSql) for achen, an SME on other
+'   topics, and for mhale, who isn't an SME at all; the turned-off topic isn't;
+' - mhale's question in it, submitted, goes straight to the DH;
+' - dreyes's question in Damage Control (dreyes isn't one of its SMEs),
+'   submitted, waits at the SME step: in the queue of achen and srivera, its
+'   SMEs, who may approve it; not in the queue of jpatel (an SME on other
+'   topics), the owner or dreyes, who may not.
+' Raises when any of it is wrong.
+Private Sub CheckOpenTopics(ByVal owner As Long)
+    Dim id As Long, qNoSme As Long, qSme As Long, problem As String, who As Variant
+    ActAsId owner
+    RequireExamAdmin
+    id = InsertRow("INSERT INTO tblTopics (TopicName, DefaultCount, IsActive) VALUES (" & Q("Rules of the Road") & ", " & _
+        DefaultQuestionCount() & ", True)")
+    KitExecute "UPDATE tblTopics SET Description=" & Q("A topic with no SMEs yet: its questions go straight to the DH.") & _
+        " WHERE TopicID=" & id
+    m_topics("ROR") = id
+    For Each who In Array("achen", "mhale")
+        ActAs CStr(who)
+        If PickerLists(id) <> 1 Then problem = problem & " The new topic wasn't in " & who & "'s topic list."
+        If PickerLists(m_topics("OLD")) <> 0 Then problem = problem & " The turned-off topic was in " & who & "'s topic list."
+    Next
+
+    qNoSme = WriteQuestion("ROR|MC|M|2|U|Which vessel is the give-way vessel when two power-driven vessels cross?||The one with the other on its port side;*The one with the other on its starboard side;The larger one;The faster one|NFH~8.1|", "mhale")
+    SubmitAs qNoSme, "mhale"
+    If StepOf(qNoSme) <> "DH" Then problem = problem & " mhale's question in a topic with no SME went to the " & StepOf(qNoSme) & ", not the DH."
+
+    qSme = WriteQuestion("DC|MC|M|2|U|Which material condition sets the most watertight closures?||XRAY;YOKE;*ZEBRA;WILLIAM|DCTM~4.2|", "dreyes")
+    SubmitAs qSme, "dreyes"
+    If StepOf(qSme) <> "SME" Then problem = problem & " dreyes's Damage Control question went to the " & StepOf(qSme) & ", not its SMEs."
+    For Each who In Array("achen", "srivera")
+        ActAs CStr(who)
+        If QueueHolds(qSme) <> 1 Then problem = problem & " It wasn't in " & who & "'s Approvals queue."
+        If Not CanApprove(qSme) Then problem = problem & " " & who & " couldn't approve it: " & ApproveProblem(qSme)
+    Next
+    For Each who In Array("jpatel", "dreyes")
+        ActAs CStr(who)
+        If QueueHolds(qSme) <> 0 Then problem = problem & " It was in " & who & "'s Approvals queue."
+        If CanApprove(qSme) Then problem = problem & " " & who & " could approve it."
+    Next
+    ActAsId owner
+    If QueueHolds(qSme) <> 0 Then problem = problem & " It was in the owner's Approvals queue."
+    If QueueHolds(qNoSme) <> 1 Then problem = problem & " mhale's question wasn't in the owner's Approvals queue (the DH)."
+    If Len(problem) > 0 Then Err.Raise 5, "modSeedDemo", "Open topic checks failed:" & problem
+    Note "Open topic checks: PASS. A new topic with no SMEs (Rules of the Road) is in everyone's topic list; mhale's question in it " & _
+        "waits on the DH; dreyes's Damage Control question waits on its SMEs, achen and srivera, and on no one else."
+End Sub
+
+' How many times the topic picker's rows hold topic topicId.
+Private Function PickerLists(ByVal topicId As Long) As Long
+    Dim rs As DAO.Recordset
+    Set rs = CurrentDb.OpenRecordset("SELECT Count(*) AS n FROM (" & TopicPickSql() & ") AS t WHERE t.TopicID=" & topicId, _
+        dbOpenSnapshot)
+    PickerLists = rs!n
+    rs.Close
+End Function
+
+' How many times the signed-in person's Approvals queue holds question qid.
+Private Function QueueHolds(ByVal qid As Long) As Long
+    Dim rs As DAO.Recordset
+    Set rs = CurrentDb.OpenRecordset("SELECT Count(*) AS n FROM (" & ApprovalQueueSql("") & ") AS a WHERE a.id=" & qid, _
+        dbOpenSnapshot)
+    QueueHolds = rs!n
+    rs.Close
+End Function
+
+' The role code of the step question qid waits at, "" when none.
+Private Function StepOf(ByVal qid As Long) As String
+    StepOf = RoleCodeOf(DLookup("CurrentStepRoleID", "tblQuestions", "QuestionID=" & qid))
+End Function
 
 Private Sub RejectAs(ByVal qid As Long, ByVal who As String, ByVal reason As String)
     Dim r As String
