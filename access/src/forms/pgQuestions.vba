@@ -357,7 +357,8 @@ Private Sub NewClicked()
             KitToast "Reference added. SMEs can cite it now.", "success"
         End If
     ElseIf HasRole("SME") Then
-        problem = NoTopicProblem()          ' an SME on no topic: nothing to put it in
+        problem = QuestionWriteProblem(0)
+        If Len(problem) = 0 Then problem = NoTopicProblem()    ' an SME on no topic: nothing to put it in
         If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: Exit Sub
         EditQuestion 0, False
     End If

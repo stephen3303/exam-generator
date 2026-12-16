@@ -336,15 +336,17 @@ Private Sub AddTopic(ByVal code As String, ByVal nm As String, ByVal desc As Str
 End Sub
 
 ' The question editor's topic list (TopicPickSql) for a topic the admin
-' has just added, as Admin: Topics adds it. For the owner, an SME on no
-' topic: the list is empty and says why (NoTopicProblem), then holds the
-' topic once they are made its SME, and no longer says it is empty. For
+' has just added, as Admin: Topics adds it. For the owner, on no topic's
+' SME list (the list reads tblTopicSMEs only, not the SME role): the list
+' is empty and says why (NoTopicProblem), then holds the topic once they
+' are on its SME list, and no longer says it is empty; with the topic
+' turned off, it is gone again and the message says so. For
 ' achen, an SME on other topics: the new topic isn't in their list. The
 ' topic and its SME row are taken away again, even when a step fails.
 ' Raises when the list is wrong.
 Private Sub CheckTopicPicker(ByVal owner As Long)
-    Dim id As Long, ownerBefore As Long, ownerAfter As Long, smeList As Long
-    Dim whyBefore As String, whyAfter As String, problem As String, n As Long, d As String, src As String
+    Dim id As Long, ownerBefore As Long, ownerAfter As Long, ownerOff As Long, smeList As Long
+    Dim whyBefore As String, whyAfter As String, whyOff As String, problem As String, n As Long, d As String, src As String
     On Error GoTo Fail
     ActAsId owner
     id = InsertRow("INSERT INTO tblTopics (TopicName, DefaultCount, IsActive) VALUES (" & Q("Topic list check") & ", " & _
@@ -352,6 +354,9 @@ Private Sub CheckTopicPicker(ByVal owner As Long)
     ownerBefore = PickerLists(id): whyBefore = NoTopicProblem()
     KitExecute "INSERT INTO tblTopicSMEs (TopicID, PersonID) VALUES (" & id & ", " & owner & ")"
     ownerAfter = PickerLists(id): whyAfter = NoTopicProblem()
+    KitExecute "UPDATE tblTopics SET IsActive=False WHERE TopicID=" & id
+    ownerOff = PickerLists(id): whyOff = NoTopicProblem()
+    KitExecute "UPDATE tblTopics SET IsActive=True WHERE TopicID=" & id
     ActAs "achen"
     smeList = PickerLists(id)
     RemoveCheckTopic id
@@ -359,6 +364,8 @@ Private Sub CheckTopicPicker(ByVal owner As Long)
     If Len(whyBefore) = 0 Then problem = problem & " The owner's empty list didn't say why."
     If ownerAfter <> 1 Then problem = problem & " It wasn't in the owner's list once they were its SME."
     If Len(whyAfter) > 0 Then problem = problem & " The owner's list still said it was empty."
+    If ownerOff <> 0 Then problem = problem & " It stayed in the owner's list once turned off."
+    If Left$(whyOff, 13) <> "Every topic y" Then problem = problem & " With it turned off, the message didn't say their topics are off."
     If smeList <> 0 Then problem = problem & " It was in achen's list, who isn't its SME."
     If Len(problem) > 0 Then Err.Raise 5, "modSeedDemo", "Topic list check failed:" & problem
     Note "Topic list check: PASS. A new topic is in the question editor's list once its SME is added, only for them, and an empty list says why."

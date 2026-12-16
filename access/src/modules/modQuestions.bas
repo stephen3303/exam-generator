@@ -329,7 +329,7 @@ Public Function NoTopicProblem() As String
             " The admin turns topics on and adds SMEs on Admin: Topics.")
     Else
         s = "You aren't an SME on any topic, so there's no topic to put a question in."
-        NoTopicProblem = s & IIf(IsExamAdmin(), " Add yourself or other SMEs to a topic on Admin: Topics.", _
+        NoTopicProblem = s & IIf(IsExamAdmin(), " Add yourself to a topic on Admin: Topics.", _
             " The admin adds SMEs to topics on Admin: Topics.")
     End If
 End Function

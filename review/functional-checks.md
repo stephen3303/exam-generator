@@ -36,4 +36,4 @@ Run these on a Windows VM with Access, Word and Outlook (desktop, with a mail pr
 14. **Topic list in the question editor.**
    - As the admin, add a topic on Admin: Topics. Sign in as an SME who isn't its SME and start a new question. The topic shouldn't be in the Topic list, and the Topic box's tip should say the list holds only your topics.
    - Back as the admin, add that SME to the topic, then sign in as them again. The topic should now be in the list, and a question saved in it.
-   - Give someone the SME role on Admin: People and routing without adding them to any topic, and sign in as them. New question, on the Question bank and in the editor's More menu, should say they aren't an SME on any topic and name Admin: Topics, not open a blank question with an empty list.
+   - Give someone the SME role on Admin: People and routing without adding them to any topic, and sign in as them. New question on the Question bank, and in the editor's More menu (open any bank question first), should say they aren't an SME on any topic and name Admin: Topics, not open a blank question with an empty list.

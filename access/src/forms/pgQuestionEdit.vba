@@ -898,7 +898,7 @@ Private Sub ShowState()
             s = s & " Only an SME can write one.": tip = QuestionWriteProblem(0)
         ElseIf Not m_readOnly Then
             tip = m_noTopic                     ' an SME on no topic: the topic list is empty
-            If Len(tip) > 0 Then s = s & " " & Left$(tip, InStr(tip, ".")) ' its first sentence; the tip has what to do
+            If InStr(tip, ".") > 0 Then s = s & " " & Left$(tip, InStr(tip, ".")) ' its first sentence; the tip has what to do
         End If
     ElseIf m_baseId <> 0 Then
         s = QuestionRef(m_key, m_ver) & ", a new version of v" & m_ver - 1 & ", not saved yet. v" & m_ver - 1 & _
