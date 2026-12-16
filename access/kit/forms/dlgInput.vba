@@ -50,19 +50,20 @@ End Sub
 
 ' Height the prompt's lines take (twips), measured as dlgMessage measures a
 ' message: each paragraph wraps to as many 10pt lines as its measured width
-' needs, with 10% spare for word breaks.
+' needs, with 20% spare for word breaks, against a width 4px short, plus
+' half a line, so the last line is never cut.
 Private Function PromptHeight() As Long
     Dim para As Variant, lines As Long, w As Long
-    w = Me.txtPrompt.Width
+    w = Me.txtPrompt.Width - 60
     For Each para In Split(Replace(KitInputPrompt(), vbCrLf, vbLf), vbLf)
         If Len(para) = 0 Then
             lines = lines + 1
         Else
-            lines = lines - Int(-(MeasureText(CStr(para), 10, 400) * 1.1) / w)
+            lines = lines - Int(-(MeasureText(CStr(para), 10, 400) * 1.2) / w)
         End If
     Next
     If lines < 1 Then lines = 1
-    PromptHeight = lines * CLng(10 * 20 * 1.36) + 30
+    PromptHeight = lines * CLng(10 * 20 * 1.36) + CLng(10 * 20 * 1.36) \ 2 + 30
 End Function
 
 ' The text in the input. Enter in the input clicks OK before the input's

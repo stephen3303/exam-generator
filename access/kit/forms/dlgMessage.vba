@@ -5,7 +5,8 @@ Option Explicit
 ' message KitMsgBox was given with its icon and buttons, shrinks to the lines
 ' the message takes, and hands back the button chosen (SetKitMsgAnswer).
 ' Enter picks the default button and Esc the last one (Cancel, No, or OK).
-' A message longer than the dialog's 14 lines keeps its full height and
+' A message longer than the dialog's height (about 13 lines, as each is
+' measured with spare) keeps its full height and
 ' starts with the focus in the message, which shows its scroll bar, so no
 ' part of it is cut off.
 
@@ -114,8 +115,9 @@ End Sub
 
 ' Height the message's lines take (twips): each paragraph wraps to as many
 ' 10pt lines as its measured width needs, with 20% spare for word breaks
-' (a long word moves whole to the next line), measured against the width
-' inside the box's border, plus half a line, so the last line is never cut.
+' (a long word moves whole to the next line), against a width 4px short,
+' plus half a line: at some display scalings Access draws the text a little
+' wider than MeasureText measures it, and the last line must never be cut.
 Private Function MessageHeight() As Long
     Dim para As Variant, lines As Long, w As Long, lineH As Long
     w = Me.txtMsg.Width - 60
