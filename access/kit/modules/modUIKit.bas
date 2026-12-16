@@ -1637,7 +1637,7 @@ Public Sub BuildGrid(ByVal finalName As String, ByVal cols As Variant, ByVal w A
         stretch = (i = fillCol)
         cw = px(Val(p(2)))
         If stretch Then cw = w - px(16) - GridOtherW(cols, i)
-        If stretch And cw < px(24) Then cw = px(24)
+        If stretch And InStr(opts, "f") > 0 And cw < px(24) Then cw = px(24)   ' only a real fill column
         If InStr(opts, "p") > 0 Then
             ' A pill fills its cell, so in the last column it stops 8px further
             ' in, clear of the table's scrollbar.
@@ -1789,7 +1789,7 @@ Public Sub GridHeaders(ByVal prefix As String, ByVal cols As Variant, ByVal x As
         If fill And i = fillCol Then
             ' BuildGrid's fill cell: the table's width less the other columns.
             cellW = w - px(16) - GridOtherW(cols, i)
-            If cellW < px(24) Then cellW = px(24)
+            If InStr(opts, "f") > 0 And cellW < px(24) Then cellW = px(24)
         End If
         cw = cellW - px(8)
         If fill And i = UBound(cols) And InStr(opts, "p") > 0 Then cw = cw - px(8)   ' BuildGrid's pill clears the scrollbar
