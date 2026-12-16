@@ -15,3 +15,7 @@ the kit has its own fix, when updating):
   is shown, so a hidden item's caption is not drawn over another item when
   the sidebar opens again; ShellShowItem leaves a caption hidden while the
   sidebar is collapsed (EG PR 20).
+- modules/modUIKit.bas: BuildGrid and GridHeaders take a column option "f"
+  (fill): that column, not the last, takes the rest of the width and
+  stretches with the window; the columns after it move with the right edge
+  (EG list columns, after 1.0.0).
