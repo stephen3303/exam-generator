@@ -117,7 +117,7 @@ Private Sub BuildUserInterface()
     BuildHelpDialog                ' dlgHelp, for KitHelp (Help in the sidebar and F1)
     BuildPaletteDialog             ' dlgPalette, for Ctrl+K (KitPalette)
     BuildPersonnelDialogs          ' dlgPersonnelSetup, dlgSignIn, dlgPersonnel, dlgPerson (KitPersonnelStart)
-    BuildSplash "frmMain", "Question bank and exams", ChrW(&HE82D)
+    BuildSplash "frmMain", "Questions and exams", ChrW(&HE82D)
     Build_frmMain
 End Sub
 
