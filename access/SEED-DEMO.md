@@ -22,16 +22,9 @@ Remove-Item .\build\ExamGen_BE.accdb -ErrorAction SilentlyContinue
 
 `seed-demo.ps1` takes several minutes (Word runs hidden for the four documents) and ends with `Seeded:` and a short report: who was added, the questions by status, the exams by status, what waits at each step and where the Word documents went.
 
-### For the web app (Database Files)
+### Not for the web app's data file
 
-The web app reads the same data file, so seeding it fills the Exam Generator pages there too. Stop the web server (and the demo server) first, since they hold the Personnel file open, then seed the web's empty data file:
-
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass -Force
-.\tools\seed-demo.ps1 -BackEnd "C:\Users\steph\Projects\Database Files\ExamGen_BE.accdb" -NoDocs
-```
-
-It finds the Personnel file in the `Personnel` folder beside the data file (pass `-Personnel <file>` for another one) and adds the made-up people there, so the demo sign-in page lists them with their Exam Generator roles. `-NoDocs` skips Word; leave it off to make the four Word documents as well. The data file must still have no questions and no exams.
+Seed only a data file this Access edition made. Don't point `-BackEnd` at the web app's data file (in `Database Files`): the web app moves any data file it opens to its own roles, so this seed's SME, DH, XO and SM people and approval steps wouldn't match it. The web app has its own demo seed: run `Start-Demo.cmd` in navy-web-apps, which fills a copy of its data with made-up people, questions and exams.
 
 ### You, the owner
 
