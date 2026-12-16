@@ -55,7 +55,7 @@ Private Function ExamCols() As Variant
     ' (f), and it and the template wrap rather than being cut. The captions
     ' with a funnel need their text's width and the funnel's.
     ExamCols = Array("ref|#|52|m|id", "exam|Exam for|100|bwsf", "TemplateName|Template|104|ws", "status|Status|84|p", _
-        "step|Step|64|m", "created_txt|Created|92|m|CreatedOn")
+        "step|Step|60|m", "created_txt|Created|84|m|CreatedOn")
 End Function
 
 Private Function ExamTopicCols() As Variant

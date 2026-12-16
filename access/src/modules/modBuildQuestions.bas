@@ -45,7 +45,7 @@ End Function
 
 ' Every grid the question pages and dialogs show, before the forms that host them.
 Public Sub BuildQuestionGrids()
-    BuildGrid "subGridQuestions", QuestionCols(), ListW() - px(32), 2
+    BuildGrid "subGridQuestions", QuestionCols(), ListW() - px(32), 3
     BuildGrid "subGridRefs", RefCols(), ListW() - px(32)
     BuildGrid "subGridRefQs", RefQCols(), DETAIL_W - px(32)
     BuildGrid "subGridParts", PartCols(), TabInW(), 2
@@ -59,10 +59,10 @@ End Sub
 
 ' "field|caption|width px|options[|sort field]"
 Private Function QuestionCols() As Variant
-    ' The question takes the width the window gives (f); the topic wraps
-    ' onto the second line rather than being cut.
+    ' Three lines a row: the question takes the width the window gives (f),
+    ' and it and the topic wrap rather than being cut.
     QuestionCols = Array("ref|#|60|m|QuestionKey", "QuestionText|Question|200|wsf|qsort", "TopicName|Topic|112|ws", _
-        "type_short|Type|60|m", "LevelName|Difficulty|100|m", "status|Status|88|p")
+        "type_short|Type|60|m", "LevelName|Difficulty|104|m", "status|Status|88|p")
 End Function
 
 Private Function RefCols() As Variant

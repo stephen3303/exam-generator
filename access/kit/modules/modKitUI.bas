@@ -304,7 +304,8 @@ Private Function HasCtl(f As Form, ByVal nm As String) As Boolean
     HasCtl = Not c Is Nothing
 End Function
 
-' Show a table's vertical scroll bar only when its rows don't all fit:
+' Show a table's vertical scroll bar only when its rows don't all fit (a
+' table with columns after its fill column always keeps it, BuildGrid):
 ' Access draws the bar on a continuous form whatever its content. A BuildGrid
 ' table calls this from its OnCurrent, which fires whenever its record source
 ' is set or requeried (and once before the host sets it: no record source,

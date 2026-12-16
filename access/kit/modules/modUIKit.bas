@@ -1619,7 +1619,10 @@ Public Sub BuildGrid(ByVal finalName As String, ByVal cols As Variant, ByVal w A
     ' A fill column with columns after it: GridScroll keeps the vertical bar
     ' on, so those columns stay put under their captions (GridHeaders allows
     ' for the bar) instead of moving left when the rows start to scroll.
-    If GridKeepsBar(cols, fit) Then F.Section(acDetail).Tag = GRID_KEEP_BAR
+    If GridKeepsBar(cols, fit) Then
+        F.Section(acDetail).Tag = GRID_KEEP_BAR
+        F.ScrollBars = 2                    ' on from the start, even if GridScroll fails
+    End If
     F.OnCurrent = "=GridScroll([Form])"
     F.OrderByOnLoad = False                 ' a sort saved with the form would show no arrow (GridSort)
     F.ShortcutMenu = False                  ' a right-click opens the host's GridRightClick menu instead
