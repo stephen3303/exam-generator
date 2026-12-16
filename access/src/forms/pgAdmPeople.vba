@@ -236,10 +236,11 @@ End Sub
 ' signed-in person, their own roles and sidebar.
 Private Sub Changed()
     Dim problem As String, moved As Long
+    StartNotices                            ' the toast reports this change's emails only
     moved = MoveOnStrandedSMESteps()        ' questions this left waiting on no SME go on to the DH
     If moved > 0 Then
-        KitToast Mid$(MovedOnNote(moved), 2), "info"
-        SendNoticesWithToast "Emails for questions moved on to the DH:"
+        SendQueuedNotices                   ' the DH's emails, at once
+        KitToast WithNoticeNote(Mid$(MovedOnNote(moved), 2)), "info"
     End If
     RefreshList m_pid
     ShowRoute

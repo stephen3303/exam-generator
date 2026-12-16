@@ -286,10 +286,11 @@ Private Sub RemoveSME()
     End If
     ws.CommitTrans: inTrans = False
     On Error GoTo 0
+    StartNotices                            ' the toast reports this change's emails only
     moved = MoveOnStrandedSMESteps()        ' its questions waiting on no SME go on to the DH
+    If moved > 0 Then SendQueuedNotices     ' the DH's emails, at once
     SMEsChanged 0
-    KitToast "Taken off this topic. They keep the SME role for any other topic." & MovedOnNote(moved), "success"
-    If moved > 0 Then SendNoticesWithToast "Emails for questions moved on to the DH:"
+    KitToast WithNoticeNote("Taken off this topic. They keep the SME role for any other topic." & MovedOnNote(moved)), "success"
     Exit Sub
 Fail:
     If inTrans Then RollbackKeepingError ws

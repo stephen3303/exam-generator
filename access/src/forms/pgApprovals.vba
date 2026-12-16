@@ -293,6 +293,7 @@ End Sub
 ' of a new version retires the version in use, so that one asks first.
 Private Sub ApproveClicked()
     Dim problem As String, done As String, key As Long, ver As Long, oldVer As Variant
+    SendSweepNotices                        ' the opening sweep's emails go first, as their own batch
     If m_qid = 0 Then Exit Sub
     problem = ApproveProblem(m_qid, m_qstep)
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshList m_qid: Exit Sub
@@ -317,6 +318,7 @@ End Sub
 ' Send the shown question back to its author, with the reason dlgReject asks for.
 Private Sub RejectClicked()
     Dim problem As String, ok As Boolean
+    SendSweepNotices                        ' the opening sweep's emails go first, as their own batch
     If m_qid = 0 Then Exit Sub
     problem = ApproveProblem(m_qid, m_qstep)
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshList m_qid: Exit Sub
@@ -334,6 +336,7 @@ End Sub
 ' fails, and Download a copy on the Exams page tries again.
 Private Sub XApproveClicked()
     Dim problem As String, done As String, isFinal As Boolean, note As String, mk As String, nR As Long
+    SendSweepNotices                        ' the opening sweep's emails go first, as their own batch
     If m_xid = 0 Then Exit Sub
     problem = ExamApproveProblem(m_xid, m_xstep, m_xver)
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshXList m_xid: Exit Sub
@@ -370,6 +373,7 @@ End Sub
 ' dlgReject asks for.
 Private Sub XRejectClicked()
     Dim problem As String, ok As Boolean
+    SendSweepNotices                        ' the opening sweep's emails go first, as their own batch
     If m_xid = 0 Then Exit Sub
     problem = ExamApproveProblem(m_xid, m_xstep, m_xver)
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshXList m_xid: Exit Sub

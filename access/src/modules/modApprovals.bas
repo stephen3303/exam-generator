@@ -315,11 +315,13 @@ Public Function MoveOnStrandedSMESteps() As Long
     Exit Function
 Fail:
     LogError "modApprovals.MoveOnStrandedSMESteps"
+    On Error Resume Next
+    If Not rs Is Nothing Then rs.Close
     MoveOnStrandedSMESteps = n
 End Function
 
-' For a toast after an admin change: " 2 questions waiting on no SME went on
-' to the DH." (with a leading space), or "" for none.
+' For a toast after an admin change: " 2 questions waiting on no SME now went
+' on to the DH." (with a leading space), or "" for none.
 Public Function MovedOnNote(ByVal n As Long) As String
     If n <= 0 Then Exit Function
     MovedOnNote = " " & n & IIf(n = 1, " question", " questions") & " waiting on no SME now went on to the DH."
@@ -351,7 +353,6 @@ End Function
 
 ' " WHERE" for an update that only touches question qid while it is still
 ' in review at step stepId.
-
 Private Function StillAtStep(ByVal qid As Long, ByVal stepId As Long) As String
     StillAtStep = " WHERE QuestionID=" & qid & " AND StatusID=" & QStatusID(QS_REVIEW) & " AND CurrentStepRoleID=" & stepId
 End Function
@@ -406,7 +407,7 @@ Public Function ReturnsToText(ByVal qid As Long) As String
     author = PersonName(DLookup("AuthorPersonID", "tblQuestions", "QuestionID=" & qid))
     topic = Nz(DLookup("TopicName", "tblTopics", "TopicID=" & Nz(DLookup("TopicID", "tblQuestions", "QuestionID=" & qid), 0)), "")
     ReturnsToText = IIf(Len(author) > 0, author & ", who wrote it", "Its author") & ". The SMEs on " & _
-        IIf(Len(topic) > 0, topic, "its topic") & " can also change it and submit it again; it then starts again, with its topic's SMEs unless they're one of them."
+        IIf(Len(topic) > 0, topic, "its topic") & " can also change it and submit it again; it then starts again at the topic's SMEs, or at the DH if an SME on it resubmits it or none can review it."
 End Function
 
 ' Why question qid was last sent back, for its author: "The XO sent it back
