@@ -22,6 +22,7 @@ Private Const MSG_TITLE As String = "Exams"
 Private m_chip As Long          ' the chip on (EXAM_CHIPS; 0: All)
 Private m_search As String
 Private m_id As Long            ' the exam shown on the right (0: none)
+Private m_stateFull As String   ' its whole state line, for Read the whole state
 
 Public Property Get HelpTopic() As String
     HelpTopic = "exams"
@@ -148,6 +149,15 @@ Err_Handler:
     HandleError "pgExams.btnDownload_Click", m_id
 End Sub
 
+' The whole state line, when it was cut at three lines.
+Private Sub lnkStateAll_Click()
+    On Error GoTo Err_Handler
+    If Len(m_stateFull) > 0 Then KitMsgBox m_stateFull, vbOKOnly, Me.lblExam.Caption
+    Exit Sub
+Err_Handler:
+    HandleError "pgExams.lnkStateAll_Click"
+End Sub
+
 Private Sub btnHistory_Click()
     On Error GoTo Err_Handler
     If m_id <> 0 Then RunDialog "dlgHistory", "exam=" & m_id
@@ -258,7 +268,7 @@ End Sub
 ' Show exam examId on the right (0: the hint instead).
 Private Sub ShowExam(ByVal examId As Long)
     Dim rs As DAO.Recordset, isOpen As Boolean, c As Control, s As String, by As String, st As String, mk As String
-    Dim nT As Long, nDone As Long, nQ As Long
+    Dim nT As Long, nDone As Long, nQ As Long, cut As Boolean
     On Error GoTo Err_Handler
     m_id = examId
     isOpen = (examId <> 0)
@@ -293,8 +303,10 @@ Private Sub ShowExam(ByVal examId As Long)
                 Case Else
                     s = "In no known state."
             End Select
-            Me.lblState.ControlTipText = TipText(s)   ' as much as a tip holds; the line shows three lines' worth
-            If Len(s) > 170 Then s = Left$(s, 167) & "..."
+            ' The line shows three lines' worth; Read the whole state opens the rest.
+            m_stateFull = s
+            cut = Len(s) > 170
+            If cut Then s = Left$(s, 167) & "..."
             Me.lblState.Caption = s
             Me.lblTopics.Caption = nDone & " of " & nT & " signed off"
             Me.txtPct = IIf(nT = 0, 0, Int(100 * nDone / nT))
@@ -312,6 +324,8 @@ Private Sub ShowExam(ByVal examId As Long)
         End Select
     Next
     SetVisible Me.lblDetailEmpty, Not isOpen
+    SetVisible Me.lnkStateAll, isOpen And cut
+    If Not isOpen Then m_stateFull = ""
     ' After the loop: showing every stpExam part would show each step's fill and ring
     ' at once (dark circles); SetStep shows the right one of each, as Approvals does.
     If isOpen Then SetStep Me, "stpExam", ExamStepNumber(m_id)
