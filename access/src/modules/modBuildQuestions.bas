@@ -572,8 +572,10 @@ Public Sub Build_dlgBankExport()
     Lbl "lblSub", "The questions in use in the topics ticked, with their parts, options and references, in one Excel workbook. " & _
         "Import reads the same layout.", px(20), px(46), iw, px(36), 9, False, CLR_MUTED_FG
     FieldLbl "capTopics", "TOPICS", px(20), px(92), px(200)
-    Link "lnkAll", "Select all", iw - px(170), px(90), px(80), px(18), "=SelectAll(True)", 9
-    Link "lnkNone", "Select none", iw - px(84), px(90), px(104), px(18), "=SelectAll(False)", 9
+    ' Both arguments: an event expression can't leave out SelectAll's optional one
+    ' (Access: "a function containing the wrong number of arguments").
+    Link "lnkAll", "Select all", iw - px(170), px(90), px(80), px(18), "=SelectAll(True,False)", 9
+    Link "lnkNone", "Select none", iw - px(84), px(90), px(104), px(18), "=SelectAll(False,False)", 9
     Set c = Lst("lstTopics", "", px(20), px(112), iw, px(232), 4, "0;" & (iw - px(110)) & ";" & px(90) & ";0")
     c.ColumnHeads = False
     c.MultiSelect = 1                           ' simple: a click ticks or unticks a row

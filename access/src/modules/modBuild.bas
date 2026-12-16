@@ -254,7 +254,7 @@ End Sub
 ' My settings is a bottom link; it and the question editor, which no sidebar
 ' item opens, come from frmMain's PageForm.
 Private Sub Build_frmMain()
-    ShellBuild APP_NAME, "Question bank and exams", _
+    ShellBuild APP_NAME, "Questions and exams", _
         Array("dash|Dashboard|pgDash|E80F", "review|My reviews|pgReview|E73E", _
             "approvals|Approvals|pgApprovals|E8FB", "exams|Exams|pgExams|E8A5", _
             "questions|Question bank|pgQuestions|E82D", "stats|Statistics|pgStats|E9D2", _
