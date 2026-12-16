@@ -315,6 +315,8 @@ End Function
 Public Function GridScroll(g As Form)
     Dim n As Long, sb As Integer, rowH As Long, fits As Long
     On Error GoTo Fail
+    ' Before the rows are counted: with no recordset yet that raises 7951.
+    If InStr(g.Tag, "|fill=") > 0 Then GridPlaceFill g
     rowH = g.Section(acDetail).Height
     If Len(g.RecordSource) > 0 And rowH > 0 Then
         fits = g.InsideHeight \ rowH
@@ -329,7 +331,6 @@ Public Function GridScroll(g As Form)
     ' Only the vertical bar (2) changes; a horizontal one (1, set by ResizeGrid) stays.
     sb = (g.ScrollBars And 1) Or IIf(n * rowH > g.InsideHeight, 2, 0)
     If g.ScrollBars <> sb Then g.ScrollBars = sb
-    If InStr(g.Tag, "|fill=") > 0 Then GridPlaceFill g
     Exit Function
 Fail:
     If Err.Number = 7951 Then Exit Function     ' no recordset yet: nothing to scroll
@@ -348,7 +349,7 @@ End Function
 ' "grid:<width>|fill=<column>".
 Private Sub GridPlaceFill(g As Form)
     Dim host As Form, sf As Control, c As Control, i As Long, t() As String
-    Dim design As Long, extra As Long, fillCol As Long, newW As Long
+    Dim design As Long, extra As Long, fillCol As Long, newW As Long, lastCol As Long
     Set host = g.Parent
     Set sf = GridHolder(host, g)
     If sf Is Nothing Then Exit Sub
@@ -361,9 +362,18 @@ Private Sub GridPlaceFill(g As Form)
     If extra < 0 Then extra = 0
     If design + extra > MAX_FORM_W Then extra = MAX_FORM_W - design
     newW = design + extra
+    lastCol = fillCol
+    Do While HasCtl(g, "txtCol" & (lastCol + 1))
+        lastCol = lastCol + 1
+    Loop
+    ' Already placed: the fill column's width and the last column's place.
     Set c = g.Controls("txtCol" & fillCol)
     t = Split(c.Tag, "|")
-    If c.Width = CLng(Val(t(2))) - px(8) + extra Then Exit Sub     ' already placed
+    If c.Width = CLng(Val(t(2))) - px(8) + extra Then
+        Set c = g.Controls("txtCol" & lastCol)
+        t = Split(c.Tag, "|")
+        If c.Left = CLng(Val(t(1))) + extra Then Exit Sub
+    End If
     ' Access widens a form in a subform only when a control's right edge
     ' pushes it, and a column moved past its edge raises error 5: widen the
     ' row background first. Resizing the form can leave a reference to it
@@ -373,21 +383,20 @@ Private Sub GridPlaceFill(g As Form)
         Set g = sf.Form
         FitCtl g.Controls("boxRowLine"), 0, newW
     End If
-    ' Right to left when widening, so no column passes over the next.
-    For i = IIf(extra > 0, 99, fillCol) To IIf(extra > 0, fillCol, 99) Step IIf(extra > 0, -1, 1)
+    ' Right to left, so a column moved right never passes the form's edge
+    ' before the background has widened it (columns may overlap a moment).
+    For i = lastCol To fillCol Step -1
         Set g = sf.Form
-        If HasCtl(g, "txtCol" & i) Then
-            Set c = g.Controls("txtCol" & i)
-            t = Split(c.Tag, "|")
-            If i = fillCol Then
-                FitCtl c, c.Left, CLng(Val(t(2))) - px(8) + extra
-            Else
-                FitCtl c, CLng(Val(t(1))) + extra, c.Width
-            End If
-            Set g = sf.Form
-            Set c = g.Controls("txtCol" & i)
-            If HasCtl(g, c.Name & "_bg") Then FitCtl g.Controls(c.Name & "_bg"), c.Left, c.Width
+        Set c = g.Controls("txtCol" & i)
+        t = Split(c.Tag, "|")
+        If i = fillCol Then
+            FitCtl c, c.Left, CLng(Val(t(2))) - px(8) + extra
+        Else
+            FitCtl c, CLng(Val(t(1))) + extra, c.Width
         End If
+        Set g = sf.Form
+        Set c = g.Controls("txtCol" & i)
+        If HasCtl(g, c.Name & "_bg") Then FitCtl g.Controls(c.Name & "_bg"), c.Left, c.Width
     Next
     Set g = sf.Form
     FitCtl g.Controls("txtBg"), 0, newW

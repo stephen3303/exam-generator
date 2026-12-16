@@ -86,6 +86,8 @@ Public Function TabPick(ByVal key As String)
     m_tab = key
     SelectTab Me, key
     ShowGroup
+    ' A list hidden while the window was resized gets its columns placed now.
+    GridScrollAll Me
     Exit Function
 Err_Handler:
     HandleError "pgApprovals.TabPick", key

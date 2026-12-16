@@ -233,6 +233,7 @@ End Function
 Private Sub CheckFitGrid(g As Form)
     Dim ok As Boolean
     If Left$(Nz(g.Tag, ""), 5) = "grid:" And CtlExists(g, "txtBg") And CtlExists(g, "txtCol0") Then ok = g.Controls("txtBg").HorizontalAnchor <> 2
+    If InStr(Nz(g.Tag, ""), "|fill=") > 0 Then ok = False     ' placed by GridPlaceFill, not GridFit
     If Not ok Then Err.Raise 5, "modGridCols", "The table " & g.Name & " can't choose its columns: build it with BuildGrid fit:=True and size it with GridFit."
 End Sub
 
