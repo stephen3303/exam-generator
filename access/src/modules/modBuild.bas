@@ -266,6 +266,7 @@ Private Sub Build_frmMain()
     ' "Exam Generator" in the kit's 13pt bold lost its last letter beside the
     ' collapse button; 12pt fits the brand's width.
     F.Controls("lblBrand").FontSize = 12
+    VCenter F.Controls("lblBrand"), px(26), 12
     SaveForm "frmMain"
 End Sub
 
