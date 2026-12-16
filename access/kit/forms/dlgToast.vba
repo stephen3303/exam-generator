@@ -109,8 +109,8 @@ Private Sub FitHeight(ByVal msg As String)
 End Sub
 
 ' Lines the message wraps to in lblMsg: each paragraph takes as many 10pt
-' lines as its measured width needs, with 10% spare for word breaks (as
-' dlgMessage measures). Text past MAX_LINES is cut off: toasts are short.
+' lines as its measured width needs, with 10% spare for word breaks.
+' Text past MAX_LINES is cut off: toasts are short.
 Private Function MessageLines(ByVal msg As String) As Long
     Dim para As Variant, n As Long
     For Each para In Split(Replace(msg, vbCrLf, vbLf), vbLf)

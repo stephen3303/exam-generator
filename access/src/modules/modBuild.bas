@@ -26,7 +26,7 @@ Option Explicit
 ' modKitBackend, modKitHelp, modKitKeys, modKitPalette, modKitShell,
 ' modMenu, modPersonnelUI, modTrust, modUIKit.
 
-Public Const APP_VERSION As String = "0.1.0"
+Public Const APP_VERSION As String = "1.0.0"
 
 Public Const PAGE_W As Long = 15840             ' the page area, 1056 px
 Public Const PAGE_H As Long = 9600              ' 640 px: the admin's sidebar (12 pages and 2 links) fits
@@ -117,7 +117,7 @@ Private Sub BuildUserInterface()
     BuildHelpDialog                ' dlgHelp, for KitHelp (Help in the sidebar and F1)
     BuildPaletteDialog             ' dlgPalette, for Ctrl+K (KitPalette)
     BuildPersonnelDialogs          ' dlgPersonnelSetup, dlgSignIn, dlgPersonnel, dlgPerson (KitPersonnelStart)
-    BuildSplash "frmMain", "Question bank and exams", ChrW(&HE82D)
+    BuildSplash "frmMain", "Questions and exams", ChrW(&HE82D)
     Build_frmMain
 End Sub
 
@@ -213,6 +213,23 @@ Public Function NamesNow() As Object
     Set NamesNow = d
 End Function
 
+' Anchor (see Anchor) every control built since before (NamesNow) h and v,
+' and return the names now, for the next run of controls. A detail card
+' anchored right (Card ..., 1, 2) moves with the window's right edge, but
+' what is built inside it stays where it was drawn unless it is anchored
+' right too; on a window wider than the page, the list stretched over it.
+' So a detail card's contents go in runs: the top ones 1, 0, a preview or
+' table that fills down to the buttons 1, 2, and the buttons along the
+' bottom 1, 1:
+'   Set d = NamesNow(): <top controls>: Set d = AnchorSince(d, 1, 0)
+Public Function AnchorSince(before As Object, ByVal h As Integer, ByVal v As Integer) As Object
+    Dim c As Control
+    For Each c In F.Controls
+        If Not before.Exists(c.Name) Then Anchor c, h, v
+    Next
+    Set AnchorSince = NamesNow()
+End Function
+
 ' List the controls built since before that show (Visible) in a hidden
 ' label nm, "a;b;c", for the page to show and hide as a group.
 Public Sub GroupSince(before As Object, ByVal nm As String)
@@ -237,7 +254,7 @@ End Sub
 ' My settings is a bottom link; it and the question editor, which no sidebar
 ' item opens, come from frmMain's PageForm.
 Private Sub Build_frmMain()
-    ShellBuild APP_NAME, "Question bank and exams", _
+    ShellBuild APP_NAME, "Questions and exams", _
         Array("dash|Dashboard|pgDash|E80F", "review|My reviews|pgReview|E73E", _
             "approvals|Approvals|pgApprovals|E8FB", "exams|Exams|pgExams|E8A5", _
             "questions|Question bank|pgQuestions|E82D", "stats|Statistics|pgStats|E9D2", _
@@ -246,6 +263,10 @@ Private Sub Build_frmMain()
             "helptopics|Help topics|pgAdmHelp|E70F", "logs|Logs|pgAdmLogs|E81C"), _
         Array("help|Help|E897|=KitHelp()", "settings|My settings|E713|=NavTo(""settings"")"), _
         PAGE_W, PAGE_H
+    ' "Exam Generator" in the kit's 13pt bold lost its last letter beside the
+    ' collapse button; 12pt fits the brand's width.
+    F.Controls("lblBrand").FontSize = 12
+    VCenter F.Controls("lblBrand"), px(26), 12
     SaveForm "frmMain"
 End Sub
 

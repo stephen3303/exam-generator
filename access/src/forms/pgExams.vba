@@ -22,6 +22,7 @@ Private Const MSG_TITLE As String = "Exams"
 Private m_chip As Long          ' the chip on (EXAM_CHIPS; 0: All)
 Private m_search As String
 Private m_id As Long            ' the exam shown on the right (0: none)
+Private m_stateFull As String   ' its whole state line, for Read the whole state
 
 Public Property Get HelpTopic() As String
     HelpTopic = "exams"
@@ -148,6 +149,15 @@ Err_Handler:
     HandleError "pgExams.btnDownload_Click", m_id
 End Sub
 
+' The whole state line, when it was cut at three lines.
+Private Sub lnkStateAll_Click()
+    On Error GoTo Err_Handler
+    If Len(m_stateFull) > 0 Then KitMsgBox m_stateFull, vbOKOnly, Me.lblExam.Caption
+    Exit Sub
+Err_Handler:
+    HandleError "pgExams.lnkStateAll_Click"
+End Sub
+
 Private Sub btnHistory_Click()
     On Error GoTo Err_Handler
     If m_id <> 0 Then RunDialog "dlgHistory", "exam=" & m_id
@@ -258,8 +268,10 @@ End Sub
 ' Show exam examId on the right (0: the hint instead).
 Private Sub ShowExam(ByVal examId As Long)
     Dim rs As DAO.Recordset, isOpen As Boolean, c As Control, s As String, by As String, st As String, mk As String
-    Dim nT As Long, nDone As Long, nQ As Long
+    Dim nT As Long, nDone As Long, nQ As Long, cut As Boolean
+    On Error GoTo Err_Handler
     m_id = examId
+    m_stateFull = ""                        ' set again below once this exam's state is read
     isOpen = (examId <> 0)
     If isOpen Then
         Set rs = CurrentDb.OpenRecordset("SELECT e.VersionNo, e.RecipientName, e.StatusID, e.CurrentStepRoleID, e.CreatedByPersonID, " & _
@@ -292,12 +304,15 @@ Private Sub ShowExam(ByVal examId As Long)
                 Case Else
                     s = "In no known state."
             End Select
+            ' The line shows three lines' worth; Read the whole state opens the rest.
+            m_stateFull = s
+            cut = Len(s) > 170
+            If cut Then s = Left$(s, 167) & "..."
             Me.lblState.Caption = s
             Me.lblTopics.Caption = nDone & " of " & nT & " signed off"
             Me.txtPct = IIf(nT = 0, 0, Int(100 * nDone / nT))
             Me.sfTopics.Form.RecordSource = ExamTopicsSql(examId)
             SetEnabled Me.btnDownload, st = ES_APPROVED
-            SetStep Me, "stpExam", ExamStepNumber(examId)
         End If
         rs.Close
     End If
@@ -310,4 +325,17 @@ Private Sub ShowExam(ByVal examId As Long)
         End Select
     Next
     SetVisible Me.lblDetailEmpty, Not isOpen
+    SetVisible Me.lnkStateAll, isOpen And cut
+    ' After the loop: showing every stpExam part would show each step's fill and ring
+    ' at once (dark circles); SetStep shows the right one of each, as Approvals does.
+    If isOpen Then SetStep Me, "stpExam", ExamStepNumber(m_id)
+    Exit Sub
+Err_Handler:
+    HandleError "pgExams.ShowExam", examId
+    Resume ClearPane                        ' leave the handler, so the clean-up's own errors are skipped
+ClearPane:
+    ' Never leave one exam's title over another's state: show the hint instead.
+    On Error Resume Next
+    If Not rs Is Nothing Then rs.Close
+    If examId <> 0 Then ShowExam 0
 End Sub

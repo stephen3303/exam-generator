@@ -264,7 +264,7 @@ Public Sub GridClick(ByVal grid As String, ByVal dbl As Boolean)
         Case "sfList"
             id = Nz(Me.sfList.Form.txtSel, 0)
             ShowQuestion id
-            If dbl And id <> 0 And HasRole("SME") Then EditQuestion id, False
+            If dbl And id <> 0 Then If HasRole("SME") Or IsOwnQuestion(id) Then EditQuestion id, False
         Case "sfRefs"
             id = Nz(Me.sfRefs.Form.txtSel, 0)
             If id = m_rid Then Exit Sub
@@ -377,7 +377,7 @@ Private Sub QuestionActions(ByVal atPointer As Boolean)
     If sme Then canEdit = CanWriteQuestion(m_qid)   ' its author or an SME on its topic
     canNew = canEdit And Len(NewVersionProblem(m_qid)) = 0
     canDel = canEdit And Len(DeleteProblem(m_qid)) = 0
-    a(0) = IIf(sme, "", "~") & "open|" & IIf(StatusEditable(st) And canEdit, "Edit", "Open") & "|E70F"
+    a(0) = IIf(sme Or IsOwnQuestion(m_qid), "", "~") & "open|" & IIf(StatusEditable(st) And canEdit, "Edit", "Open") & "|E70F"
     a(1) = IIf(canNew, "", "~") & "newver|Edit as new version|E8C8"
     a(2) = "hist|History|E81C"
     a(3) = "copy|Copy question text|E8C8"
@@ -548,7 +548,7 @@ Private Sub ShowQuestion(ByVal qid As Long)
             Me.lblQRefs.Caption = RefsText(qid)
             sme = HasRole("SME")
             Me.btnOpen.Caption = IIf(StatusEditable(st) And sme, IIf(CanWriteQuestion(qid), "Edit", "Open"), "Open")
-            SetEnabled Me.btnOpen, sme
+            SetEnabled Me.btnOpen, sme Or IsOwnQuestion(qid)   ' its author opens it read only without the SME role
             SetEnabled Me.btnMore, True
         End If
         rs.Close

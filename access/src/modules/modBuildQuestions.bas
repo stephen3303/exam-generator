@@ -110,7 +110,7 @@ End Function
 ' the questions citing it. The two tabs' controls are listed in the hidden
 ' labels grpQ and grpR (GroupSince), which the page shows and hides.
 Public Sub Build_pgQuestions()
-    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, btnY As Long, before As Object
+    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, btnY As Long, before As Object, d As Object
     NewForm "", 0, PAGE_W, PAGE_H
     Ev F, "OnLoad"
     PageHeader "Question bank", "Every question in the bank and the references they cite. Pick a row to see it; " & _
@@ -137,6 +137,7 @@ Public Sub Build_pgQuestions()
     EmptyState "emptyList", PAGE_PAD + px(16), y + px(90), ListW() - px(32), "E82D", "No questions match", _
         "No question here has those words.", "Clear search"
     Card "Detail", "Question", x, y, DETAIL_W, h, , 1, 2
+    Set d = NamesNow()   ' the detail's contents move with the card (AnchorSince)
     Lbl "lblQRef", "", fx, y + px(40), fw, px(24), 11, True
     Lbl "lblQState", "", fx, y + px(64), fw, px(32), 9, False, CLR_MUTED_FG
     Set c = RO("txtQText", "", fx, y + px(100), fw, px(108), 10)
@@ -146,13 +147,16 @@ Public Sub Build_pgQuestions()
     DetailPair "Mark", "Parts", fx, y + px(308), fw
     FieldLbl "capQRefs", "REFERENCES", fx, y + px(354), fw
     Lbl "lblQRefs", "", fx, y + px(372), fw, px(36), 9, False, CLR_FG
+    Set d = AnchorSince(d, 1, 0)
     Set c = Btn("btnOpen", "Edit", fx, btnY, px(96), px(30))
     c.ControlTipText = "Open the question in the editor (or double-click its row)"
     Set c = Btn("btnHistory", "History", fx + px(104), btnY, px(96), px(30), "outline")
     c.ControlTipText = "Who wrote, changed, submitted and approved each version"
     Set c = Btn("btnMore", "More", fx + fw - px(72), btnY, px(72), px(30), "ghost")
     c.ControlTipText = "New version, history, delete a draft (or right-click the row)"
+    Set d = AnchorSince(d, 1, 1)
     Set c = Lbl("lblDetailEmpty", "Pick a question in the list to see it here.", fx, y + px(120), fw, px(20), 9, False, CLR_MUTED_FG)
+    Set d = AnchorSince(d, 1, 0)
     c.TextAlign = 2
     GroupSince before, "grpQ"
 
@@ -164,6 +168,7 @@ Public Sub Build_pgQuestions()
     EmptyState "emptyRefs", PAGE_PAD + px(16), y + px(90), ListW() - px(32), "E8F1", "No references match", _
         "No reference's title or number has those words.", "Clear search"
     Card "RDetail", "Reference", x, y, DETAIL_W, h, , 1, 2
+    Set d = NamesNow()
     Set c = Btn("btnRefMore", "More", x + DETAIL_W - px(16) - px(72), y + px(8), px(72), px(28), "ghost"): Anchor c, 1, 0
     c.ControlTipText = "Turn the reference off or on, or delete it (or right-click its row)"
     FieldLbl "capRefTitle", "TITLE", fx, y + px(44), fw
@@ -177,10 +182,14 @@ Public Sub Build_pgQuestions()
     Lbl "lblRefState", "", fx + px(92), y + px(158), fw - px(92), px(28), 9, False, CLR_MUTED_FG
     FieldLbl "capRefQs", "QUESTIONS CITING IT", fx, y + px(200), fw
     GridHeaders "hdrRefQs", RefQCols(), fx, y + px(220), w:=fw
+    Set d = AnchorSince(d, 1, 0)
     SubF "sfRefQs", "subGridRefQs", fx, y + px(242), fw, btnY - px(8) - (y + px(242))
+    Set d = AnchorSince(d, 1, 2)
     Set c = Btn("btnShowCiting", "Show in the question list", fx, btnY, px(200), px(30), "outline")
     c.ControlTipText = "Go to the Questions tab showing only the questions citing this reference"
+    Set d = AnchorSince(d, 1, 1)
     Set c = Lbl("lblRefEmpty", "Pick a reference in the list to see it here.", fx, y + px(120), fw, px(20), 9, False, CLR_MUTED_FG)
+    Set d = AnchorSince(d, 1, 0)
     c.TextAlign = 2
     GroupSince before, "grpR"
     SaveForm "pgQuestions"
@@ -445,7 +454,7 @@ End Function
 ' controls are listed in the hidden label grpQ (GroupSince); the stepper and
 ' the avatar, which paint their own parts, are shown and hidden by the page.
 Public Sub Build_pgApprovals()
-    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, btnY As Long, before As Object
+    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, btnY As Long, before As Object, d As Object
     NewForm "", 0, PAGE_W, PAGE_H
     Ev F, "OnLoad"
     PageHeader "Approvals", "Questions and exams waiting for your approval at your step of the chain. Approve sends one on; " & _
@@ -464,11 +473,14 @@ Public Sub Build_pgApprovals()
     EmptyState "emptyList", PAGE_PAD + px(16), y + px(90), ApprListW() - px(32), "E8FB", "Nothing waiting for you", _
         "Questions sent to your step of the chain show here.", "Clear search"
     Card "Detail", "Question", x, y, APPR_W, h, , 1, 2
+    Set d = NamesNow()   ' the detail's contents move with the card (AnchorSince)
     Lbl "lblQRef", "", fx + px(44), y + px(112), fw - px(44), px(22), 11, True
     Lbl "lblQBy", "", fx + px(44), y + px(134), fw - px(44), px(20), 9, False, CLR_MUTED_FG
     Lbl "lblQState", "", fx, y + px(162), fw, px(36), 9, False, CLR_FG
     FieldLbl "capPreview", "THE QUESTION, AS SUBMITTED", fx, y + px(204), fw
+    Set d = AnchorSince(d, 1, 0)
     Set c = RO("txtPreview", "", fx, y + px(222), fw, btnY - px(12) - (y + px(222)), 10)
+    Set d = AnchorSince(d, 1, 2)
     c.ScrollBars = 2
     Set c = Btn("btnApprove", "Approve", fx, btnY, px(96), px(30))
     c.ControlTipText = "Approve it at your step and send it on"
@@ -476,14 +488,18 @@ Public Sub Build_pgApprovals()
     c.ControlTipText = "Send it back to its author with your reason"
     Set c = Btn("btnHistory", "History", fx + fw - px(88), btnY, px(88), px(30), "outline")
     c.ControlTipText = "Who wrote, changed, submitted and approved each version"
+    Set d = AnchorSince(d, 1, 1)
     Set c = Lbl("lblDetailEmpty", "Pick a question in the list to see it here.", fx, y + px(120), fw, px(20), 9, False, CLR_MUTED_FG)
+    Set d = AnchorSince(d, 1, 0)
     c.TextAlign = 2
     GroupSince before, "grpQ"
+    Set d = NamesNow()
     ' Shown and hidden by the page (ShowQuestion), not with the group.
     Stepper "stpQ", fx, y + px(44), fw, 2, "", "SME", "DH", "XO", "SM"
     Set c = Txt("txtAuthor", "", fx, y + px(114), px(36), px(36))
     c.Visible = False: c.TabStop = False
     Avatar "avAuthor", "txtAuthor", fx, y + px(114), px(36)
+    Set d = AnchorSince(d, 1, 0)
 
     ' The Exams tab: the same layout, with its own search box.
     Set before = NamesNow()
@@ -495,11 +511,14 @@ Public Sub Build_pgApprovals()
     EmptyState "emptyXList", PAGE_PAD + px(16), y + px(90), ApprListW() - px(32), "E8A5", "Nothing waiting for you", _
         "Exams sent to your step of the chain show here once their SMEs sign off every topic.", "Clear search"
     Card "XDetail", "Exam", x, y, APPR_W, h, , 1, 2
+    Set d = NamesNow()
     Lbl "lblXRef", "", fx, y + px(104), fw, px(22), 11, True
     Lbl "lblXBy", "", fx, y + px(126), fw, px(32), 9, False, CLR_MUTED_FG
     Lbl "lblXState", "", fx, y + px(160), fw, px(36), 9, False, CLR_FG
     FieldLbl "capXPreview", "THE EXAM, WITH ITS ANSWERS", fx, y + px(204), fw
+    Set d = AnchorSince(d, 1, 0)
     Set c = RO("txtXPreview", "", fx, y + px(222), fw, btnY - px(12) - (y + px(222)), 10)
+    Set d = AnchorSince(d, 1, 2)
     c.ScrollBars = 2
     Set c = Btn("btnXApprove", "Approve", fx, btnY, px(96), px(30))
     c.ControlTipText = "Approve it at your step and send it on"
@@ -507,10 +526,14 @@ Public Sub Build_pgApprovals()
     c.ControlTipText = "Send one topic or all of them back to their SMEs with your reason"
     Set c = Btn("btnXHistory", "History", fx + fw - px(88), btnY, px(88), px(30), "outline")
     c.ControlTipText = "Who generated, signed off, approved and sent back the exam, and when"
+    Set d = AnchorSince(d, 1, 1)
     Set c = Lbl("lblXDetailEmpty", "Pick an exam in the list to see it here.", fx, y + px(120), fw, px(20), 9, False, CLR_MUTED_FG)
+    Set d = AnchorSince(d, 1, 0)
     c.TextAlign = 2
     GroupSince before, "grpX"
+    Set d = NamesNow()
     Stepper "stpX", fx, y + px(44), fw, 2, "", "SME", "DH", "XO", "SM"
+    Set d = AnchorSince(d, 1, 0)
     SaveForm "pgApprovals"
 End Sub
 
@@ -519,19 +542,19 @@ End Sub
 Public Sub Build_dlgReject()
     Dim c As Control, w As Long, iw As Long
     w = px(500): iw = w - px(40)
-    NewDialog "Reject", w, px(400)
-    Ev F, "OnLoad"
+    NewDialog "Reject", w, px(422)
+    Ev F, "OnLoad", "OnKeyDown": F.KeyPreview = True   ' Esc cancels, even from the reason box (Form_KeyDown)
     Lbl "lblHead", "", px(20), px(20), iw, px(24), 11, True
-    Lbl "lblSub", "", px(20), px(46), iw, px(20), 9, False, CLR_MUTED_FG
-    FieldLbl "capTo", "GOES BACK TO", px(20), px(80), iw
-    RO "txtTo", "", px(20), px(98), iw, px(48), 10
-    FieldLbl "capReason", "REASON (REQUIRED)", px(20), px(156), iw
-    Set c = Txt("txtReason", "", px(20), px(174), iw, px(128))
+    Lbl "lblSub", "", px(20), px(46), iw, px(32), 9, False, CLR_MUTED_FG
+    FieldLbl "capTo", "GOES BACK TO", px(20), px(88), iw
+    RO "txtTo", "", px(20), px(106), iw, px(48), 10
+    FieldLbl "capReason", "REASON (REQUIRED)", px(20), px(164), iw
+    Set c = Txt("txtReason", "", px(20), px(182), iw, px(128))
     c.EnterKeyBehavior = True: c.ScrollBars = 2
-    Lbl "lblHint", "Say what to change. Its author reads this in the question's history and in the editor.", px(20), px(306), _
-        iw, px(20), 9, False, CLR_MUTED_FG
-    Set c = Btn("btnReject", "Reject", w - px(20) - 2 * px(88) - px(8), px(346), px(88), px(30), "destructive")
-    Set c = Btn("btnCancel", "Cancel", w - px(20) - px(88), px(346), px(88), px(30), "outline")
+    Lbl "lblHint", "Say what to change. Its author reads this in the question's history and in the editor.", px(20), px(314), _
+        iw, px(34), 9, False, CLR_MUTED_FG        ' two lines, so its end is never cut
+    Set c = Btn("btnReject", "Reject", w - px(20) - 2 * px(88) - px(8), px(368), px(88), px(30), "destructive")
+    Set c = Btn("btnCancel", "Cancel", w - px(20) - px(88), px(368), px(88), px(30), "outline")
     c.Cancel = True
     SaveForm "dlgReject"
 End Sub
@@ -549,8 +572,10 @@ Public Sub Build_dlgBankExport()
     Lbl "lblSub", "The questions in use in the topics ticked, with their parts, options and references, in one Excel workbook. " & _
         "Import reads the same layout.", px(20), px(46), iw, px(36), 9, False, CLR_MUTED_FG
     FieldLbl "capTopics", "TOPICS", px(20), px(92), px(200)
-    Link "lnkAll", "Select all", iw - px(170), px(90), px(80), px(18), "=SelectAll(True)", 9
-    Link "lnkNone", "Select none", iw - px(84), px(90), px(104), px(18), "=SelectAll(False)", 9
+    ' Both arguments: an event expression can't leave out SelectAll's optional one
+    ' (Access: "a function containing the wrong number of arguments").
+    Link "lnkAll", "Select all", iw - px(170), px(90), px(80), px(18), "=SelectAll(True,False)", 9
+    Link "lnkNone", "Select none", iw - px(84), px(90), px(104), px(18), "=SelectAll(False,False)", 9
     Set c = Lst("lstTopics", "", px(20), px(112), iw, px(232), 4, "0;" & (iw - px(110)) & ";" & px(90) & ";0")
     c.ColumnHeads = False
     c.MultiSelect = 1                           ' simple: a click ticks or unticks a row

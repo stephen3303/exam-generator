@@ -292,7 +292,7 @@ Private Sub AddTopicsAndTemplates()
     AddTopic "COM", "Communications and Security", "Voice procedure, precedence and everyday information security.", "ckim,jpatel"
     AddTopic "SEA", "Seamanship", "Line handling, anchoring, small boats and deck safety.", "achen,ckim"
     AddTopic "HAZ", "Hazardous Materials", "Labels, storage, spills and the safety data sheet.", "srivera,jpatel"
-    AddTopic "OLD", "Legacy Seamanship (turned off)", "A topic that is turned off, with no questions.", ""
+    AddTopic "OLD", "Legacy Seamanship", "A topic that is turned off, with no questions.", ""
     KitExecute "UPDATE tblTopics SET IsActive=False WHERE TopicID=" & m_topics("OLD")
 
     t1 = InsertRow("INSERT INTO tblTemplates (TemplateName, Description, IsActive) VALUES (" & Q("Basic Qualification Board") & _
