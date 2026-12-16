@@ -271,6 +271,7 @@ Private Sub ShowExam(ByVal examId As Long)
     Dim nT As Long, nDone As Long, nQ As Long, cut As Boolean
     On Error GoTo Err_Handler
     m_id = examId
+    m_stateFull = ""                        ' set again below once this exam's state is read
     isOpen = (examId <> 0)
     If isOpen Then
         Set rs = CurrentDb.OpenRecordset("SELECT e.VersionNo, e.RecipientName, e.StatusID, e.CurrentStepRoleID, e.CreatedByPersonID, " & _
@@ -325,7 +326,6 @@ Private Sub ShowExam(ByVal examId As Long)
     Next
     SetVisible Me.lblDetailEmpty, Not isOpen
     SetVisible Me.lnkStateAll, isOpen And cut
-    If Not isOpen Then m_stateFull = ""
     ' After the loop: showing every stpExam part would show each step's fill and ring
     ' at once (dark circles); SetStep shows the right one of each, as Approvals does.
     If isOpen Then SetStep Me, "stpExam", ExamStepNumber(m_id)

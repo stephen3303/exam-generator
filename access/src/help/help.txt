@@ -115,7 +115,7 @@ Every exam and where it stands, the newest first. The department head starts a n
 - Type in the **search box** to find an exam by who it is for, its template or its number (E12). Use the funnels on the column captions to narrow the list, and click a caption to sort by it.
 
 # The exam on the right
-Pick a row to see it: where it is in the chain, who it is for and who generated it, and where it stands. A sent-back exam shows who sent it back and why; an approved one shows when and its overall marking. Under that, its topics: how many are signed off, and who signed off each.
+Pick a row to see it: where it is in the chain, who it is for and who generated it, and where it stands. A sent-back exam shows who sent it back and why; an approved one shows when and its overall marking. A long state is cut short; **Read the whole state** shows all of it. Under that, its topics: how many are signed off, and who signed off each.
 - **Download a copy** saves the approved exam's Word document; see **Downloading an exam**.
 - **History** shows who generated it, swapped its questions, signed off, approved, sent back and downloaded it, and each time its Word document was made, and when.
 - Right-click a row for the same actions, and to open it in **Approvals** when it waits on you.

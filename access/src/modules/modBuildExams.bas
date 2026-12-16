@@ -210,7 +210,7 @@ End Sub
 Public Sub Build_dlgRejectExam()
     Dim c As Control, w As Long, iw As Long
     w = px(500): iw = w - px(40)
-    NewDialog "Send back", w, px(492)
+    NewDialog "Send back", w, px(506)
     Ev F, "OnLoad", "OnKeyDown": F.KeyPreview = True   ' Esc cancels, even from the reason box (Form_KeyDown)
     Lbl "lblHead", "", px(20), px(20), iw, px(24), 11, True
     Lbl "lblSub", "", px(20), px(46), iw, px(32), 9, False, CLR_MUTED_FG
@@ -218,14 +218,14 @@ Public Sub Build_dlgRejectExam()
     Set c = Cbo("cboTopic", "", "", px(20), px(106), iw, px(30), 2, "0;" & iw)
     Ev c, "AfterUpdate"
     FieldLbl "capTo", "GOES BACK TO", px(20), px(146), iw
-    RO "txtTo", "", px(20), px(164), iw, px(72), 10      ' four lines: up to four SMEs and "and n more"
-    FieldLbl "capReason", "REASON (REQUIRED)", px(20), px(246), iw
-    Set c = Txt("txtReason", "", px(20), px(264), iw, px(128))
+    RO "txtTo", "", px(20), px(164), iw, px(76), 10      ' four 10pt lines: up to four SMEs, "and n more" and the ending
+    FieldLbl "capReason", "REASON (REQUIRED)", px(20), px(250), iw
+    Set c = Txt("txtReason", "", px(20), px(268), iw, px(128))
     c.EnterKeyBehavior = True: c.ScrollBars = 2
-    Lbl "lblHint", "Say what to change. Its SMEs read this under My reviews, and it stays in the exam's history.", px(20), px(396), _
+    Lbl "lblHint", "Say what to change. Its SMEs read this under My reviews, and it stays in the exam's history.", px(20), px(400), _
         iw, px(34), 9, False, CLR_MUTED_FG        ' two lines
-    Set c = Btn("btnReject", "Send back", w - px(20) - px(104) - px(8) - px(88), px(440), px(104), px(30), "destructive")
-    Set c = Btn("btnCancel", "Cancel", w - px(20) - px(88), px(440), px(88), px(30), "outline")
+    Set c = Btn("btnReject", "Send back", w - px(20) - px(104) - px(8) - px(88), px(454), px(104), px(30), "destructive")
+    Set c = Btn("btnCancel", "Cancel", w - px(20) - px(88), px(454), px(88), px(30), "outline")
     c.Cancel = True
     SaveForm "dlgRejectExam"
 End Sub
