@@ -263,6 +263,9 @@ Private Sub Build_frmMain()
             "helptopics|Help topics|pgAdmHelp|E70F", "logs|Logs|pgAdmLogs|E81C"), _
         Array("help|Help|E897|=KitHelp()", "settings|My settings|E713|=NavTo(""settings"")"), _
         PAGE_W, PAGE_H
+    ' "Exam Generator" in the kit's 13pt bold lost its last letter beside the
+    ' collapse button; 12pt fits the brand's width.
+    F.Controls("lblBrand").FontSize = 12
     SaveForm "frmMain"
 End Sub
 
