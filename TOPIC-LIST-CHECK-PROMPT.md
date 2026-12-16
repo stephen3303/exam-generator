@@ -1,4 +1,4 @@
-# Check on any free review VM: PR 24 (topic list in the question editor)
+# Check on any free review VM: PR 24 (anyone writes in any topic; its SMEs review)
 
 A session on VREVIEW-01, 02 or 03 fetches this file's branch and follows everything below the line. Run it after the SABER and MG checks.
 
@@ -16,7 +16,7 @@ If the build prints a compile error, or Access shows a compile or VBA error dial
 - Close every Access window. In Task Manager, end any leftover `MSACCESS.EXE`.
 
 ## 1. Get the code
-Test branch `claude/eg-topic-picker-1797449099` (PR 24) as it is. It is `main` with one change: the question editor's Topic list lists only the active topics you're an SME on, so a topic the admin has just added isn't there until the admin adds its SMEs. Before, an empty list gave no reason. Now New question says why and where to fix it, the Topic box's tip says what it lists, and the seed runs an automatic topic list check. Who may write questions is unchanged. Run this Access edition only on the fresh data file made below, never on the web app's data file in `Database Files`.
+Test branch `claude/eg-topic-picker-1797449099` (PR 24) as it is. It is `main` with one rule changed. Before, only a topic's SMEs could write its questions, so a topic the admin had just added (no SMEs yet) was in nobody's Topic list. Now anyone who may use the app can write a question in any topic in use. On Submit it goes to that topic's SMEs for review first, unless the writer is one of them; an SME's approval sends it on to the DH. A topic with no SME who can review it skips straight to the DH, and a question left waiting when its last SME is taken off moves on to the DH. Run this Access edition only on the fresh data file made below, never on the web app's data file in `Database Files`.
 
 In PowerShell:
 ```powershell
@@ -25,7 +25,7 @@ git clone -b claude/eg-topic-picker-1797449099 https://github.com/stephen3303/ex
 cd $HOME\eg-topic-test\access
 git log --oneline -1
 ```
-If the folder already exists, use `git fetch origin`, `git switch claude/eg-topic-picker-1797449099` and `git reset --hard origin/claude/eg-topic-picker-1797449099` in it instead. `git log` should print commit `aa347d4`, or a later one on that branch; record what it prints.
+If the folder already exists, use `git fetch origin`, `git switch claude/eg-topic-picker-1797449099` and `git reset --hard origin/claude/eg-topic-picker-1797449099` in it instead. `git log` should print commit `1c4c843`, or a later one on that branch; record what it prints.
 
 ## 2. Build a fresh data file, seed it, build the app
 ```powershell
@@ -36,7 +36,7 @@ Remove-Item .\build\ExamGen_BE.accdb -ErrorAction SilentlyContinue
 ```
 Run them one at a time:
 - `new-backend.ps1` should end with `Created:`.
-- `seed-demo.ps1 -NoDocs` should end with `Seeded:` and a report. Copy the whole report. It must hold the line `Topic list check: PASS. ...`. An `ERROR during the topic list check` line is a FAIL of item 1: copy it whole and stop.
+- `seed-demo.ps1 -NoDocs` should end with `Seeded:` and a report. Copy the whole report. It must hold the line `Open topic checks: PASS. ...`. An `ERROR during the open topic checks` line is a FAIL of item 1: copy it whole and stop.
 - `build.ps1` should end with `Built:`.
 
 Any other ending is a failure: report the full output and stop.
@@ -57,19 +57,21 @@ Start-Process .\build\ExamGenerator.accdb
 If the app opens with a yellow security bar, press **Enable Content**.
 
 ## 3. Check each fix
-Take the screenshots named below, and of anything wrong.
+Take the screenshots named below, and of anything wrong. Record every toast and message word for word.
 
-1. **Seed check**: the seed report has `Topic list check: PASS`, and the Topics page (as the owner) shows no topic named "Topic list check".
-2. **New topic not listed for other SMEs**: as the owner, on **Admin: Topics**, click **New topic** and name it `Rigging`. The toast should say to add its SMEs and that only they can write its questions; record its text. Sign out, sign in as `achen`, open **Question bank** and click **New question**. In the Topic box, the placeholder reads "Type part of one of your topics"; point at the box and record its tip. Type `Rig`: the list should say "No matches". Clear it and type `Dam`: Damage Control should be listed. Screenshot the editor with the tip showing.
-3. **Listed once they're its SME**: sign out, sign in as the owner, open Admin: Topics, select Rigging and add `achen` as its SME. Sign out, sign in as `achen`, New question, type `Rig`: Rigging should be listed. Pick it, fill in a short multiple choice question (type, difficulty, points, marking, text and two options with one correct) and click **Save**. It should save with no error.
-4. **SME on no topic**: sign out, sign in as the owner. On **Admin: People and routing**, give `dreyes` the SME role, and don't add them to any topic. Sign out, sign in as `dreyes`. On Question bank, click **New question**: a message should say they aren't an SME on any topic and name Admin: Topics, and no blank question should open. Record the text and screenshot it. Then double-click any question in the bank to open it, and pick **More > New question**: the same message should show.
-5. **Error log**: as the owner, open **Admin: Logs**, the Error log tab, and copy every row there. It should be empty.
+1. **Seed check**: the seed report has `Open topic checks: PASS`. As the owner, **Admin: Topics** lists "Rules of the Road" with no SMEs.
+2. **Anyone can write in a new topic**: as the owner, on Admin: Topics, click **New topic** and name it `Rigging`; add no SMEs. Sign out, sign in as `mhale` (the XO, not an SME). Open **Question bank**: **New question** should be enabled. Click it. In the Topic box type `Rig`: Rigging should be listed. Type `Leg`: Legacy Seamanship (turned off) should not be. Screenshot the open Topic list. Pick Rigging, fill in a short multiple choice question (type, difficulty, points, marking, text, two options with one correct, and a reference) and click **Submit for approval**. The toast should say no SME on its topic can review it, so it went straight to the DH and name them. Screenshot it.
+3. **A non-SME's question goes to the topic's SMEs**: sign out, sign in as `dreyes` (the DH, not an SME). Write a Damage Control question the same way and submit it. The toast should say it was submitted to its topic's SMEs and name Chen and Rivera. Sign out, sign in as `achen`: **Approvals** should list it (and the seeded material condition question) with the stepper on SME, and the Dashboard should show it waiting. Screenshot Approvals. Approve dreyes's new question: the toast should say it goes to the DH next. Sign out, sign in as `jpatel` (an SME on other topics): Approvals should list neither Damage Control question.
+4. **An SME's own question skips the SME step**: as `achen`, write and submit a Seamanship question. The toast should say it was submitted to the DH (not to SMEs).
+5. **Last SME taken off moves it on**: as the owner, on Admin: Topics, add `ckim` as Rigging's SME. Sign in as `mhale`, write and submit another Rigging question: the toast should name Kim as its SME. Sign in as the owner, Admin: Topics, Rigging, take `ckim` off. The toast should say one question waiting on no SME went on to the DH. Screenshot it. On Approvals, that question should now wait at the DH; open its History on the Question bank and record the "Moved on" row.
+6. **New reference for anyone**: as `mhale`, on Question bank, open the **References** tab. **New reference** should be enabled; add one and record the toast. Save and More (change, turn off) should stay disabled for mhale.
+7. **Error log**: as the owner, open **Admin: Logs**, the Error log tab, and copy every row there. It should be empty.
 
 ## 4. Report
-Write `review/reports/topic-test-<date>.md` with the VM's name, the commit tested, the output of the commands in part 2, a PASS/FAIL table for items 1 to 5 with notes, every message's exact text, and the Error log rows. Put screenshots in `review/reports/screenshots/topic-<date>/`.
+Write `review/reports/topic-test-<date>.md` with the VM's name, the commit tested, the output of the commands in part 2, a PASS/FAIL table for items 1 to 7 with notes, every message's exact text, and the Error log rows. Put screenshots in `review/reports/screenshots/topic-<date>/`.
 
 Commit only the report folder's new files on a new branch `review/<date>-topic`, and push that branch. Do not open a pull request. Do not merge it.
 
-Name "Access check for PR 24 (topic list)" in the report and the commit message. If this session has a Linear tool, file each FAIL as its own Bug issue with the fields AGENTS.md lists (title starting `[Cloud] EG:`); otherwise put those fields in the report under "Linear issues to file". Change no existing issue.
+Name "Access check for PR 24 (anyone writes; SMEs review)" in the report and the commit message. If this session has a Linear tool, file each FAIL as its own Bug issue with the fields AGENTS.md lists (title starting `[Cloud] EG:`); otherwise put those fields in the report under "Linear issues to file". Change no existing issue.
 
-End with a two-line summary: did it build and seed; did items 1 to 5 pass.
+End with a two-line summary: did it build and seed; did items 1 to 7 pass.
