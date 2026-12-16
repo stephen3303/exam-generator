@@ -115,6 +115,7 @@ End Sub
 Private Sub btnSubmit_Click()
     Dim problem As String, who As String
     On Error GoTo Err_Handler
+    If m_noRight Then SayNoRight: Exit Sub
     If m_readOnly Then Exit Sub
     If KitMsgBox("Submit " & Called() & " for approval?" & vbCrLf & vbCrLf & "It goes to the department head, then the XO " & _
             "and the senior member. You can't change it while it is in review; if it is rejected, it comes back to you.", _
@@ -750,14 +751,18 @@ Private Sub UndoChanges()
     If m_baseId <> 0 Then LoadQuestion m_baseId, True Else LoadQuestion m_id, False
 End Sub
 
+' Why this person can't change the open question (m_noRight), for Save and
+' Submit, which stay on for it.
+Private Sub SayNoRight()
+    Dim problem As String
+    problem = QuestionWriteProblem(m_id)
+    If Len(problem) = 0 Then problem = "Your roles changed since you opened " & Called() & ". Open it again to change it."
+    KitMsgBox problem, vbInformation, MSG_TITLE
+End Sub
+
 Private Sub SaveClicked()
-    Dim wasNew As Boolean, oldVer As Long, problem As String
-    If m_noRight Then
-        problem = QuestionWriteProblem(m_id)
-        If Len(problem) = 0 Then problem = "Your roles changed since you opened " & Called() & ". Open it again to change it."
-        KitMsgBox problem, vbInformation, MSG_TITLE
-        Exit Sub
-    End If
+    Dim wasNew As Boolean, oldVer As Long
+    If m_noRight Then SayNoRight: Exit Sub
     If m_readOnly Then
         KitMsgBox Called() & " is " & LCase$(m_status) & ", so it can't be changed." & _
             IIf(m_status = QS_APPROVED, " To change it, use More > Edit as new version.", ""), vbInformation, MSG_TITLE
@@ -884,7 +889,7 @@ Private Sub ShowState()
     Dim s As String, stepCode As String, why As String, tip As String
     If m_key = 0 Then
         s = "New question, not saved yet."
-        If m_noRight Then s = s & " " & QuestionWriteProblem(0)
+        If m_noRight Then s = s & " Only an SME can write one.": tip = QuestionWriteProblem(0)
     ElseIf m_baseId <> 0 Then
         s = QuestionRef(m_key, m_ver) & ", a new version of v" & m_ver - 1 & ", not saved yet. v" & m_ver - 1 & _
             " stays in use until this one is approved."
@@ -905,11 +910,14 @@ Private Sub ShowState()
                 If Len(why) > 110 Then why = Left$(why, 107) & "..."    ' the whole reason is in the tip and in History
                 s = s & IIf(Len(why) > 0, " " & why, " See History for why.") & IIf(m_noRight, "", " Change it and submit it again.")
         End Select
-        If m_noRight Then s = s & " " & QuestionWriteProblem(m_id)
+        If m_noRight Then
+            tip = Trim$(QuestionWriteProblem(m_id) & " " & tip)   ' why they can't first, before a long reason
+            s = s & " Only an SME can change it."     ' the whole reason is in the tip
+        End If
     End If
     If Not m_readOnly And IsDirty() Then s = s & "  Unsaved changes."
     Me.lblSubtitle.Caption = s
-    Me.lblSubtitle.ControlTipText = tip
+    Me.lblSubtitle.ControlTipText = TipText(tip)
 End Sub
 
 ' Lock everything that changes the question while it can't be changed.
@@ -920,7 +928,12 @@ Private Sub ApplyReadOnly()
         Me.Controls(nm).Locked = ro
     Next
     Me.cboMark.Locked = ro Or WorkPartCount() > 0
-    For Each nm In Array("btnSave", "btnSubmit", "btnAddPart", "btnAddOption", "btnAddRef", "cboOptPart")
+    ' Save and Submit stay on when only this person's rights stop them, so a
+    ' press says why (SayNoRight); the rest go off with the question.
+    For Each nm In Array("btnSave", "btnSubmit")
+        SetEnabled Me.Controls(nm), Not ro Or m_noRight
+    Next
+    For Each nm In Array("btnAddPart", "btnAddOption", "btnAddRef", "cboOptPart")
         SetEnabled Me.Controls(nm), Not ro
     Next
     ShowRowState

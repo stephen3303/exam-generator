@@ -78,6 +78,19 @@ Err_Handler:
     HandleError "dlgRejectExam.btnReject_Click", m_id
 End Sub
 
+' Esc closes the dialog from any box, as Cancel does (the reason box takes
+' Enter as a new line, and Esc there didn't reach Cancel).
+Private Sub Form_KeyDown(KeyCode As Integer, Shift As Integer)
+    On Error GoTo Err_Handler
+    If KeyCode = vbKeyEscape And Me.ActiveControl.Name <> "cboTopic" Then   ' Esc there closes its list
+        KeyCode = 0
+        btnCancel_Click
+    End If
+    Exit Sub
+Err_Handler:
+    HandleError "dlgRejectExam.Form_KeyDown", KeyCode
+End Sub
+
 Private Sub btnCancel_Click()
     On Error GoTo Err_Handler
     DoCmd.Close acForm, Me.Name, acSaveNo
