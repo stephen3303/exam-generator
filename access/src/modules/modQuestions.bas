@@ -49,6 +49,10 @@ Public Const QS_APPROVED As String = "Approved"
 Public Const QS_REJECTED As String = "Rejected"
 Public Const QS_RETIRED As String = "Retired"
 
+' The rows of tblTopics the editor's topic picker lists (TopicPickSql) and
+' NoTopicProblem counts: active, and the signed-in person an SME on it.
+Private Const TOPIC_PICK_WHERE As String = "IsActive AND TopicWritable(TopicID)"
+
 Public Const QT_MC As String = "Multiple Choice"
 Public Const QT_TF As String = "True/False"
 Public Const QT_SA As String = "Short Answer"
@@ -308,22 +312,25 @@ End Function
 ' has no SMEs, so it shows here only once the admin adds its SMEs on
 ' Admin: Topics. The seed's topic list check runs this same query.
 Public Function TopicPickSql() As String
-    TopicPickSql = "SELECT TopicID, TopicName FROM tblTopics WHERE IsActive AND TopicWritable(TopicID)"
+    TopicPickSql = "SELECT TopicID, TopicName FROM tblTopics WHERE " & TOPIC_PICK_WHERE
 End Function
 
 ' Why the topic picker is empty for the signed-in person, or "" when it
-' lists a topic (or there is no data file). Shown on a new question, so an
-' empty list says why instead of only "No matches".
+' lists a topic (or there is no data file). Checked before a new question
+' opens, so an empty list says why instead of only "No matches".
 ' Errors: the engine's.
 Public Function NoTopicProblem() As String
+    Dim s As String
     If Not DataLinked() Then Exit Function
-    If DCount("*", "tblTopics", "IsActive AND TopicWritable(TopicID)") > 0 Then Exit Function
-    If IsExamAdmin() Then
-        NoTopicProblem = "You aren't an SME on any topic yet, so there's no topic to put a question in. " & _
-            "Add yourself, or the SMEs who write for it, to a topic on Admin: Topics."
+    If DCount("*", "tblTopics", TOPIC_PICK_WHERE) > 0 Then Exit Function
+    If DCount("*", "tblTopicSMEs", "PersonID=" & SignedInPersonID()) > 0 Then
+        s = "Every topic you're an SME on is turned off, so there's no topic to put a question in."
+        NoTopicProblem = s & IIf(IsExamAdmin(), " Turn one on, or add yourself to another, on Admin: Topics.", _
+            " The admin turns topics on and adds SMEs on Admin: Topics.")
     Else
-        NoTopicProblem = "You aren't an SME on any topic yet, so there's no topic to put a question in. " & _
-            "The admin adds SMEs to topics on Admin: Topics."
+        s = "You aren't an SME on any topic, so there's no topic to put a question in."
+        NoTopicProblem = s & IIf(IsExamAdmin(), " Add yourself or other SMEs to a topic on Admin: Topics.", _
+            " The admin adds SMEs to topics on Admin: Topics.")
     End If
 End Function
 
@@ -696,8 +703,7 @@ Public Function QuestionProblems(ByVal topicId As Variant, ByVal typeName As Str
     Dim nOpts As Long, nCorrect As Long, grp As String, partsOK As Boolean
     ' The question's own fields.
     If IsNull(topicId) Then
-        p = NoTopicProblem()
-        s = s & "Topic: " & IIf(Len(p) > 0, p, "pick the topic the question belongs to.") & vbCrLf
+        s = s & "Topic: pick the topic the question belongs to." & vbCrLf
     ElseIf Not Nz(DLookup("IsActive", "tblTopics", "TopicID=" & CLng(topicId)), False) Then
         s = s & "Topic: """ & Nz(DLookup("TopicName", "tblTopics", "TopicID=" & CLng(topicId)), "?") & _
             """ is turned off. Pick another, or ask the admin to turn it on." & vbCrLf

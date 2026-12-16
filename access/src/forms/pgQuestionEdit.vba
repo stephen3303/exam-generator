@@ -31,6 +31,7 @@ Private m_key As Long           ' its QuestionKey (0 for a new question)
 Private m_ver As Long           ' its version number
 Private m_status As String      ' its status name
 Private m_readOnly As Boolean   ' it can't be changed (in review, approved, retired), or m_noRight
+Private m_noTopic As String     ' a blank question's NoTopicProblem, as of LoadQuestion
 Private m_noRight As Boolean    ' this person may not change it (not its author, nor an SME on its topic)
 Private m_stamp As Long         ' the newest audit row of the question when it was loaded
 Private m_snap As String        ' the page's own fields when loaded or saved (IsDirty)
@@ -667,6 +668,8 @@ Private Sub LoadQuestion(ByVal qid As Long, ByVal asNewVersion As Boolean)
     m_loading = True
     ClearWork
     m_id = 0: m_baseId = 0: m_key = 0: m_ver = 1: m_status = QS_DRAFT
+    m_noTopic = ""
+    If qid = 0 Then m_noTopic = NoTopicProblem()   ' the topic list is empty: ShowState says why
     Me.txtTopicKey = Null
     SetSegment Me, "segType", "mc"
     Me.cboDiff = Null: Me.txtPoints = Null: Me.cboMark = Null: Me.txtText = Null: Me.txtRefAns = Null
@@ -894,8 +897,8 @@ Private Sub ShowState()
         If m_noRight Then
             s = s & " Only an SME can write one.": tip = QuestionWriteProblem(0)
         ElseIf Not m_readOnly Then
-            tip = NoTopicProblem()              ' an SME on no topic: the topic list is empty
-            If Len(tip) > 0 Then s = s & " You aren't an SME on any topic yet, so there's no topic to pick."
+            tip = m_noTopic                     ' an SME on no topic: the topic list is empty
+            If Len(tip) > 0 Then s = s & " " & Left$(tip, InStr(tip, ".")) ' its first sentence; the tip has what to do
         End If
     ElseIf m_baseId <> 0 Then
         s = QuestionRef(m_key, m_ver) & ", a new version of v" & m_ver - 1 & ", not saved yet. v" & m_ver - 1 & _

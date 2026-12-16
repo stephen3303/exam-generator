@@ -347,6 +347,7 @@ End Sub
 
 ' New question (Questions tab) or New reference (References tab).
 Private Sub NewClicked()
+    Dim problem As String
     If Not DataLinked() Then Exit Sub
     If m_tab = "r" Then
         If Not m_canRef Then Exit Sub
@@ -356,6 +357,8 @@ Private Sub NewClicked()
             KitToast "Reference added. SMEs can cite it now.", "success"
         End If
     ElseIf HasRole("SME") Then
+        problem = NoTopicProblem()          ' an SME on no topic: nothing to put it in
+        If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: Exit Sub
         EditQuestion 0, False
     End If
 End Sub

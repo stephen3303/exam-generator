@@ -219,7 +219,7 @@ Commas, quotes, line breaks, numbers like 0800 and text starting with = come bac
 Write a question with its parts, portion markings, answer options and references. Nothing reaches the bank until you click **Save**, so no one else sees a half-written question.
 
 # The question's own fields
-- **Topic**: type part of its name and pick it from the list. The list shows the topics you are an SME of.
+- **Topic**: type part of its name and pick it from the list. The list shows the active topics you are an SME of. A topic the admin has just added shows once the admin adds you as its SME on **Admin: Topics**; until then it isn't in the list.
 - **Type**: multiple choice, true/false or short answer. Only multiple choice questions have answer options.
 - **Difficulty** and **Points**. Points go in whole or half points, from 0.5 to 100.
 - **Portion marking**: the question's classification marking. Once a question has parts, it is set from them: the highest part's marking.
@@ -280,7 +280,7 @@ A topic where one reference gives 80% or more of the questions given (with 5 que
 **Print** and **Export** take the topics table.
 
 === topics | Admin: Topics
-Topics are the subjects questions are written in. Each has a number of questions it starts with on a template, and the SMEs who review its questions and exams.
+Topics are the subjects questions are written in. Each has a number of questions it starts with on a template, and the SMEs who write and review its questions and exams. Only a topic's SMEs can write questions in it, so a new topic needs its SMEs before anyone can.
 
 # The list
 Each row shows the topic, its SMEs, how many **approved** questions it has, and its status:
