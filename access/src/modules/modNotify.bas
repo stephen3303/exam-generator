@@ -558,11 +558,15 @@ Public Function RecentActivitySql(Optional ByVal n As Long = 20) As String
             Q(ITEM_EXAM) & " AND tk.AssignedPersonID=" & pid & "))"
     End If
     ' The question join ignores ItemType (Jet can't join on a constant): the
-    ' IIf and the WHERE read q only on a question's row.
+    ' IIf and the WHERE read q only on a question's row. Bank and person rows
+    ' read "Exported questions" and "Changed access", which fit the
+    ' Dashboard's What column; Admin: Logs has the detail. Who is the last
+    ' name and first initial ("Brooks, T."), which fits its column, or blank
+    ' for someone no longer in the Personnel file.
     RecentActivitySql = "SELECT TOP " & n & " a.AuditID AS id, Format(a.ActionOn,'d mmm h:nn') AS when_txt, " & _
-        PersonNameSql() & " AS who, a.ActionType & ' ' & IIf(a.ItemType=" & Q(ITEM_QUESTION) & ", IIf(IsNull(q.QuestionKey), " & _
+        "IIf(IsNull(p.person_id), '', p.last_name & ', ' & Left(p.first_name, 1) & '.') AS who, a.ActionType & ' ' & IIf(a.ItemType=" & Q(ITEM_QUESTION) & ", IIf(IsNull(q.QuestionKey), " & _
         "'a question', 'Q' & q.QuestionKey & ' v' & a.VersionNo), IIf(a.ItemType=" & Q(ITEM_EXAM) & ", 'E' & a.ItemID & ' v' & " & _
-        "a.VersionNo, IIf(a.ItemType=" & Q(ITEM_PERSON) & ", 'a person''s access', IIf(a.ItemType=" & Q(ITEM_SETTING) & _
-        ", 'a setting', IIf(a.ItemType=" & Q(ITEM_BANK) & ", 'the question bank', 'a reference'))))) AS what, a.ActionOn " & _
+        "a.VersionNo, IIf(a.ItemType=" & Q(ITEM_PERSON) & ", 'access', IIf(a.ItemType=" & Q(ITEM_SETTING) & _
+        ", 'a setting', IIf(a.ItemType=" & Q(ITEM_BANK) & ", 'questions', 'a reference'))))) AS what, a.ActionOn " & _
         "FROM (tblAuditTrail AS a LEFT JOIN " & PERSON_TABLE & " AS p ON a.PersonID=p.person_id) LEFT JOIN tblQuestions AS q ON a.ItemID=q.QuestionID" & mine & " ORDER BY a.AuditID DESC"
 End Function

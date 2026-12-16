@@ -117,7 +117,7 @@ Private Sub BuildUserInterface()
     BuildHelpDialog                ' dlgHelp, for KitHelp (Help in the sidebar and F1)
     BuildPaletteDialog             ' dlgPalette, for Ctrl+K (KitPalette)
     BuildPersonnelDialogs          ' dlgPersonnelSetup, dlgSignIn, dlgPersonnel, dlgPerson (KitPersonnelStart)
-    BuildSplash "frmMain", "Question bank and exams", ChrW(&HE82D)
+    BuildSplash "frmMain", "Questions and exams", ChrW(&HE82D)
     Build_frmMain
 End Sub
 
@@ -254,7 +254,7 @@ End Sub
 ' My settings is a bottom link; it and the question editor, which no sidebar
 ' item opens, come from frmMain's PageForm.
 Private Sub Build_frmMain()
-    ShellBuild APP_NAME, "Question bank and exams", _
+    ShellBuild APP_NAME, "Questions and exams", _
         Array("dash|Dashboard|pgDash|E80F", "review|My reviews|pgReview|E73E", _
             "approvals|Approvals|pgApprovals|E8FB", "exams|Exams|pgExams|E8A5", _
             "questions|Question bank|pgQuestions|E82D", "stats|Statistics|pgStats|E9D2", _
@@ -263,6 +263,10 @@ Private Sub Build_frmMain()
             "helptopics|Help topics|pgAdmHelp|E70F", "logs|Logs|pgAdmLogs|E81C"), _
         Array("help|Help|E897|=KitHelp()", "settings|My settings|E713|=NavTo(""settings"")"), _
         PAGE_W, PAGE_H
+    ' "Exam Generator" in the kit's 13pt bold lost its last letter beside the
+    ' collapse button; 12pt fits the brand's width.
+    F.Controls("lblBrand").FontSize = 12
+    VCenter F.Controls("lblBrand"), px(26), 12
     SaveForm "frmMain"
 End Sub
 
