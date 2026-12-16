@@ -68,7 +68,7 @@ End Function
 ' where the topic stands, the questions drawn for it with the picked one in
 ' full under them, Sign off and Swap.
 Public Sub Build_pgReview()
-    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, btnY As Long, lw As Long
+    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, btnY As Long, lw As Long, d As Object
     NewForm "", 0, PAGE_W, PAGE_H
     Ev F, "OnLoad", "OnTimer"             ' OnTimer: the opening sweep's emails, sent once loaded
     PageHeader "My reviews", "Each exam topic you review: check the questions drawn for it, swap any out and sign off. " & _
@@ -86,21 +86,26 @@ Public Sub Build_pgReview()
         "When the DH generates an exam, each topic you're an SME of shows here.", "Clear search"
 
     Card "Detail", "Review", x, y, RevDetailW(), h, , 1, 2
+    Set d = NamesNow()   ' the detail's contents move with the card (AnchorSince)
     Lbl "lblExam", "", fx, y + px(40), fw, px(24), 11, True
     Lbl "lblExamBy", "", fx, y + px(64), fw, px(32), 9, False, CLR_MUTED_FG
-    Alert "alReview", fx, y + px(100), fw, px(56)
-    FieldLbl "capQs", "QUESTIONS DRAWN", fx, y + px(164), fw
-    GridHeaders "hdrQs", ExamQCols(), fx, y + px(182), w:=fw, sortSf:="sfQs"
-    Set c = SubF("sfQs", "subGridExamQs", fx, y + px(204), fw, px(120))
-    FieldLbl "capPreview", "THE PICKED QUESTION", fx, y + px(332), fw
-    Set c = RO("txtPreview", "", fx, y + px(350), fw, btnY - px(8) - (y + px(350)), 10)
+    Alert "alReview", fx, y + px(100), fw, px(88)    ' a "Sent back" title and three lines of its reason
+    FieldLbl "capQs", "QUESTIONS DRAWN", fx, y + px(196), fw
+    GridHeaders "hdrQs", ExamQCols(), fx, y + px(214), w:=fw, sortSf:="sfQs"
+    Set c = SubF("sfQs", "subGridExamQs", fx, y + px(236), fw, px(120))
+    FieldLbl "capPreview", "THE PICKED QUESTION", fx, y + px(364), fw
+    Set d = AnchorSince(d, 1, 0)
+    Set c = RO("txtPreview", "", fx, y + px(382), fw, btnY - px(8) - (y + px(382)), 10)
+    Set d = AnchorSince(d, 1, 2)
     c.ScrollBars = 2
     Set c = Btn("btnSignOff", "Sign off", fx, btnY, px(96), px(30))
     c.ControlTipText = "The questions are right: complete this topic for every SME on it"
     Set c = Btn("btnSwap", "Swap...", fx + px(104), btnY, px(88), px(30), "outline")
     c.ControlTipText = "Put another approved question of the topic in place of the picked one (or double-click its row)"
+    Set d = AnchorSince(d, 1, 1)
     Set c = Lbl("lblDetailEmpty", "Pick an exam topic in the list to see it here.", fx, y + px(120), fw, px(20), 9, False, _
         CLR_MUTED_FG)
+    Set d = AnchorSince(d, 1, 0)
     c.TextAlign = 2
     SaveForm "pgReview"
 End Sub
@@ -115,7 +120,7 @@ End Sub
 ' reason when it was sent back), its topics with who signed each off,
 ' Download a copy and History. The DH's New exam button is top right.
 Public Sub Build_pgExams()
-    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, btnY As Long, lw As Long
+    Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, btnY As Long, lw As Long, d As Object
     NewForm "", 0, PAGE_W, PAGE_H
     Ev F, "OnLoad", "OnTimer"             ' OnTimer: the opening sweep's emails, sent once loaded
     PageHeader "Exams", "Every exam and where it stands in review and approval. The department head starts a new exam here; " & _
@@ -135,23 +140,33 @@ Public Sub Build_pgExams()
         "When the DH generates an exam it shows here, from SME review to final approval.", "Show all"
 
     Card "Detail", "Exam", x, y, EXAM_DETAIL_W, h, , 1, 2
+    Set d = NamesNow()   ' the detail's contents move with the card (AnchorSince)
     Stepper "stpExam", fx, y + px(44), fw, 1, "", "SME", "DH", "XO", "SM"
     Lbl "lblExam", "", fx, y + px(104), fw, px(22), 11, True
     Lbl "lblExamBy", "", fx, y + px(126), fw, px(32), 9, False, CLR_MUTED_FG
     Lbl "lblState", "", fx, y + px(160), fw, px(52), 9, False, CLR_FG
-    FieldLbl "capTopics", "TOPICS", fx, y + px(218), fw
+    FieldLbl "capTopics", "TOPICS", fx, y + px(218), fw - px(150)
+    ' A long state line is cut at three lines; this opens all of it. Not a tooltip,
+    ' because a long tooltip runs off the screen's right edge when maximized.
+    Set c = Link("lnkStateAll", "Read the whole state", fx + fw - px(146), y + px(216), px(146), px(18), "[Event Procedure]", 9)
+    c.TextAlign = 3
+    c.Visible = False
     Lbl "lblTopics", "", fx, y + px(234), px(140), px(20), 9, False, CLR_MUTED_FG
     Set c = Txt("txtPct", "", fx, y + px(234), px(40), px(20))
     c.Visible = False: c.TabStop = False
     Progress "prgTopics", "[txtPct]", fx + px(148), y + px(241), fw - px(148), px(6)
     GridHeaders "hdrTopics", ExamTopicCols(), fx, y + px(262), w:=fw
+    Set d = AnchorSince(d, 1, 0)
     Set c = SubF("sfTopics", "subGridExamTopics", fx, y + px(284), fw, btnY - px(12) - (y + px(284)))
+    Set d = AnchorSince(d, 1, 2)
     c.TabStop = False
     Set c = Btn("btnDownload", "Download a copy", fx, btnY, px(136), px(30))
     c.ControlTipText = "Save a copy of the approved exam's Word document"
     Set c = Btn("btnHistory", "History", fx + fw - px(88), btnY, px(88), px(30), "outline")
     c.ControlTipText = "Who generated, signed off, approved, sent back and downloaded it, and when"
+    Set d = AnchorSince(d, 1, 1)
     Set c = Lbl("lblDetailEmpty", "Pick an exam in the list to see it here.", fx, y + px(120), fw, px(20), 9, False, CLR_MUTED_FG)
+    Set d = AnchorSince(d, 1, 0)
     c.TextAlign = 2
     SaveForm "pgExams"
 End Sub
@@ -195,22 +210,22 @@ End Sub
 Public Sub Build_dlgRejectExam()
     Dim c As Control, w As Long, iw As Long
     w = px(500): iw = w - px(40)
-    NewDialog "Send back", w, px(462)
-    Ev F, "OnLoad"
+    NewDialog "Send back", w, px(506)
+    Ev F, "OnLoad", "OnKeyDown": F.KeyPreview = True   ' Esc cancels, even from the reason box (Form_KeyDown)
     Lbl "lblHead", "", px(20), px(20), iw, px(24), 11, True
     Lbl "lblSub", "", px(20), px(46), iw, px(32), 9, False, CLR_MUTED_FG
     FieldLbl "capTopic", "SEND BACK", px(20), px(88), iw
     Set c = Cbo("cboTopic", "", "", px(20), px(106), iw, px(30), 2, "0;" & iw)
     Ev c, "AfterUpdate"
     FieldLbl "capTo", "GOES BACK TO", px(20), px(146), iw
-    RO "txtTo", "", px(20), px(164), iw, px(48), 10
-    FieldLbl "capReason", "REASON (REQUIRED)", px(20), px(222), iw
-    Set c = Txt("txtReason", "", px(20), px(240), iw, px(128))
+    RO "txtTo", "", px(20), px(164), iw, px(76), 10      ' four 10pt lines: up to four SMEs, "and n more" and the ending
+    FieldLbl "capReason", "REASON (REQUIRED)", px(20), px(250), iw
+    Set c = Txt("txtReason", "", px(20), px(268), iw, px(128))
     c.EnterKeyBehavior = True: c.ScrollBars = 2
-    Lbl "lblHint", "Say what to change. Its SMEs read this under My reviews, and it stays in the exam's history.", px(20), px(372), _
-        iw, px(20), 9, False, CLR_MUTED_FG
-    Set c = Btn("btnReject", "Send back", w - px(20) - px(104) - px(8) - px(88), px(410), px(104), px(30), "destructive")
-    Set c = Btn("btnCancel", "Cancel", w - px(20) - px(88), px(410), px(88), px(30), "outline")
+    Lbl "lblHint", "Say what to change. Its SMEs read this under My reviews, and it stays in the exam's history.", px(20), px(400), _
+        iw, px(34), 9, False, CLR_MUTED_FG        ' two lines
+    Set c = Btn("btnReject", "Send back", w - px(20) - px(104) - px(8) - px(88), px(454), px(104), px(30), "destructive")
+    Set c = Btn("btnCancel", "Cancel", w - px(20) - px(88), px(454), px(88), px(30), "outline")
     c.Cancel = True
     SaveForm "dlgRejectExam"
 End Sub

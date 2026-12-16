@@ -482,12 +482,12 @@ End Sub
 
 ' The button's place on screen, in pixels.
 Private Sub AnchorRect(c As Control)
-    Dim frm As Object, pt As POINTAPI, dpi As Long, hdc As LongPtr, top As Long, x As Long, w As Long
+    Dim frm As Object, pt As POINTAPI, dpi As Long, hdc As LongPtr, top As Long, x As Long, w As Long, h As Long
     Set frm = c.Parent
     Do While Not TypeOf frm Is Form
         Set frm = frm.Parent
     Loop
-    top = c.Top
+    AnchoredY c, frm, top, h
     If c.Section = acDetail Then top = top + DetailTop(frm)
     hdc = GetDC(0): dpi = GetDeviceCaps(hdc, LOGPIXELSY): ReleaseDC 0, hdc
     If dpi <= 0 Then dpi = 96
@@ -497,7 +497,29 @@ Private Sub AnchorRect(c As Control)
     m_anchor.Left = pt.x + CLng(x * dpi / 1440)
     m_anchor.Top = pt.y + CLng(top * dpi / 1440)
     m_anchor.Right = pt.x + CLng((x + w) * dpi / 1440)
-    m_anchor.Bottom = pt.y + CLng((top + c.Height) * dpi / 1440)
+    m_anchor.Bottom = pt.y + CLng((top + h) * dpi / 1440)
+End Sub
+
+' The same down frm's window: a bottom-anchored control's Top, or a stretched
+' one's Height, still reads its design value when the window is taller than
+' the form, so add the growth. Only a detail-section control can grow.
+Private Sub AnchoredY(c As Control, frm As Object, y As Long, h As Long)
+    Dim grow As Long, va As Long, designH As Long
+    y = c.Top: h = c.Height
+    On Error Resume Next
+    If c.Section <> acDetail Then Exit Sub
+    If frm.DefaultView <> 0 Then Exit Sub         ' a continuous form's detail repeats, it doesn't grow
+    va = c.VerticalAnchor
+    designH = frm.Section(acDetail).Height
+    designH = designH + HeaderHeight(frm)
+    If frm.Section(acFooter).Visible Then designH = designH + frm.Section(acFooter).Height
+    grow = frm.InsideHeight - designH
+    On Error GoTo 0
+    If grow <= 0 Then Exit Sub
+    Select Case va
+        Case acVerticalAnchorBottom: y = y + grow
+        Case acVerticalAnchorBoth: h = h + grow
+    End Select
 End Sub
 
 ' Where control c is across frm's window (twips): its Left and Width still

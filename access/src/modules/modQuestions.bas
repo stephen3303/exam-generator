@@ -238,7 +238,11 @@ Public Function QuestionWriteProblem(ByVal qid As Long, Optional ByVal topicId A
     If Not DataLinked() Then Exit Function
     pid = SignedInPersonID()
     If Not IsActiveSME(pid) Then
-        QuestionWriteProblem = "Only an active SME can change questions. Your SME role may have been taken away since you signed in."
+        If HasRole("SME") Then
+            QuestionWriteProblem = "Only an active SME can change questions. Your SME role may have been taken away since you signed in."
+        Else                                    ' such as the author of an imported draft, who may open it to read
+            QuestionWriteProblem = "Only an SME can change questions, and you don't have the SME role. The admin gives it on Admin: People and routing."
+        End If
         Exit Function
     End If
     If qid <> 0 Then
@@ -274,6 +278,19 @@ End Sub
 ' Errors: the engine's.
 Public Function CanWriteQuestion(ByVal qid As Long) As Boolean
     CanWriteQuestion = (Len(QuestionWriteProblem(qid)) = 0)
+End Function
+
+' True when the signed-in person wrote question qid (its AuthorPersonID),
+' such as a draft they imported. Its author may open it in the editor
+' without the SME role; it is read only unless they may change it
+' (QuestionWriteProblem). False for qid 0 or a question that is gone.
+' Errors: the engine's.
+Public Function IsOwnQuestion(ByVal qid As Long) As Boolean
+    Dim pid As Long
+    If qid = 0 Then Exit Function
+    pid = SignedInPersonID()
+    If pid = 0 Then Exit Function
+    IsOwnQuestion = (Nz(DLookup("AuthorPersonID", "tblQuestions", "QuestionID=" & qid), 0) = pid)
 End Function
 
 ' True when the signed-in person is an SME on a topic now: the editor's

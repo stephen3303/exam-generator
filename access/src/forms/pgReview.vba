@@ -316,7 +316,7 @@ Private Sub ShowTask(ByVal taskId As Long)
                     cnt = ""
                     If replaced > 0 Then cnt = replaced & " replaced since the draw."
                     If given > 0 Then cnt = cnt & IIf(Len(cnt) > 0, " ", "") & given & " given lately; the rule allows " & RepeatsAllowed(n) & "."
-                    If Len(rj) + Len(cnt) > 220 Then rj = Left$(rj, 165 - Len(cnt)) & "... (the rest is in its History on the Exams page)"
+                    If Len(rj) + Len(cnt) > 170 Then rj = Left$(rj, 115 - Len(cnt)) & "... (the rest is in its History on the Exams page)"
                     ShowAlert Me, "alReview", rj & IIf(Len(cnt) > 0, " " & cnt, ""), "warning", "Sent back"
                 Else
                     ShowAlert Me, "alReview", s, "info"

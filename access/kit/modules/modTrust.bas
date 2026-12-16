@@ -189,7 +189,7 @@ End Sub
 
 ' Height in twips that s takes in a label w wide at size points: each line
 ' (split at vbCrLf) wraps to as many lines as its measured width needs, with
-' 10% spare for word breaks, as dlgMessage measures its message.
+' 10% spare for word breaks.
 Private Function TextH(ByVal s As String, ByVal size As Integer, ByVal w As Long) As Long
     Dim para As Variant, lines As Long
     For Each para In Split(s, vbCrLf)

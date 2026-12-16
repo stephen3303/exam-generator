@@ -56,6 +56,13 @@ Public Function NavTo(ByVal key As String)
     NavTo = ShellGo(key)
 End Function
 
+' Text for a control's ControlTipText, which holds 255 characters at most
+' (more raises error 2176): longer text is cut, with "..." at the end.
+Public Function TipText(ByVal s As String) As String
+    If Len(s) > 255 Then s = Left$(s, 252) & "..."
+    TipText = s
+End Function
+
 ' Open the palette picker, only while the current page can be left, because
 ' a palette switch reopens the main window (frmMain.CanLeavePage).
 Public Function AppAppearance()
