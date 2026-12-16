@@ -11,3 +11,6 @@ the kit has its own fix, when updating):
 - forms/dlgMessage.vba and forms/dlgInput.vba: MessageHeight and
   PromptHeight leave more room, so a long message's last line is not cut
   off (EG PR 18). modTrust and dlgToast comments no longer point at them.
+- modules/modKitBackend.bas: from kit branch claude/project-thread-5yrp0a
+  (the moved data file test seam, KitSetBackendTestPicks), until that kit PR
+  merges. The tools\Test-MovedBackend.ps1 test comes from the same branch.
