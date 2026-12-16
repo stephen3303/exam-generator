@@ -9,8 +9,8 @@ Option Explicit
 '   "mode=cite;id=<wq id>" the editor changes a citation's paragraph.
 '   "mode=new"             the question bank adds a reference to the list,
 '                          handed back in TempVars("RefID").
-' A new reference goes into the shared list (tblSourceRefs) at once, so the
-' other SMEs can cite it too, even if the question isn't saved. RunDialog
+' A new reference goes into the shared list (tblSourceRefs) at once, so
+' others can cite it too, even if the question isn't saved. RunDialog
 ' sees DialogResult "ok".
 '
 ' Owner: the question bank (build phase 5). Depends on: modErrors,

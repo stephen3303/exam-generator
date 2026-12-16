@@ -456,7 +456,7 @@ End Function
 Public Sub Build_pgApprovals()
     Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, btnY As Long, before As Object, d As Object
     NewForm "", 0, PAGE_W, PAGE_H
-    Ev F, "OnLoad"
+    Ev F, "OnLoad", "OnTimer"             ' OnTimer: the opening sweep's emails, sent once loaded
     PageHeader "Approvals", "Questions and exams waiting for your approval at your step of the chain. Approve sends one on; " & _
         "Reject sends it back with your reason: a question to its author, an exam to its SMEs.", PAGE_PAD
     TabStrip PAGE_PAD, px(76), ContentW(), "TabPick", "q|Questions|0", "x|Exams|0"

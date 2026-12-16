@@ -18,7 +18,8 @@ Option Explicit
 ' bank never has two current versions of a question or none. Reject sends
 ' it back to its author with a reason (required): Rejected, no step. Its
 ' author, or an SME on its topic, changes it and submits it again, and it
-' starts again at the DH.
+' starts again: at its topic's SMEs unless the submitter is one or none can
+' review it, then the DH (modQuestions.FirstStepRoleID).
 '
 ' Who may approve or reject is checked in the data file at the moment of the
 ' write (RequireApprover), not from the roles read at sign-in: an active
@@ -283,21 +284,21 @@ Public Function ReasonProblem(ByVal reason As Variant, Optional ByVal who As Str
     End If
 End Function
 
-' " WHERE" for an update that only touches question qid while it is still
-' in review at step stepId.
 ' Questions waiting at the SME step that no SME on their topic can review
 ' now (modQuestions.TopicReviewerCount is 0: the admin took the SMEs off the
 ' topic or took their SME role away, or their access was turned off, here
 ' or in Personnel) go on to the DH, as a topic with no SME does at submit,
-' with a Moved on audit row and the DH's emails, so none is left where no
-' one can act on it. Called when the Dashboard and Approvals open and after
-' the admin changes a topic's SMEs or a person.
-' Returns how many it moved on. Never raises: a failure goes to the error log.
+' with a Moved on audit row, so none is left where no one can act on it.
+' It queues the DH's emails: the caller sends them (SendNoticesWithToast,
+' or a page's Form_Timer after an opening sweep). Called when the Dashboard
+' and Approvals open and after the admin changes a topic's SMEs or a person.
+' Returns how many it moved on. Never raises: a failure is logged and the
+' sweep goes on with the next question.
 Public Function MoveOnStrandedSMESteps() As Long
-    Dim rs As DAO.Recordset, ids As Collection, v As Variant, qid As Long, sme As Long, dh As Long
-    Dim ws As DAO.Workspace, inTrans As Boolean, n As Long
+    Dim rs As DAO.Recordset, ids As Collection, v As Variant, sme As Long, dh As Long, n As Long
     On Error GoTo Fail
     If Not DataLinked() Then Exit Function
+    DBEngine.Idle dbRefreshCache            ' see changes other copies made just now
     sme = RoleID("SME"): dh = RoleID("DH")
     Set ids = New Collection
     Set rs = CurrentDb.OpenRecordset("SELECT QuestionID FROM tblQuestions WHERE StatusID=" & QStatusID(QS_REVIEW) & _
@@ -307,29 +308,49 @@ Public Function MoveOnStrandedSMESteps() As Long
         rs.MoveNext
     Loop
     rs.Close
-    Set ws = DBEngine.Workspaces(0)
     For Each v In ids
-        qid = CLng(v)
-        If TopicReviewerCount(qid) = 0 Then
-            ws.BeginTrans: inTrans = True
-            ' Only while it still waits at the SME step: an SME may have acted on it since.
-            If KitExecute("UPDATE tblQuestions SET CurrentStepRoleID=" & dh & StillAtStep(qid, sme)) > 0 Then
-                AddAudit ITEM_QUESTION, qid, DLookup("VersionNo", "tblQuestions", "QuestionID=" & qid), AU_MOVED_ON, sme, _
-                    "No SME on its topic can review it now, so it went on to the DH."
-                ws.CommitTrans: inTrans = False
-                NoticeQuestionAtStep qid            ' never raises
-                n = n + 1
-            Else
-                ws.Rollback: inTrans = False
-            End If
-        End If
+        If MoveOnIfStranded(CLng(v), sme, dh) Then n = n + 1
     Next
     MoveOnStrandedSMESteps = n
     Exit Function
 Fail:
-    If inTrans Then ws.Rollback
-    LogError "modApprovals.MoveOnStrandedSMESteps", "question " & qid
+    LogError "modApprovals.MoveOnStrandedSMESteps"
+    MoveOnStrandedSMESteps = n
 End Function
+
+' For a toast after an admin change: " 2 questions waiting on no SME went on
+' to the DH." (with a leading space), or "" for none.
+Public Function MovedOnNote(ByVal n As Long) As String
+    If n <= 0 Then Exit Function
+    MovedOnNote = " " & n & IIf(n = 1, " question", " questions") & " waiting on no SME now went on to the DH."
+End Function
+
+' MoveOnStrandedSMESteps for one question: True when it moved qid on.
+' Never raises: a failure is logged.
+Private Function MoveOnIfStranded(ByVal qid As Long, ByVal sme As Long, ByVal dh As Long) As Boolean
+    Dim ws As DAO.Workspace, inTrans As Boolean
+    On Error GoTo Fail
+    If TopicReviewerCount(qid) > 0 Then Exit Function
+    Set ws = DBEngine.Workspaces(0)
+    ws.BeginTrans: inTrans = True
+    ' Only while it still waits at the SME step: an SME may have acted on it since.
+    If KitExecute("UPDATE tblQuestions SET CurrentStepRoleID=" & dh & StillAtStep(qid, sme)) > 0 Then
+        AddAudit ITEM_QUESTION, qid, DLookup("VersionNo", "tblQuestions", "QuestionID=" & qid), AU_MOVED_ON, sme, _
+            "Moved on by the app: no SME on its topic can review it now."
+        ws.CommitTrans: inTrans = False
+        NoticeQuestionAtStep qid            ' queues the DH's emails; never raises
+        MoveOnIfStranded = True
+    Else
+        ws.Rollback: inTrans = False
+    End If
+    Exit Function
+Fail:
+    If inTrans Then ws.Rollback
+    LogError "modApprovals.MoveOnIfStranded", "question " & qid
+End Function
+
+' " WHERE" for an update that only touches question qid while it is still
+' in review at step stepId.
 
 Private Function StillAtStep(ByVal qid As Long, ByVal stepId As Long) As String
     StillAtStep = " WHERE QuestionID=" & qid & " AND StatusID=" & QStatusID(QS_REVIEW) & " AND CurrentStepRoleID=" & stepId
@@ -385,7 +406,7 @@ Public Function ReturnsToText(ByVal qid As Long) As String
     author = PersonName(DLookup("AuthorPersonID", "tblQuestions", "QuestionID=" & qid))
     topic = Nz(DLookup("TopicName", "tblTopics", "TopicID=" & Nz(DLookup("TopicID", "tblQuestions", "QuestionID=" & qid), 0)), "")
     ReturnsToText = IIf(Len(author) > 0, author & ", who wrote it", "Its author") & ". The SMEs on " & _
-        IIf(Len(topic) > 0, topic, "its topic") & " can also change it and submit it again; it then starts again at the DH."
+        IIf(Len(topic) > 0, topic, "its topic") & " can also change it and submit it again; it then starts again, with its topic's SMEs unless they're one of them."
 End Function
 
 ' Why question qid was last sent back, for its author: "The XO sent it back

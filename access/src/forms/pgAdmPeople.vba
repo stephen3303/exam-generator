@@ -235,8 +235,12 @@ End Sub
 ' A switch saved: the list's row, the route cards, and, when it was the
 ' signed-in person, their own roles and sidebar.
 Private Sub Changed()
-    Dim problem As String
-    MoveOnStrandedSMESteps                  ' questions this left waiting on no SME go on to the DH
+    Dim problem As String, moved As Long
+    moved = MoveOnStrandedSMESteps()        ' questions this left waiting on no SME go on to the DH
+    If moved > 0 Then
+        KitToast Mid$(MovedOnNote(moved), 2), "info"
+        SendNoticesWithToast "Emails for questions moved on to the DH:"
+    End If
     RefreshList m_pid
     ShowRoute
     If m_pid = SignedInPersonID() Then

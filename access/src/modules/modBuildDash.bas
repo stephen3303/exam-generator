@@ -52,7 +52,7 @@ Public Sub Build_pgDash()
     Dim c As Control, y As Long, h As Long, tw As Long, i As Long, x As Long, mw As Long, d As Object
     Dim tiles As Variant, labels As Variant, glyphs As Variant
     NewForm "", 0, PAGE_W, PAGE_H
-    Ev F, "OnLoad"
+    Ev F, "OnLoad", "OnTimer"             ' OnTimer: the opening sweep's emails, sent once loaded
     PageHeader "Dashboard", "What waits on you, and the topics short of approved questions. " & _
         "Turn the list off, or emails on, under My settings.", PAGE_PAD
     tiles = Array("tileReviews", "tileApprovals", "tileReturned", "tileShort")
