@@ -11,3 +11,7 @@ the kit has its own fix, when updating):
 - forms/dlgMessage.vba and forms/dlgInput.vba: MessageHeight and
   PromptHeight leave more room, so a long message's last line is not cut
   off (EG PR 18). modTrust and dlgToast comments no longer point at them.
+- modules/modKitShell.bas: ShellCollapse shows a caption only when its item
+  is shown, so a hidden item's caption is not drawn over another item when
+  the sidebar opens again; ShellShowItem leaves a caption hidden while the
+  sidebar is collapsed (EG PR 20).
