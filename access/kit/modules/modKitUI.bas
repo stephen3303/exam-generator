@@ -316,7 +316,13 @@ Public Function GridScroll(g As Form)
     Dim n As Long, sb As Integer, rowH As Long, fits As Long
     On Error GoTo Fail
     ' Before the rows are counted: with no recordset yet that raises 7951.
-    If InStr(g.Tag, "|fill=") > 0 Then GridPlaceFill g
+    ' A failure is logged on its own, so the bar is still set.
+    If InStr(g.Tag, "|fill=") > 0 Then
+        On Error Resume Next
+        GridPlaceFill g
+        If Err.Number <> 0 Then LogError "modKitUI.GridPlaceFill", g.Name
+        On Error GoTo Fail
+    End If
     rowH = g.Section(acDetail).Height
     If Len(g.RecordSource) > 0 And rowH > 0 Then
         fits = g.InsideHeight \ rowH

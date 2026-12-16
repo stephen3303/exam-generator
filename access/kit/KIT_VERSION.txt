@@ -24,3 +24,6 @@ the kit has its own fix, when updating):
   wider than designed, as its anchored captions move: anchored columns
   followed the inside width, which the bar narrows, and stopped at the
   design width, so they slid off their captions.
+- modules/modGridCols.bas: CheckFitGrid refuses a table GridPlaceFill
+  places (its Tag holds "|fill="), as its row background is no longer
+  anchored either (EG list columns).
