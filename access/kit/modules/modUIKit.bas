@@ -22,8 +22,6 @@ Public Const DATEFIELD_W As Long = 2310
 ' SecretBox: the input mask that hides its text, and the eye button's
 ' glyphs (Segoe MDL2 Assets View and Hide) for "show" and "hide".
 Public Const SECRET_MASK As String = "Password"
-' A BuildGrid table's detail section Tag when it keeps its scroll bar (GridKeepsBar).
-Public Const GRID_KEEP_BAR As String = "keepbar"
 Public Const EYE_SHOW As Long = &HE890&
 Public Const EYE_HIDE As Long = &HED1A&
 ' Badge variants a status pill can take (BadgeColors).
@@ -1608,27 +1606,27 @@ Public Sub BuildGrid(ByVal finalName As String, ByVal cols As Variant, ByVal w A
                      Optional ByVal back As Long = CLR_SURFACE, Optional ByVal zebra As Boolean = False, _
                      Optional ByVal rowPx As Long = 0, Optional ByVal fit As Boolean = False)
     Dim c As Control, i As Long, p() As String, x As Long, cw As Long, h As Long, last As Boolean, ty As Long, th As Long
-    Dim opts As String, wrap As Boolean, fillCol As Long, stretch As Boolean
+    Dim opts As String, wrap As Boolean, fillCol As Long, stretch As Boolean, placed As Boolean
     h = IIf(rowPx > 0, px(rowPx), px(12) + rowLines * px(18))
     fillCol = GridFillCol(cols, fit)
+    placed = GridFillMid(cols, fit)
     NewForm "", 1, w, h
     F.Section(acDetail).BackColor = back
     F.Section(acDetail).AlternateBackColor = IIf(zebra, CLR_ROW2, back)
     F.Tag = "grid:" & w
     F.ScrollBars = 0                        ' GridScroll shows it when the rows overflow
-    ' A fill column with columns after it: GridScroll keeps the vertical bar
-    ' on, so those columns stay put under their captions (GridHeaders allows
-    ' for the bar) instead of moving left when the rows start to scroll.
-    If GridKeepsBar(cols, fit) Then
-        F.Section(acDetail).Tag = GRID_KEEP_BAR
-        F.ScrollBars = 2                    ' on from the start, even if GridScroll fails
-    End If
+    ' A fill column with columns after it: GridScroll places those columns
+    ' itself (GridPlaceFill, modKitUI) rather than anchoring them, so they
+    ' stay under their captions whether the scroll bar shows or not. "fill="
+    ' names the fill column.
+    If placed Then F.Tag = F.Tag & "|fill=" & fillCol
     F.OnCurrent = "=GridScroll([Form])"
     F.OrderByOnLoad = False                 ' a sort saved with the form would show no arrow (GridSort)
     F.ShortcutMenu = False                  ' a right-click opens the host's GridRightClick menu instead
     ' A fit table's host sizes these (GridFit); anchored, they would stretch
     ' the form past the columns and stop GridFit narrowing it.
-    Set c = RowBack("txtBg", 0, 0, w, h): If Not fit Then Anchor c, 2, 0
+    ' So are a placed table's (GridPlaceFill).
+    Set c = RowBack("txtBg", 0, 0, w, h): If Not fit And Not placed Then Anchor c, 2, 0
     c.BackColor = back
     CF c, "[id]=[txtSel]", CLR_PRIMARY_SOFT, -1
     ' Zebra rows show the section's alternating colors through the background;
@@ -1646,6 +1644,9 @@ Public Sub BuildGrid(ByVal finalName As String, ByVal cols As Variant, ByVal w A
         stretch = (i = fillCol)
         cw = px(Val(p(2)))
         If stretch Then cw = w - px(16) - GridOtherW(cols, i)
+        ' A placed table leaves the scroll bar's width free at its right, so
+        ' the bar covers nothing when it shows (GridHeaders allows for it too).
+        If stretch And placed Then cw = cw - GridBarW()
         If stretch And InStr(opts, "f") > 0 And cw < px(24) Then cw = px(24)   ' only a real fill column
         If InStr(opts, "p") > 0 Then
             ' A pill fills its cell, so in the last column it stops 8px further
@@ -1671,7 +1672,9 @@ Public Sub BuildGrid(ByVal finalName As String, ByVal cols As Variant, ByVal w A
         c.OnDblClick = "=RowDblClick()"
         c.OnMouseDown = "=RowMouseDown()"           ' a right-click opens the parent's GridRightClick menu
         c.OnMouseUp = "=RowMouseUp()"
-        If stretch Then
+        If placed Then
+            ' GridPlaceFill widens the fill column and moves the ones after it.
+        ElseIf stretch Then
             Anchor c, 2, 0
         ElseIf fillCol >= 0 And i > fillCol Then
             Anchor c, 1, 0                          ' after the fill column: moves with the right edge
@@ -1680,7 +1683,7 @@ Public Sub BuildGrid(ByVal finalName As String, ByVal cols As Variant, ByVal w A
         If InStr(opts, "p") > 0 Then PillCol c, p(0)
         x = x + cw
     Next
-    Set c = Rule("boxRowLine", 0, h - px(1), w, 0, CLR_BORDER): If Not fit Then Anchor c, 2, 0
+    Set c = Rule("boxRowLine", 0, h - px(1), w, 0, CLR_BORDER): If Not fit And Not placed Then Anchor c, 2, 0
     SaveForm finalName, "subGrid"
 End Sub
 
@@ -1698,13 +1701,15 @@ Private Function GridFillCol(ByVal cols As Variant, ByVal fit As Boolean) As Lon
     Next
 End Function
 
-' True when a BuildGrid table's fill column ("f") has columns after it: the
-' table keeps its vertical scroll bar (GridScroll), since those columns are
-' anchored to the right edge and the bar moves that edge.
-Public Function GridKeepsBar(ByVal cols As Variant, ByVal fit As Boolean) As Boolean
+' True when a BuildGrid table's fill column ("f") has columns after it. Such
+' a table leaves the scroll bar's width free at its right, and GridScroll
+' places its columns (GridPlaceFill, modKitUI): anchored to the table's right
+' edge, they would move whenever the scroll bar shows or hides, and stop at
+' the design width, off their captions on the host.
+Public Function GridFillMid(ByVal cols As Variant, ByVal fit As Boolean) As Boolean
     Dim fc As Long
     fc = GridFillCol(cols, fit)
-    GridKeepsBar = fc >= 0 And fc < UBound(cols)
+    GridFillMid = fc >= 0 And fc < UBound(cols)
 End Function
 
 ' The width of a table's vertical scroll bar (17px at 100% scaling).
@@ -1812,9 +1817,8 @@ Public Sub GridHeaders(ByVal prefix As String, ByVal cols As Variant, ByVal x As
         If fill And i = fillCol Then
             ' BuildGrid's fill cell: the table's width less the other columns.
             cellW = w - px(16) - GridOtherW(cols, i)
-            ' The table keeps its scroll bar, which narrows the fill column and
-            ' moves the columns after it left (GridKeepsBar).
-            If GridKeepsBar(cols, fit) Then cellW = cellW - GridBarW()
+            ' BuildGrid leaves the scroll bar's width free (GridFillMid).
+            If GridFillMid(cols, fit) Then cellW = cellW - GridBarW()
             If InStr(opts, "f") > 0 And cellW < px(24) Then cellW = px(24)
         End If
         cw = cellW - px(8)

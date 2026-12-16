@@ -17,8 +17,10 @@ the kit has its own fix, when updating):
   sidebar is collapsed (EG PR 20).
 - modules/modUIKit.bas: BuildGrid and GridHeaders take a column option "f"
   (fill): that column, not the last, takes the rest of the width and
-  stretches with the window; the columns after it move with the right edge
-  (EG list columns, after 1.0.0). Such a table keeps its vertical scroll
-  bar (GridKeepsBar, GridScroll), and GridHeaders allows for it, so the
-  columns after the fill column stay under their captions when the rows
-  start to scroll.
+  stretches with the window, and the columns after it keep to the right
+  (EG list columns, after 1.0.0). Such a table (GridFillMid) leaves the
+  vertical scroll bar's width free at its right, and modKitUI's GridScroll
+  places its columns in code (GridPlaceFill) by as much as the table is
+  wider than designed, as its anchored captions move: anchored columns
+  followed the inside width, which the bar narrows, and stopped at the
+  design width, so they slid off their captions.
