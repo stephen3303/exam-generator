@@ -113,19 +113,22 @@ Private Sub SetButtons(ByVal caps As Variant, ByVal answers As Variant)
 End Sub
 
 ' Height the message's lines take (twips): each paragraph wraps to as many
-' 10pt lines as its measured width needs, with 10% spare for word breaks.
+' 10pt lines as its measured width needs, with 20% spare for word breaks
+' (a long word moves whole to the next line), measured against the width
+' inside the box's border, plus half a line, so the last line is never cut.
 Private Function MessageHeight() As Long
-    Dim para As Variant, lines As Long, w As Long
-    w = Me.txtMsg.Width
+    Dim para As Variant, lines As Long, w As Long, lineH As Long
+    w = Me.txtMsg.Width - 60
+    lineH = CLng(10 * 20 * 1.36)
     For Each para In Split(Replace(KitMsgText(), vbCrLf, vbLf), vbLf)
         If Len(para) = 0 Then
             lines = lines + 1
         Else
-            lines = lines - Int(-(MeasureText(CStr(para), 10, 400) * 1.1) / w)
+            lines = lines - Int(-(MeasureText(CStr(para), 10, 400) * 1.2) / w)
         End If
     Next
     If lines < 1 Then lines = 1
-    MessageHeight = lines * CLng(10 * 20 * 1.36) + 30
+    MessageHeight = lines * lineH + lineH \ 2 + 30
 End Function
 
 Private Sub Answer(ByVal i As Long)
