@@ -318,9 +318,10 @@ Private Sub ShowExam(ByVal examId As Long)
     Exit Sub
 Err_Handler:
     HandleError "pgExams.ShowExam", examId
+    Resume ClearPane                        ' leave the handler, so the clean-up's own errors are skipped
+ClearPane:
     ' Never leave one exam's title over another's state: show the hint instead.
-    If examId <> 0 Then
-        On Error Resume Next
-        ShowExam 0
-    End If
+    On Error Resume Next
+    If Not rs Is Nothing Then rs.Close
+    If examId <> 0 Then ShowExam 0
 End Sub

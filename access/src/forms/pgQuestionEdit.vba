@@ -911,7 +911,7 @@ Private Sub ShowState()
                 s = s & IIf(Len(why) > 0, " " & why, " See History for why.") & IIf(m_noRight, "", " Change it and submit it again.")
         End Select
         If m_noRight Then
-            tip = Trim$(tip & " " & QuestionWriteProblem(m_id))
+            tip = Trim$(QuestionWriteProblem(m_id) & " " & tip)   ' why they can't first, before a long reason
             s = s & " Only an SME can change it."     ' the whole reason is in the tip
         End If
     End If
