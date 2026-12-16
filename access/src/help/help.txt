@@ -26,7 +26,7 @@ Click **Help** in the sidebar, or press **F1**, to open help for the page you ar
 Press **Ctrl+K** and start typing the name of a page. Press **Enter** to go to the first match, or use the **Up** and **Down** arrows to choose another. **Esc** closes it.
 
 # Other things in the sidebar
-- **My settings** holds your notice switches, your colors (**Appearance**) and **Sign out**.
+- **My settings** holds your notice switches, your colors (**Appearance**), **Sign out** and **Change my password**.
 - The **arrow** at the top folds the sidebar to icons, to give the page more room. Click it again to open it. Point at an icon to see its name.
 
 === dash | Dashboard
@@ -58,8 +58,9 @@ Each exam topic you review. When the department head generates an exam, every SM
 Pick a review to see it on the right: the exam it is on, the questions drawn for the topic, and the picked question in full under them, with its parts, answer options and references. A question marked **Given lately** was on one of the exams generated before this one (as many as the admin set for the overlap rule); one marked **Swapped** was put in by an SME, and **Swapped, given lately** is both. One marked **Replaced** is no longer the approved version in use: a newer version was approved, or the question was retired, after the exam was drawn. Swap it before you sign off: **Sign off** refuses while the topic has one, and **Swap** lists the newer version when there is one, so you can put it in its place. If a question is replaced after the topic was signed off, the topic comes back to its SMEs when the exam's last topic is signed off, so the exam never reaches the DH with an old version.
 
 # Swapping and signing off
-- **Swap** puts another approved question of the topic in place of the picked one. Double-click a question, or right-click it and pick **Swap**, to do the same. See **Swapping a question**.
+- **Swap** puts another approved question of the topic in place of the picked one. Double-click a question, or right-click it and pick **Swap**, to do the same. See **Swapping a question**. Right-click a question for **Show in the question bank** too.
 - **Sign off** says the questions are right. The topic is then complete: its questions are settled for this exam, your review moves to **Done** and the other SMEs' reviews of it close. The app asks first, because it can't be undone.
+- Right-click a topic in the list to sign it off from there.
 - When the exam's last topic is signed off, the exam goes to the **DH** for approval.
 
 # Sent back
@@ -77,7 +78,7 @@ The questions waiting for your approval. Each approver has their own queue: a su
 
 # Checking a question
 Pick a row to see it on the right:
-- The steps across the top show where it is: **SME** (written and submitted), **DH**, **XO**, **SM**. The ticked steps have approved it.
+- The steps across the top show where it is: **SME** (written and submitted), **DH**, **XO**, **SM**. The ticked steps have approved it, the filled circle is the step it waits at, and the rings are the steps still to come.
 - Who wrote it, and who submitted it and when.
 - The whole question as submitted: its text, points and portion marking, each part, the answer options with the correct one marked, the reference answers and the references it cites.
 - **History** shows every version and who acted on it, with any reasons given.
@@ -91,7 +92,7 @@ Pick a row to see it on the right:
 You can't approve or reject a question you wrote or changed: another holder of the same role has to. One person may hold the DH, XO and SM roles and approve every step. Who may approve is checked again when you click, so a role taken away since you signed in counts at once. If someone else acted on the question first, the app says so and the list shows where it stands now.
 
 === approvals.reject | Rejecting a question
-**Reject** opens a window that shows who the question goes back to and asks for the reason. The reason is required: say what to change.
+**Reject** opens a window that shows who the question goes back to and asks for the reason. The reason is required: say what to change. **Cancel**, or **Esc** from any box, closes it without rejecting.
 
 The question becomes **Rejected** and leaves every approver's queue. Its author sees the reason in the question editor and in the question's **History**. The author, or any SME on its topic, changes it and submits it again, and it starts again at the **DH**. A rejected new version can't be started again from the approved version; change the rejected one instead.
 
@@ -103,7 +104,8 @@ Pick a row to see it on the right: where it is in the chain, who it is for, who 
 
 # Approve or send back
 - **Approve** sends it to the next step. The **SM**'s approval is final: the app asks first, then stamps the exam's overall marking (its highest portion marking) and makes its Word document. If Word can't make it, the exam stays approved, and **Download a copy** on the **Exams** page makes it later.
-- **Reject** opens a window: pick one topic or **(Every topic)**, check who gets it back, and give the reason, which is required. Those topics lose their sign-off and their SMEs get new reviews under **My reviews**. The exam's version goes up by one (E12 v2), and once every topic is signed off again it starts again at the **DH**. A topic with no active SME can't be sent back until the admin adds one; the window names it and keeps **Send back** greyed out.
+- **Reject** opens a window: pick one topic or **(Every topic)**, check who gets it back, and give the reason, which is required. Those topics lose their sign-off and their SMEs get new reviews under **My reviews**. The exam's version goes up by one (E12 v2), and once every topic is signed off again it starts again at the **DH**. A topic with no active SME can't be sent back until the admin adds one; the window names it and keeps **Send back** greyed out. **Cancel**, or **Esc**, closes the window without sending anything back.
+- Right-click a row for the same actions, its **History**, and **Show on the Exams page**.
 
 You can't approve or send back an exam if you signed off one of its topics: another holder of the same role has to, so it doesn't show on your list. The DH who generated it may approve it, since its questions were drawn at random and checked by the SMEs.
 
@@ -159,11 +161,12 @@ Every question in the bank, and the references they cite. Everyone can look; SME
 Pick a row to see the question: its status and who last acted on it, its text, topic, type, difficulty, points, portion marking, parts and references. **History** shows every version and who wrote, changed, submitted, approved or rejected it.
 
 # Writing and changing questions (SMEs)
-- SMEs write questions in the topics the admin made them an SME of (the **Topics** page). A question can be changed by its author or by any SME on its topic; anyone else opens it read-only.
+- SMEs write questions in the topics the admin made them an SME of (the **Topics** page). Only an SME can change a question: its author, or any SME on its topic. Other SMEs, and an author without the SME role, open it read-only; anyone else sees it only on the right.
 - **New question** opens the editor on a blank question.
-- **Edit**, or a double-click on the row, opens the question. A draft or a rejected question can be changed; one in review, approved or retired opens read-only.
+- **Edit** (**Open** when you can't change it), or a double-click on the row, opens the question. A draft or a rejected question can be changed; one in review, approved or retired opens read-only.
 - To change an approved question, use **More** > **Edit as new version**. The new version goes through the whole approval again.
 - **More** > **Delete draft** deletes a draft that was never submitted and is on no exam.
+- **More** > **Copy question text** puts the question's text on the clipboard. Right-click a row for the same choices.
 
 # Statuses
 - **Draft**: being written. Only drafts and rejected questions can be changed.
@@ -225,7 +228,7 @@ Write a question with its parts, portion markings, answer options and references
 - **Question**: the text as it will print. Extra spaces and blank lines are tidied when you save.
 - **Parts**: a question with parts (A, B...) needs at least two. Each part has its own text, points, portion marking and reference answer, and the parts' points must add up to the question's. Parts are lettered by their order; the arrows move a part.
 - **Answer options**: the choices of a multiple choice question, lettered A, B... in their order. With parts, each part has its own options: pick the part in the box beside the buttons before you click **Add option**. Select an option and click **Mark correct**; each question or part has one correct option.
-- **References**: the documents the answer comes from, with the paragraph. **Cite a reference** picks one from the shared list or adds a new one.
+- **References**: the documents the answer comes from, with the paragraph. **Cite a reference** picks one from the shared list or adds a new one. **Change paragraph** (or a double-click) changes the paragraph cited, and **Remove** stops citing it.
 - **Reference answer**: the answer key for the command. It is never printed on the exam.
 - **History**: every version's audit rows.
 
@@ -234,6 +237,7 @@ Write a question with its parts, portion markings, answer options and references
 - **Submit for approval** saves it, checks that it has references and, for multiple choice, at least two options with one correct in each group, then sends it to the department head. You can't change it while it is in review.
 - If someone else saved the question while you had it open, Save says who and asks before saving over their changes.
 - Leaving with unsaved changes asks whether to save them.
+- If you may not change the question, it opens read-only: the line under the title says so, and **Save** and **Submit for approval** say why when you click them.
 
 # Versions
 An approved question is changed by starting a new version (**More** > **Edit as new version**). The approved version stays in use, and can still be drawn for exams, while the new version is written and goes through approval. When the new version gets its final approval it takes over and the old one is retired. A question can have only one new version open at a time. Deleting the new version's draft before it is submitted leaves the approved version as it was.
@@ -373,7 +377,7 @@ Each new copy of the app brings its own wording for the topics, but only for top
 The audit trail and the error log, for the admin. Both tabs share the search box and the dates, which start at the last 30 days.
 
 # Audit trail
-Every change the app records, newest first: who authored, edited, submitted, approved or sent back a question; who generated, swapped, signed off, approved, sent back or downloaded an exam; who added or changed a reference; and who gave or took a role, turned admin or access on or off, added or removed a topic's SMEs, or changed a classification level; and who exported or imported the question bank. **As** is the role the step was taken as. A draft question that was deleted shows as "Question" and its number, marked deleted; its Deleted entry names its key. Nobody can change or delete the audit trail from the app.
+Every change the app records, newest first: who authored, edited, submitted, approved or sent back a question; who generated, swapped, signed off, approved, sent back or downloaded an exam; who added, changed, turned off or on, or deleted a reference; and who gave or took a role, turned admin or access on or off, added or removed a topic's SMEs, or changed a classification level; and who exported or imported the question bank. **As** is the role the step was taken as. A draft question that was deleted shows as "Question" and its number, marked deleted; its Deleted entry names its key. Nobody can change or delete the audit trail from the app.
 
 # Errors
 Every error anyone's copy of the app has hit, newest first, with the page, the procedure and the error. Click an entry to see all of it: the call trail, the form and control, and the computer and build. **Copy** puts the whole entry on the clipboard, to paste into an email to whoever maintains the app.
@@ -389,7 +393,7 @@ Every error anyone's copy of the app has hit, newest first, with the page, the p
 **Export** saves the list you see as an Excel or CSV file.
 
 === settings | My settings
-Your notices, your colors and signing out. Each switch saves as soon as you click it, and changes only your own settings.
+Your notices, your colors, signing out and your password. Each switch saves as soon as you click it, and changes only your own settings.
 
 # Notices
 - **Dashboard list**: the reviews, approvals and questions sent back that wait on you, on the Dashboard. On for everyone to start.
@@ -407,10 +411,14 @@ Click **Sign out** to let someone else sign in on this copy without closing it. 
 - If you sign in with Windows and have no app password yet, Sign out asks you to choose one first, so only you can sign back in as you. If someone else is signed in on your Windows account and you have no app password, Sign out is refused until you or a Personnel admin sets one.
 - Someone signing in on a computer that isn't theirs should leave **Use my Windows sign-in next time** unticked, or this Windows account will sign them in from then on.
 
+# Change my password
+Click **Change my password**, beside **Sign out**, to change the app password you sign in with after Sign out. It asks for your current one first, if you have one, then the new one twice. Passwords need 8 or more characters.
+
 === directory | Personnel
 One shared Personnel file holds everyone who can use the Navy apps built on
 this kit. Your Windows sign-in finds you in it, so most days you don't sign in
-at all. Only Personnel admins can open this page.
+at all. Only Personnel admins can open this page. In Exam Generator, click
+**Personnel** on **Admin: People and routing**.
 
 # Find someone
 - Type part of a name, rank, sign-in name or Windows account in the search box.
@@ -439,7 +447,7 @@ Double-click them, or pick them and choose **Edit**.
 
 # Passwords
 An app password is only needed on the sign-in screen, after Sign out or on a computer where their Windows account isn't saved.
-- To reset a forgotten password, choose **Reset password**. It makes a one-time password, shows it once and puts it on the clipboard. Give it to them in person.
+- To reset a forgotten password, choose **Reset password**. Their current app password stops working. It makes a one-time password and shows it once; it is on the clipboard until you close that message. Give it to them in person.
 - You can also type a password twice and Save. Either way it is one-time: the first time they sign in with it, they must choose their own, so you never know their password.
 - To change your own password, choose **Change my password** on **My settings**, not this form.
 - Passwords need 8 or more characters, and capitals count.
