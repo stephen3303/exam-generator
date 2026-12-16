@@ -20,7 +20,7 @@ Remove-Item .\build\ExamGen_BE.accdb -ErrorAction SilentlyContinue
 .\build.ps1 -BackEnd .\build\ExamGen_BE.accdb
 ```
 
-`seed-demo.ps1` takes several minutes (Word runs hidden for the four documents) and ends with `Seeded:` and a short report: who was added, the questions by status, the exams by status, what waits at each step and where the Word documents went.
+`seed-demo.ps1` takes several minutes (Word runs hidden for the four documents) and ends with `Seeded:` and a short report: who was added, the questions by status, the exams by status, what waits at each step, a `Topic list check: PASS` line and where the Word documents went. The topic list check adds a topic as the admin does, checks it shows in the question editor's topic list for an SME only once they are its SME, and takes it away again; if it fails, the seed stops with an `ERROR during the topic list check` line.
 
 ### Not for the web app's data file
 

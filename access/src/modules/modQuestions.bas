@@ -303,6 +303,30 @@ Public Function TopicWritable(ByVal topicId As Variant) As Boolean
     TopicWritable = IsTopicSME(SignedInPersonID(), CLng(topicId))
 End Function
 
+' The editor's topic picker's rows (PickBox): the active topics the
+' signed-in person is an SME on (TopicWritable). A topic the admin adds
+' has no SMEs, so it shows here only once the admin adds its SMEs on
+' Admin: Topics. The seed's topic list check runs this same query.
+Public Function TopicPickSql() As String
+    TopicPickSql = "SELECT TopicID, TopicName FROM tblTopics WHERE IsActive AND TopicWritable(TopicID)"
+End Function
+
+' Why the topic picker is empty for the signed-in person, or "" when it
+' lists a topic (or there is no data file). Shown on a new question, so an
+' empty list says why instead of only "No matches".
+' Errors: the engine's.
+Public Function NoTopicProblem() As String
+    If Not DataLinked() Then Exit Function
+    If DCount("*", "tblTopics", "IsActive AND TopicWritable(TopicID)") > 0 Then Exit Function
+    If IsExamAdmin() Then
+        NoTopicProblem = "You aren't an SME on any topic yet, so there's no topic to put a question in. " & _
+            "Add yourself, or the SMEs who write for it, to a topic on Admin: Topics."
+    Else
+        NoTopicProblem = "You aren't an SME on any topic yet, so there's no topic to put a question in. " & _
+            "The admin adds SMEs to topics on Admin: Topics."
+    End If
+End Function
+
 ' Raise ERR_NOT_ALLOWED unless the signed-in person is an active SME or the
 ' admin now. Called first by every write to the shared reference list
 ' (AddReference, ChangeReference, SetReferenceActive, DeleteReference).
@@ -672,7 +696,8 @@ Public Function QuestionProblems(ByVal topicId As Variant, ByVal typeName As Str
     Dim nOpts As Long, nCorrect As Long, grp As String, partsOK As Boolean
     ' The question's own fields.
     If IsNull(topicId) Then
-        s = s & "Topic: pick the topic the question belongs to." & vbCrLf
+        p = NoTopicProblem()
+        s = s & "Topic: " & IIf(Len(p) > 0, p, "pick the topic the question belongs to.") & vbCrLf
     ElseIf Not Nz(DLookup("IsActive", "tblTopics", "TopicID=" & CLng(topicId)), False) Then
         s = s & "Topic: """ & Nz(DLookup("TopicName", "tblTopics", "TopicID=" & CLng(topicId)), "?") & _
             """ is turned off. Pick another, or ask the admin to turn it on." & vbCrLf

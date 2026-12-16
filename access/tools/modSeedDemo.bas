@@ -91,6 +91,7 @@ Public Function SeedDemoRun(ByVal bePath As String, ByVal ownerUser As String, B
     m_step = "questions in the approval chain": AddWorkflowQuestions
     m_step = "exams": AddExams makeDocs
     m_step = "spreading the dates": SpreadDates
+    m_step = "the topic list check": CheckTopicPicker owner
     m_step = "the summary": Summarize
     SignOutSeed
     g_Silent = False
@@ -333,6 +334,42 @@ Private Sub AddTopic(ByVal code As String, ByVal nm As String, ByVal desc As Str
         Next
     End If
 End Sub
+
+' The question editor's topic list (TopicPickSql) for a topic the admin
+' has just added, as Admin: Topics adds it: not listed for an SME until the
+' admin makes them its SME, then listed; and an empty list explains itself
+' (NoTopicProblem) for someone who is an SME on no topic, here the owner.
+' The topic is taken away again. Raises when the list is wrong.
+Private Sub CheckTopicPicker(ByVal owner As Long)
+    Dim id As Long, before As Long, after As Long, ownerWhy As String, smeWhy As String
+    ActAsId owner
+    id = InsertRow("INSERT INTO tblTopics (TopicName, DefaultCount, IsActive) VALUES (" & Q("Topic list check") & ", " & _
+        DefaultQuestionCount() & ", True)")
+    ownerWhy = NoTopicProblem()
+    ActAs "achen"
+    before = PickerLists(id)
+    KitExecute "INSERT INTO tblTopicSMEs (TopicID, PersonID) VALUES (" & id & ", " & m_ids("achen") & ")"
+    after = PickerLists(id)
+    smeWhy = NoTopicProblem()
+    KitExecute "DELETE FROM tblTopicSMEs WHERE TopicID=" & id
+    KitExecute "DELETE FROM tblTopics WHERE TopicID=" & id
+    If before <> 0 Or after <> 1 Or Len(ownerWhy) = 0 Or Len(smeWhy) > 0 Then
+        Err.Raise 5, "modSeedDemo", "Topic list check failed: a new topic was in achen's list " & before & _
+            " time(s) before they were its SME and " & after & " after (expected 0, then 1); the owner's empty list " & _
+            IIf(Len(ownerWhy) > 0, "said why", "said nothing") & "; achen's " & IIf(Len(smeWhy) > 0, "wrongly said it was empty", "had topics") & "."
+    End If
+    Note "Topic list check: PASS. A new topic is in the question editor's list once its SME is added, and an empty list says why."
+End Sub
+
+' How many times the topic picker's rows hold topic topicId, for the
+' signed-in person.
+Private Function PickerLists(ByVal topicId As Long) As Long
+    Dim rs As DAO.Recordset
+    Set rs = CurrentDb.OpenRecordset("SELECT Count(*) AS n FROM (" & TopicPickSql() & ") AS q WHERE q.TopicID=" & topicId, _
+        dbOpenSnapshot)
+    PickerLists = rs!n
+    rs.Close
+End Function
 
 Private Sub AddTemplateTopic(ByVal tplId As Long, ByVal code As String, ByVal n As Long)
     KitExecute "INSERT INTO tblTemplateTopics (TemplateID, TopicID, QuestionCount, SortOrder) VALUES (" & tplId & ", " & _

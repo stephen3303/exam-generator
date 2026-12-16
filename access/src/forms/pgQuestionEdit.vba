@@ -172,11 +172,12 @@ Err_Handler:
     HandleError "pgQuestionEdit.btnMore_Click", m_id
 End Sub
 
-' A blank question, when this person may write one (an SME) and the one
-' open can be left.
+' A blank question, when this person may write one (an SME on a topic) and
+' the one open can be left.
 Private Sub NewQuestion()
     Dim problem As String
     problem = QuestionWriteProblem(0)
+    If Len(problem) = 0 Then problem = NoTopicProblem()    ' nothing to put it in
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: Exit Sub
     If CanLeave() Then LoadQuestion 0, False
 End Sub
@@ -736,7 +737,8 @@ End Sub
 ' The topic's name in the picker; a topic turned off since is shown with (off).
 Private Sub ShowTopic()
     KitPickShow Me.txtTopic
-    ' The picker lists only active topics this person is an SME on; any other
+    ' The picker lists only active topics this person is an SME on
+    ' (TopicPickSql); any other
     ' topic is named here, with (off) when it is turned off.
     If IsNull(Me.txtTopic) And Not IsNull(Me.txtTopicKey) Then
         Me.txtTopic = Nz(DLookup("TopicName", "tblTopics", "TopicID=" & Me.txtTopicKey), "?") & _
@@ -889,7 +891,12 @@ Private Sub ShowState()
     Dim s As String, stepCode As String, why As String, tip As String
     If m_key = 0 Then
         s = "New question, not saved yet."
-        If m_noRight Then s = s & " Only an SME can write one.": tip = QuestionWriteProblem(0)
+        If m_noRight Then
+            s = s & " Only an SME can write one.": tip = QuestionWriteProblem(0)
+        ElseIf Not m_readOnly Then
+            tip = NoTopicProblem()              ' an SME on no topic: the topic list is empty
+            If Len(tip) > 0 Then s = s & " You aren't an SME on any topic yet, so there's no topic to pick."
+        End If
     ElseIf m_baseId <> 0 Then
         s = QuestionRef(m_key, m_ver) & ", a new version of v" & m_ver - 1 & ", not saved yet. v" & m_ver - 1 & _
             " stays in use until this one is approved."
