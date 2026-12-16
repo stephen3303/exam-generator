@@ -227,8 +227,8 @@ Private Function DesignWidth(g As Form) As Long
 End Function
 
 ' Raise error 5 unless g is a BuildGrid table built with fit:=True. Only those
-' can move columns: in any other the last column stretches with the window,
-' so it can't sit anywhere but last. BuildGrid anchors that table's row
+' can move columns: in any other the last column (or BuildGrid's "f" fill
+' column) stretches with the window, so it can't move. BuildGrid anchors that table's row
 ' background to both sides; a fit table's isn't anchored.
 Private Sub CheckFitGrid(g As Form)
     Dim ok As Boolean

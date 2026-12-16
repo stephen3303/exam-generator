@@ -87,15 +87,15 @@ End Function
 Private Function ApprovalCols() As Variant
     ' The question takes the width the window gives (f); topic and author
     ' wrap onto the second line rather than being cut.
-    ApprovalCols = Array("ref|#|60|m|QuestionKey", "QuestionText|Question|160|wsf|qsort", "TopicName|Topic|104|ws", _
+    ApprovalCols = Array("ref|#|60|m|QuestionKey", "QuestionText|Question|140|wsf|qsort", "TopicName|Topic|104|ws", _
         "author|Author|112|w", "kind|Kind|96|p")
 End Function
 
 Private Function ExamQueueCols() As Variant
     ' Two lines a row: who the exam is for takes the width the window gives
     ' (f), and it and the template wrap rather than being cut.
-    ExamQueueCols = Array("ref|#|60|m|id", "exam|Exam for|160|bwsf", "TemplateName|Template|136|ws", "step|Step|60|m", _
-        "since_txt|Waiting since|108|m|since")
+    ExamQueueCols = Array("ref|#|60|m|id", "exam|Exam for|140|bwsf", "TemplateName|Template|136|ws", "step|Step|60|m", _
+        "since_txt|Waiting since|116|m|since")
 End Function
 
 Private Function HistoryCols() As Variant

@@ -53,8 +53,8 @@ End Function
 Private Function ExamCols() As Variant
     ' Two lines a row: who the exam is for takes the width the window gives
     ' (f), and it and the template wrap rather than being cut.
-    ExamCols = Array("ref|#|52|m|id", "exam|Exam for|120|bwsf", "TemplateName|Template|112|ws", "status|Status|88|p", _
-        "step|Waits on|80|m", "created_txt|Created|64|m|CreatedOn")
+    ExamCols = Array("ref|#|60|m|id", "exam|Exam for|100|bwsf", "TemplateName|Template|100|ws", "status|Status|84|p", _
+        "step|Waits on|88|m", "created_txt|Created|80|m|CreatedOn")
 End Function
 
 Private Function ExamTopicCols() As Variant

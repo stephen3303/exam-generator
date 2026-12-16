@@ -1592,7 +1592,9 @@ End Sub
 ' column takes the rest of the width (and stretches with the form), unless
 ' one column has "f" (fill): then that column takes the rest and stretches,
 ' the columns after it keep their widths and move with the right edge, and
-' the last column keeps its own width. With rowLines > 1 the last column
+' the last column keeps its own width. A fill column's own width is not used
+' (its width is what the others leave), and a pill column can't fill: its
+' pill image is drawn at the design width. With rowLines > 1 the last column
 ' always wraps. back is the color of what the
 ' table sits on. zebra fills every other row with CLR_ROW2. rowPx sets the
 ' row height (default: from rowLines). fit = True keeps the last column at
@@ -1635,7 +1637,7 @@ Public Sub BuildGrid(ByVal finalName As String, ByVal cols As Variant, ByVal w A
         stretch = (i = fillCol)
         cw = px(Val(p(2)))
         If stretch Then cw = w - px(16) - GridOtherW(cols, i)
-        If cw < px(24) Then cw = px(24)
+        If stretch And cw < px(24) Then cw = px(24)
         If InStr(opts, "p") > 0 Then
             ' A pill fills its cell, so in the last column it stops 8px further
             ' in, clear of the table's scrollbar.
@@ -1730,8 +1732,9 @@ End Sub
 ' Each caption is as wide as its column's cells, so a right-aligned or
 ' centred caption lines up with them. w is the table's width: given, the last
 ' caption reaches the table's right edge and stretches with the window, like
-' the last column (with a fill column, "f" in BuildGrid, that column's caption
-' stretches instead and the captions after it move with the right edge); fit = True (a table built with fit:=True, which GridFit
+' the last column (with a fill column, "f" in BuildGrid, that column's
+' caption stretches instead and the captions after it move with the right
+' edge); fit = True (a table built with fit:=True, which GridFit
 ' scales) keeps it at its column's width instead. Without w the last caption
 ' is its column's width (a left-aligned one at least 200px, room for a long
 ' caption). band = True draws the captions on a CLR_INSET strip w
