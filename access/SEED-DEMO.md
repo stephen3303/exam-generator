@@ -106,7 +106,7 @@ The numbers below assume a new data file, so the exams are E1 to E13.
 - **Exams**: the 13 exams above. The Topics short tile may still show topics as short, because the overlap rule (10 exams back, 30% repeats) wants a bigger bank than the demo has.
 - **Statistics**: on 6 months, the questions each topic gave on the four approved exams.
 - **Admin: People and routing**: the eight made-up people with their roles; Riley Ford shown as turned off.
-- **Admin: Topics**: six topics with their SMEs, and "Legacy Seamanship", which is turned off (lists show it as "Legacy Seamanship (off)").
+- **Admin: Topics**: six topics with their SMEs, and "Legacy Seamanship", which is turned off (its state reads Off here, and other lists show it as "Legacy Seamanship (off)").
 - **Admin: Templates**: Basic Qualification Board (9 questions: DC 3, NAV 2, ENG 2, COM 2), Damage Control Refresher (4: DC 3, ENG 1), Deck and Hazmat Qualification (8: SEA 3, HAZ 3, DC 2) and Comprehensive Board (12: two from each topic).
 - **Admin: Logs**: the audit trail, with dates spread over the last 80 days. The error log should be empty.
 
