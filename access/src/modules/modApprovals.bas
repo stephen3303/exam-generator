@@ -35,6 +35,7 @@ Option Explicit
 
 Public Const AU_APPROVED As String = "Approved"
 Public Const AU_REJECTED As String = "Rejected"
+Public Const AU_MOVED_ON As String = "Moved on"        ' no SME on its topic could review it, so on to the DH
 
 Public Const MAX_REASON As Long = 2000          ' longest rejection reason
 Private Const MOVED_ON_Q As String = "Someone else approved or sent back this question a moment ago. The list now shows where it stands."
@@ -284,6 +285,52 @@ End Function
 
 ' " WHERE" for an update that only touches question qid while it is still
 ' in review at step stepId.
+' Questions waiting at the SME step that no SME on their topic can review
+' now (modQuestions.TopicReviewerCount is 0: the admin took the SMEs off the
+' topic or took their SME role away, or their access was turned off, here
+' or in Personnel) go on to the DH, as a topic with no SME does at submit,
+' with a Moved on audit row and the DH's emails, so none is left where no
+' one can act on it. Called when the Dashboard and Approvals open and after
+' the admin changes a topic's SMEs or a person.
+' Returns how many it moved on. Never raises: a failure goes to the error log.
+Public Function MoveOnStrandedSMESteps() As Long
+    Dim rs As DAO.Recordset, ids As Collection, v As Variant, qid As Long, sme As Long, dh As Long
+    Dim ws As DAO.Workspace, inTrans As Boolean, n As Long
+    On Error GoTo Fail
+    If Not DataLinked() Then Exit Function
+    sme = RoleID("SME"): dh = RoleID("DH")
+    Set ids = New Collection
+    Set rs = CurrentDb.OpenRecordset("SELECT QuestionID FROM tblQuestions WHERE StatusID=" & QStatusID(QS_REVIEW) & _
+        " AND CurrentStepRoleID=" & sme, dbOpenSnapshot)
+    Do While Not rs.EOF
+        ids.Add CLng(rs!QuestionID)
+        rs.MoveNext
+    Loop
+    rs.Close
+    Set ws = DBEngine.Workspaces(0)
+    For Each v In ids
+        qid = CLng(v)
+        If TopicReviewerCount(qid) = 0 Then
+            ws.BeginTrans: inTrans = True
+            ' Only while it still waits at the SME step: an SME may have acted on it since.
+            If KitExecute("UPDATE tblQuestions SET CurrentStepRoleID=" & dh & StillAtStep(qid, sme)) > 0 Then
+                AddAudit ITEM_QUESTION, qid, DLookup("VersionNo", "tblQuestions", "QuestionID=" & qid), AU_MOVED_ON, sme, _
+                    "No SME on its topic can review it now, so it went on to the DH."
+                ws.CommitTrans: inTrans = False
+                NoticeQuestionAtStep qid            ' never raises
+                n = n + 1
+            Else
+                ws.Rollback: inTrans = False
+            End If
+        End If
+    Next
+    MoveOnStrandedSMESteps = n
+    Exit Function
+Fail:
+    If inTrans Then ws.Rollback
+    LogError "modApprovals.MoveOnStrandedSMESteps", "question " & qid
+End Function
+
 Private Function StillAtStep(ByVal qid As Long, ByVal stepId As Long) As String
     StillAtStep = " WHERE QuestionID=" & qid & " AND StatusID=" & QStatusID(QS_REVIEW) & " AND CurrentStepRoleID=" & stepId
 End Function

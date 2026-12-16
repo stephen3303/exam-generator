@@ -319,7 +319,7 @@ Private Sub AddTopicsAndTemplates()
     AddTemplateTopic t2, "COM", 2
     AddTemplateTopic t2, "SEA", 2
     AddTemplateTopic t2, "HAZ", 2
-    Note "Topics: 6 in use and 1 turned off. Templates: Basic Qualification Board (9 questions), Damage Control Refresher (4), " & _
+    Note "Topics: 6 in use and 1 turned off (the open topic checks add a seventh). Templates: Basic Qualification Board (9 questions), Damage Control Refresher (4), " & _
         "Deck and Hazmat Qualification (8) and Comprehensive Board (12)."
 End Sub
 
@@ -583,13 +583,17 @@ End Sub
 '   question editor's topic list (TopicPickSql) for achen, an SME on other
 '   topics, and for mhale, who isn't an SME at all; the turned-off topic isn't;
 ' - mhale's question in it, submitted, goes straight to the DH;
+' - with ckim added as its SME, mhale's next question waits on ckim, and
+'   ckim's approval sends it on to the DH; a third waits on ckim too, until
+'   the admin takes ckim off the topic, when it goes on to the DH
+'   (MoveOnStrandedSMESteps) with a Moved on audit row; ckim stays off it;
 ' - dreyes's question in Damage Control (dreyes isn't one of its SMEs),
 '   submitted, waits at the SME step: in the queue of achen and srivera, its
 '   SMEs, who may approve it; not in the queue of jpatel (an SME on other
 '   topics), the owner or dreyes, who may not.
 ' Raises when any of it is wrong.
 Private Sub CheckOpenTopics(ByVal owner As Long)
-    Dim id As Long, qNoSme As Long, qSme As Long, problem As String, who As Variant
+    Dim id As Long, qNoSme As Long, qSme As Long, qApprove As Long, qStranded As Long, problem As String, who As Variant
     ActAsId owner
     RequireExamAdmin
     id = InsertRow("INSERT INTO tblTopics (TopicName, DefaultCount, IsActive) VALUES (" & Q("Rules of the Road") & ", " & _
@@ -607,6 +611,26 @@ Private Sub CheckOpenTopics(ByVal owner As Long)
     SubmitAs qNoSme, "mhale"
     If StepOf(qNoSme) <> "DH" Then problem = problem & " mhale's question in a topic with no SME went to the " & StepOf(qNoSme) & ", not the DH."
 
+    ' An SME added, then approving; another question left with no SME.
+    ActAsId owner
+    KitExecute "INSERT INTO tblTopicSMEs (TopicID, PersonID) VALUES (" & id & ", " & m_ids("ckim") & ")"
+    qApprove = WriteQuestion("ROR|TF|E|1|U|A vessel overtaking another keeps out of the way of the vessel being overtaken.|True||NFH~8.2|", "mhale")
+    SubmitAs qApprove, "mhale"
+    If StepOf(qApprove) <> "SME" Then problem = problem & " With ckim as its SME, mhale's question went to the " & StepOf(qApprove) & ", not ckim."
+    ActAs "ckim"
+    If QueueHolds(qApprove) <> 1 Then problem = problem & " It wasn't in ckim's Approvals queue."
+    ApproveAs qApprove, "ckim"
+    If StepOf(qApprove) <> "DH" Then problem = problem & " ckim's approval sent it to the " & StepOf(qApprove) & ", not the DH."
+    qStranded = WriteQuestion("ROR|MC|E|2|U|What does one prolonged blast mean in restricted visibility?||*A power-driven vessel making way;A vessel at anchor;A vessel aground;A sailing vessel|NFH~8.3|", "mhale")
+    SubmitAs qStranded, "mhale"
+    If StepOf(qStranded) <> "SME" Then problem = problem & " mhale's second question with ckim as SME went to the " & StepOf(qStranded) & "."
+    ActAsId owner
+    KitExecute "DELETE FROM tblTopicSMEs WHERE TopicID=" & id & " AND PersonID=" & m_ids("ckim")
+    If MoveOnStrandedSMESteps() <> 1 Then problem = problem & " Taking ckim off the topic didn't move exactly one question on."
+    If StepOf(qStranded) <> "DH" Then problem = problem & " With no SME left, the question stayed at the " & StepOf(qStranded) & "."
+    If DCount("*", "tblAuditTrail", "ItemType=" & Q(ITEM_QUESTION) & " AND ItemID=" & qStranded & " AND ActionType=" & Q(AU_MOVED_ON)) <> 1 Then _
+        problem = problem & " The moved-on question has no Moved on audit row."
+
     qSme = WriteQuestion("DC|MC|M|2|U|Which material condition sets the most watertight closures?||XRAY;YOKE;*ZEBRA;WILLIAM|DCTM~4.2|", "dreyes")
     SubmitAs qSme, "dreyes"
     If StepOf(qSme) <> "SME" Then problem = problem & " dreyes's Damage Control question went to the " & StepOf(qSme) & ", not its SMEs."
@@ -623,9 +647,13 @@ Private Sub CheckOpenTopics(ByVal owner As Long)
     ActAsId owner
     If QueueHolds(qSme) <> 0 Then problem = problem & " It was in the owner's Approvals queue."
     If QueueHolds(qNoSme) <> 1 Then problem = problem & " mhale's question wasn't in the owner's Approvals queue (the DH)."
+    If MoveOnStrandedSMESteps() <> 0 Then problem = problem & " A question its SMEs can review was moved on to the DH."
+    If StepOf(qSme) <> "SME" Then problem = problem & " dreyes's question left its SMEs' step."
     If Len(problem) > 0 Then Err.Raise 5, "modSeedDemo", "Open topic checks failed:" & problem
     Note "Open topic checks: PASS. A new topic with no SMEs (Rules of the Road) is in everyone's topic list; mhale's question in it " & _
-        "waits on the DH; dreyes's Damage Control question waits on its SMEs, achen and srivera, and on no one else."
+        "goes to the DH; with an SME added, the next waits on that SME, whose approval sends it to the DH; a third, left with no SME " & _
+        "when the admin took the SME off, moved on to the DH; dreyes's Damage Control question waits on its SMEs, achen and " & _
+        "srivera, and on no one else."
 End Sub
 
 ' How many times the topic picker's rows hold topic topicId.

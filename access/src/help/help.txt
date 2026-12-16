@@ -177,9 +177,8 @@ Pick a row to see the question: its status and who last acted on it, its text, t
 - **Retired**: replaced by a newer version once that version was approved. It is kept for the record and never drawn.
 
 # References
-The **References** tab lists the documents questions cite, with how many current questions cite each. SMEs and the admin can:
+The **References** tab lists the documents questions cite, with how many current questions cite each. Anyone who writes questions can click **New reference** to add one to the list. SMEs and the admin can also:
 - Correct a reference's title, number or revision and click **Save**. Every question citing it shows the change, so a different document should be a new reference instead.
-- Click **New reference** to add one to the list.
 - Use **More** to turn a reference off (it can't be cited again; questions citing it keep it), or to delete one that no question cites.
 - Click **Show in the question list** to see only the questions citing it. **Show all questions** goes back to all of them.
 
@@ -235,7 +234,7 @@ Write a question with its parts, portion markings, answer options and references
 
 # Saving and submitting
 - **Save** (Ctrl+S) checks the question and keeps it as a draft. If something is missing, it says what and takes you to it.
-- **Submit for approval** saves it, checks that it has references and, for multiple choice, at least two options with one correct in each group, then sends it to the department head. You can't change it while it is in review.
+- **Submit for approval** saves it, checks that it has references and, for multiple choice, at least two options with one correct in each group, then sends it on: to its topic's SMEs first unless you're one of them (or it has none who can review it), then the department head. You can't change it while it is in review.
 - If someone else saved the question while you had it open, Save says who and asks before saving over their changes.
 - Leaving with unsaved changes asks whether to save them.
 - If you may not change the question, it opens read-only: the line under the title says so, and **Save** and **Submit for approval** say why when you click them.

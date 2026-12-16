@@ -128,7 +128,7 @@ Private Sub btnSubmit_Click()
     SendQueuedNotices                       ' the step's emails, straight after the submit
     If RoleCodeOf(DLookup("CurrentStepRoleID", "tblQuestions", "QuestionID=" & m_id)) = "SME" Then
         LoadQuestion m_id, False
-        KitToast WithNoticeNote("Submitted to its topic's SMEs (" & TopicSMEsText(Nz(Me.txtTopicKey, 0)) & ") for review."), "success"
+        KitToast WithNoticeNote("Submitted to its topic's SMEs (" & TopicReviewersText(m_id) & ") for review."), "success"
         Exit Sub
     End If
     who = RoleHolders("DH")
@@ -137,7 +137,8 @@ Private Sub btnSubmit_Click()
         KitMsgBox WithNoticeNote("Submitted. Nobody holds the department head role yet, so it waits until the admin gives " & _
             "someone that role on the People and routing page."), vbInformation, MSG_TITLE
     Else
-        KitToast WithNoticeNote("Submitted to " & who & "."), "success"
+        KitToast WithNoticeNote(IIf(TopicSMEOf(SignedInPersonID(), Nz(Me.txtTopicKey, 0)), "Submitted to ", _
+            "No SME on its topic can review it, so it went straight to ") & who & "."), "success"
     End If
     Exit Sub
 Err_Handler:
@@ -905,7 +906,7 @@ Private Sub ShowState()
             Case QS_REVIEW
                 stepCode = Nz(DLookup("RoleCode", "tblRoles", "RoleID=" & Nz(DLookup("CurrentStepRoleID", "tblQuestions", _
                     "QuestionID=" & m_id), 0)), "")
-                s = s & IIf(Len(stepCode) > 0, " Waiting on the " & stepCode & ".", "") & " It can't be changed while it is in review."
+                s = s & IIf(Len(stepCode) > 0, " Waiting on " & IIf(stepCode = "SME", "its topic's SMEs", "the " & stepCode) & ".", "") & " It can't be changed while it is in review."
             Case QS_APPROVED
                 s = s & " To change it, use More > Edit as new version."
             Case QS_RETIRED

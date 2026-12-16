@@ -349,11 +349,11 @@ End Sub
 Private Sub NewClicked()
     If Not DataLinked() Then Exit Sub
     If m_tab = "r" Then
-        If Not m_canRef Then Exit Sub
+        If Not CanWriteQuestion(0) Then Exit Sub
         If Not RefLeaveOK() Then Exit Sub
         If RunDialog("dlgReference", "mode=new") Then
             RefreshRefs Nz(TempVars("RefID"), 0)
-            KitToast "Reference added. SMEs can cite it now.", "success"
+            KitToast "Reference added. Anyone writing a question can cite it now.", "success"
         End If
     Else
         EditQuestion 0, False                   ' anyone may write one, in any topic
@@ -533,7 +533,7 @@ Private Sub ShowQuestion(ByVal qid As Long)
             st = QStatusName(Nz(rs!StatusID, 0))
             Me.lblQRef.Caption = QuestionRef(rs!QuestionKey, rs!VersionNo)
             s = st
-            If st = QS_REVIEW And Not IsNull(rs!RoleCode) Then s = s & ", waiting on the " & rs!RoleCode
+            If st = QS_REVIEW And Not IsNull(rs!RoleCode) Then s = s & ", waiting on " & IIf(rs!RoleCode = "SME", "its topic's SMEs", "the " & rs!RoleCode)
             last = Nz(DMax("AuditID", "tblAuditTrail", "ItemType='" & ITEM_QUESTION & "' AND ItemID=" & qid), 0)
             If last <> 0 Then s = s & ". " & DLookup("ActionType", "tblAuditTrail", "AuditID=" & last) & " by " & AuditWho(last)
             Me.lblQState.Caption = s & "."
@@ -789,7 +789,7 @@ Private Sub ShowGroup()
     Next
     Me.btnNew.Caption = IIf(onQ, "New question", "New reference")
     Me.btnNew.ControlTipText = IIf(onQ, "New question (Ctrl+N)", "Add a reference to the shared list (Ctrl+N)")
-    If DataLinked() Then SetEnabled Me.btnNew, IIf(onQ, True, m_canRef)
+    If DataLinked() Then SetEnabled Me.btnNew, IIf(onQ, True, CanWriteQuestion(0))   ' a new reference: anyone who may write
     SetVisible Me.lnkAllQs, onQ And m_refFilter <> 0
     If onQ Then
         ShowEmpty Me, "emptyRefs", False

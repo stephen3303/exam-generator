@@ -233,7 +233,9 @@ End Function
 '   qid      the question being changed; for a new version, the approved
 '            version it starts from; 0 for a new question.
 '   topicId  the topic it is being saved under. Any topic may take a
-'            question, so it isn't checked; kept for the callers.
+'            question, so it isn't checked; kept for the callers. (An SME
+'            may so move someone else's draft to a topic they aren't an
+'            SME on; its author can still change it there.)
 ' Allowed: anyone active here who may still use the app (tblPeople and the
 ' Personnel file) for a new question; for qid, its author or an SME on its
 ' topic (TopicSMEOf).
@@ -274,18 +276,6 @@ Public Function CanWriteQuestion(ByVal qid As Long) As Boolean
     CanWriteQuestion = (Len(QuestionWriteProblem(qid)) = 0)
 End Function
 
-' True when the signed-in person wrote question qid (its AuthorPersonID),
-' such as a draft they imported. False for qid 0 or a question that is
-' gone.
-' Errors: the engine's.
-Public Function IsOwnQuestion(ByVal qid As Long) As Boolean
-    Dim pid As Long
-    If qid = 0 Then Exit Function
-    pid = SignedInPersonID()
-    If pid = 0 Then Exit Function
-    IsOwnQuestion = (Nz(DLookup("AuthorPersonID", "tblQuestions", "QuestionID=" & qid), 0) = pid)
-End Function
-
 ' The editor's topic picker's rows (PickBox): every active topic, since
 ' anyone may write a question in any topic. A topic the admin has just added
 ' is listed at once, SMEs or not. The seed's topic list check runs this
@@ -317,19 +307,49 @@ End Function
 ' asks.
 ' Errors: the engine's.
 Public Function TopicReviewerCount(ByVal qid As Long) As Long
-    Dim rs As DAO.Recordset, topicId As Long, author As Long
-    topicId = Nz(DLookup("TopicID", "tblQuestions", "QuestionID=" & qid), 0)
-    author = Nz(DLookup("AuthorPersonID", "tblQuestions", "QuestionID=" & qid), 0)
-    If topicId = 0 Then Exit Function
-    Set rs = CurrentDb.OpenRecordset("SELECT ts.PersonID FROM tblTopicSMEs AS ts INNER JOIN tblPeople AS p ON ts.PersonID=p.PersonID " & _
-        "WHERE ts.TopicID=" & topicId & " AND p.IsActive AND ts.PersonID<>" & author & _
-        " AND ts.PersonID IN (SELECT PersonID FROM tblPersonRoles WHERE RoleID=" & RoleID("SME") & ")" & _
-        " AND " & NotEditorSql(CStr(qid), "ts.PersonID"), dbOpenSnapshot)
+    Dim rs As DAO.Recordset, sql As String
+    sql = TopicReviewerSql(qid)
+    If Len(sql) = 0 Then Exit Function
+    Set rs = CurrentDb.OpenRecordset(sql, dbOpenSnapshot)
     Do While Not rs.EOF
         If PersonCanUse(rs!PersonID, APP_CODE) Then TopicReviewerCount = TopicReviewerCount + 1
         rs.MoveNext
     Loop
     rs.Close
+End Function
+
+' The last names of the SMEs TopicReviewerCount counts, for the submit toast:
+' "Chen, Rivera", "Chen and 2 more", or "" when there are none.
+' Errors: the engine's.
+Public Function TopicReviewersText(ByVal qid As Long) As String
+    Dim rs As DAO.Recordset, sql As String, s As String, n As Long
+    sql = TopicReviewerSql(qid)
+    If Len(sql) = 0 Then Exit Function
+    Set rs = CurrentDb.OpenRecordset(sql, dbOpenSnapshot)
+    Do While Not rs.EOF
+        If PersonCanUse(rs!PersonID, APP_CODE) Then
+            n = n + 1
+            If n <= 2 Then s = s & IIf(Len(s) > 0, ", ", "") & Nz(DLookup("last_name", PERSON_TABLE, "person_id=" & rs!PersonID), "?")
+        End If
+        rs.MoveNext
+    Loop
+    rs.Close
+    If n > 2 Then s = Left$(s, InStr(s, ",") - 1) & " and " & (n - 1) & " more"
+    TopicReviewersText = s
+End Function
+
+' The SMEs on question qid's topic who are active, hold the SME role and
+' didn't write or change it, as SQL with one column, PersonID; "" when it
+' has no topic. PersonCanUse (the Personnel file) is checked by the callers.
+Private Function TopicReviewerSql(ByVal qid As Long) As String
+    Dim topicId As Long, author As Long
+    topicId = Nz(DLookup("TopicID", "tblQuestions", "QuestionID=" & qid), 0)
+    author = Nz(DLookup("AuthorPersonID", "tblQuestions", "QuestionID=" & qid), 0)
+    If topicId = 0 Then Exit Function
+    TopicReviewerSql = "SELECT ts.PersonID FROM tblTopicSMEs AS ts INNER JOIN tblPeople AS p ON ts.PersonID=p.PersonID " & _
+        "WHERE ts.TopicID=" & topicId & " AND p.IsActive AND ts.PersonID<>" & author & _
+        " AND ts.PersonID IN (SELECT PersonID FROM tblPersonRoles WHERE RoleID=" & RoleID("SME") & ")" & _
+        " AND " & NotEditorSql(CStr(qid), "ts.PersonID") & " ORDER BY ts.PersonID"
 End Function
 
 ' True when person pid is an SME on topic topicId now: listed on the topic

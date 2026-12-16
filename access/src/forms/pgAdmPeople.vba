@@ -236,6 +236,7 @@ End Sub
 ' signed-in person, their own roles and sidebar.
 Private Sub Changed()
     Dim problem As String
+    MoveOnStrandedSMESteps                  ' questions this left waiting on no SME go on to the DH
     RefreshList m_pid
     ShowRoute
     If m_pid = SignedInPersonID() Then

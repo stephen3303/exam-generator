@@ -62,6 +62,7 @@ Private Sub Form_Load()
         ShowQuestion 0
         Exit Sub
     End If
+    MoveOnStrandedSMESteps                  ' none left at an SME step no one can act on
     ' The Exams page or the Dashboard may ask for an exam or a question to be shown first.
     openQ = Nz(TempVars("ApprovalsQuestionID"), 0)
     TempVars("ApprovalsQuestionID") = Null

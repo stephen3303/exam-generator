@@ -39,6 +39,7 @@ Private Sub Form_Load()
         SetVisible Me.sfActivity, False
         Exit Sub
     End If
+    MoveOnStrandedSMESteps                  ' none left at an SME step no one can act on
     ShowShortTopics
     ShowTiles DashboardOn()
     RefreshWaiting
