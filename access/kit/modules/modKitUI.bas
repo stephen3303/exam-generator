@@ -316,13 +316,8 @@ Public Function GridScroll(g As Form)
     Dim n As Long, sb As Integer, rowH As Long, fits As Long
     On Error GoTo Fail
     ' Before the rows are counted: with no recordset yet that raises 7951.
-    ' A failure is logged on its own, so the bar is still set.
-    If InStr(g.Tag, "|fill=") > 0 Then
-        On Error Resume Next
-        GridPlaceFill g
-        If Err.Number <> 0 Then LogError "modKitUI.GridPlaceFill", g.Name
-        On Error GoTo Fail
-    End If
+    ' GridPlaceFill logs its own failures, so the bar is still set.
+    If InStr(g.Tag, "|fill=") > 0 Then GridPlaceFill g
     rowH = g.Section(acDetail).Height
     If Len(g.RecordSource) > 0 And rowH > 0 Then
         fits = g.InsideHeight \ rowH
@@ -355,7 +350,12 @@ End Function
 ' "grid:<width>|fill=<column>".
 Private Sub GridPlaceFill(g As Form)
     Dim host As Form, sf As Control, c As Control, i As Long, t() As String
-    Dim design As Long, extra As Long, fillCol As Long, newW As Long, lastCol As Long
+    Dim design As Long, extra As Long, fillCol As Long, newW As Long, lastCol As Long, nm As String
+    ' Its own handler: HasCtl and GridHolder look for controls that may not
+    ' be there and leave Err set when they aren't, so the caller can't go by
+    ' Err.Number after this returns.
+    On Error GoTo Fail
+    nm = g.Name
     Set host = g.Parent
     Set sf = GridHolder(host, g)
     If sf Is Nothing Then Exit Sub
@@ -414,6 +414,9 @@ Private Sub GridPlaceFill(g As Form)
         On Error Resume Next
         g.Width = newW
     End If
+    Exit Sub
+Fail:
+    LogError "modKitUI.GridPlaceFill", nm
 End Sub
 
 ' The subform control on host that shows form g, or Nothing.
