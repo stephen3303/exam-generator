@@ -39,6 +39,8 @@ Private Sub Form_Load()
         SetVisible Me.sfActivity, False
         Exit Sub
     End If
+    MoveOnStrandedSMESteps                  ' none left at an SME step no one can act on
+    Me.TimerInterval = 1                    ' its emails go once the page has loaded (Form_Timer)
     ShowShortTopics
     ShowTiles DashboardOn()
     RefreshWaiting
@@ -47,6 +49,36 @@ Private Sub Form_Load()
 Err_Handler:
     HandleError "pgDash.Form_Load"
 End Sub
+
+' After Form_Load: send the emails the opening sweep (MoveOnStrandedSMESteps)
+' queued, once nothing else is open over the app; until then the timer
+' tries again.
+Private Sub Form_Timer()
+    On Error GoTo Err_Handler
+    If Me.TimerInterval = 0 Then Exit Sub   ' already sent (a tick left over from before)
+    If NoticesShouldWait() Then Me.TimerInterval = 250: Exit Sub
+    SendSweepNotices
+    Exit Sub
+Err_Handler:
+    HandleError "pgDash.Form_Timer"
+End Sub
+
+' Send the emails the opening sweep queued, once: from Form_Timer or
+' CanLeave. They went from this person's Outlook though they didn't take the
+' step, so what wasn't sent shows in a toast of its own.
+Private Sub SendSweepNotices()
+    If Me.TimerInterval = 0 Then Exit Sub
+    Me.TimerInterval = 0
+    SendNoticesWithToast "Emails for questions moved on to the DH:"
+End Sub
+
+' The shell asks before it leaves the page (or closes the app): the opening
+' sweep's emails go first if the timer hasn't sent them yet.
+Public Function CanLeave() As Boolean
+    On Error Resume Next                    ' never keeps the person on the page
+    SendSweepNotices
+    CanLeave = True
+End Function
 
 ' ---------------------------------------------------------------------------
 ' Buttons and rows
@@ -91,7 +123,7 @@ Private Sub OpenPicked()
         Case "t": key = "review": tv = "ReviewTaskID"
         Case "q": key = "approvals": tv = "ApprovalsQuestionID"
         Case "x": key = "approvals": tv = "ApprovalsExamID"
-        Case "r": key = "qedit": TempVars("EditQuestionID") = n   ' PageAllowed("qedit") reads it
+        Case "r": key = "qedit": TempVars("EditQuestionID") = n
         Case Else: Exit Sub
     End Select
     If Not PageAllowed(key) Then

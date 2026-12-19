@@ -89,6 +89,7 @@ Public Function SeedDemoRun(ByVal bePath As String, ByVal ownerUser As String, B
     m_step = "references": AddReferences
     m_step = "the question bank": AddBank
     m_step = "questions in the approval chain": AddWorkflowQuestions
+    m_step = "the open topic checks": CheckOpenTopics owner
     m_step = "exams": AddExams makeDocs
     m_step = "spreading the dates": SpreadDates
     m_step = "the summary": Summarize
@@ -318,7 +319,7 @@ Private Sub AddTopicsAndTemplates()
     AddTemplateTopic t2, "COM", 2
     AddTemplateTopic t2, "SEA", 2
     AddTemplateTopic t2, "HAZ", 2
-    Note "Topics: 6 in use and 1 turned off. Templates: Basic Qualification Board (9 questions), Damage Control Refresher (4), " & _
+    Note "Topics: 6 in use and 1 turned off (the open topic checks add a seventh). Templates: Basic Qualification Board (9 questions), Damage Control Refresher (4), " & _
         "Deck and Hazmat Qualification (8) and Comprehensive Board (12)."
 End Sub
 
@@ -574,6 +575,109 @@ Private Sub AddWorkflowQuestions()
         "1 rejected by each of the DH, XO and SM; 3 approved versions 2 (versions 1 retired); a version 2 in draft and one " & _
         "waiting on the DH."
 End Sub
+
+' Anyone may write a question in any topic, and its SMEs review it first
+' unless the writer is one; a topic with no SME skips that review. Checks it
+' with demo data that stays:
+' - a topic added as Admin: Topics adds it, with no SMEs, is at once in the
+'   question editor's topic list (TopicPickSql) for achen, an SME on other
+'   topics, and for mhale, who isn't an SME at all; the turned-off topic isn't;
+' - mhale's question in it, submitted, goes straight to the DH;
+' - with ckim added as its SME, mhale's next question waits on ckim, and
+'   ckim's approval sends it on to the DH; a third waits on ckim too, until
+'   the admin takes ckim off the topic, when it goes on to the DH
+'   (MoveOnStrandedSMESteps) with a Moved on audit row; ckim stays off it;
+' - dreyes's question in Damage Control (dreyes isn't one of its SMEs),
+'   submitted, waits at the SME step: in the queue of achen and srivera, its
+'   SMEs, who may approve it; not in the queue of jpatel (an SME on other
+'   topics), the owner or dreyes, who may not.
+' Raises when any of it is wrong.
+Private Sub CheckOpenTopics(ByVal owner As Long)
+    Dim id As Long, qNoSme As Long, qSme As Long, qApprove As Long, qStranded As Long, problem As String, who As Variant
+    ActAsId owner
+    RequireExamAdmin
+    id = InsertRow("INSERT INTO tblTopics (TopicName, DefaultCount, IsActive) VALUES (" & Q("Rules of the Road") & ", " & _
+        DefaultQuestionCount() & ", True)")
+    KitExecute "UPDATE tblTopics SET Description=" & Q("A topic with no SMEs yet: its questions go straight to the DH.") & _
+        " WHERE TopicID=" & id
+    m_topics("ROR") = id
+    For Each who In Array("achen", "mhale")
+        ActAs CStr(who)
+        If PickerLists(id) <> 1 Then problem = problem & " The new topic wasn't in " & who & "'s topic list."
+        If PickerLists(m_topics("OLD")) <> 0 Then problem = problem & " The turned-off topic was in " & who & "'s topic list."
+    Next
+
+    qNoSme = WriteQuestion("ROR|MC|M|2|U|Which vessel is the give-way vessel when two power-driven vessels cross?||The one with the other on its port side;*The one with the other on its starboard side;The larger one;The faster one|NFH~8.1|", "mhale")
+    SubmitAs qNoSme, "mhale"
+    If StepOf(qNoSme) <> "DH" Then problem = problem & " mhale's question in a topic with no SME went to the " & StepOf(qNoSme) & ", not the DH."
+
+    ' An SME added, then approving; another question left with no SME.
+    ActAsId owner
+    KitExecute "INSERT INTO tblTopicSMEs (TopicID, PersonID) VALUES (" & id & ", " & m_ids("ckim") & ")"
+    qApprove = WriteQuestion("ROR|TF|E|1|U|A vessel overtaking another keeps out of the way of the vessel being overtaken.|True||NFH~8.2|", "mhale")
+    SubmitAs qApprove, "mhale"
+    If StepOf(qApprove) <> "SME" Then problem = problem & " With ckim as its SME, mhale's question went to the " & StepOf(qApprove) & ", not ckim."
+    ActAs "ckim"
+    If QueueHolds(qApprove) <> 1 Then problem = problem & " It wasn't in ckim's Approvals queue."
+    ApproveAs qApprove, "ckim"
+    If StepOf(qApprove) <> "DH" Then problem = problem & " ckim's approval sent it to the " & StepOf(qApprove) & ", not the DH."
+    qStranded = WriteQuestion("ROR|MC|E|2|U|What does one prolonged blast mean in restricted visibility?||*A power-driven vessel making way;A vessel at anchor;A vessel aground;A sailing vessel|NFH~8.3|", "mhale")
+    SubmitAs qStranded, "mhale"
+    If StepOf(qStranded) <> "SME" Then problem = problem & " mhale's second question with ckim as SME went to the " & StepOf(qStranded) & "."
+    ActAsId owner
+    KitExecute "DELETE FROM tblTopicSMEs WHERE TopicID=" & id & " AND PersonID=" & m_ids("ckim")
+    If MoveOnStrandedSMESteps() <> 1 Then problem = problem & " Taking ckim off the topic didn't move exactly one question on."
+    If StepOf(qStranded) <> "DH" Then problem = problem & " With no SME left, the question stayed at the " & StepOf(qStranded) & "."
+    If DCount("*", "tblAuditTrail", "ItemType=" & Q(ITEM_QUESTION) & " AND ItemID=" & qStranded & " AND ActionType=" & Q(AU_MOVED_ON)) <> 1 Then _
+        problem = problem & " The moved-on question has no Moved on audit row."
+
+    qSme = WriteQuestion("DC|MC|M|2|U|Which material condition sets the most watertight closures?||XRAY;YOKE;*ZEBRA;WILLIAM|DCTM~4.2|", "dreyes")
+    SubmitAs qSme, "dreyes"
+    If StepOf(qSme) <> "SME" Then problem = problem & " dreyes's Damage Control question went to the " & StepOf(qSme) & ", not its SMEs."
+    For Each who In Array("achen", "srivera")
+        ActAs CStr(who)
+        If QueueHolds(qSme) <> 1 Then problem = problem & " It wasn't in " & who & "'s Approvals queue."
+        If Not CanApprove(qSme) Then problem = problem & " " & who & " couldn't approve it: " & ApproveProblem(qSme)
+    Next
+    For Each who In Array("jpatel", "dreyes")
+        ActAs CStr(who)
+        If QueueHolds(qSme) <> 0 Then problem = problem & " It was in " & who & "'s Approvals queue."
+        If CanApprove(qSme) Then problem = problem & " " & who & " could approve it."
+    Next
+    ActAsId owner
+    If QueueHolds(qSme) <> 0 Then problem = problem & " It was in the owner's Approvals queue."
+    If QueueHolds(qNoSme) <> 1 Then problem = problem & " mhale's question wasn't in the owner's Approvals queue (the DH)."
+    If MoveOnStrandedSMESteps() <> 0 Then problem = problem & " A question its SMEs can review was moved on to the DH."
+    If StepOf(qSme) <> "SME" Then problem = problem & " dreyes's question left its SMEs' step."
+    If Len(problem) > 0 Then Err.Raise 5, "modSeedDemo", "Open topic checks failed:" & problem
+    Note "Open topic checks: PASS. A new topic with no SMEs (Rules of the Road) is in everyone's topic list; mhale's question in it " & _
+        "goes to the DH; with an SME added, the next waits on that SME, whose approval sends it to the DH; a third, left with no SME " & _
+        "when the admin took the SME off, moved on to the DH; dreyes's Damage Control question waits on its SMEs, achen and " & _
+        "srivera, and on no one else."
+End Sub
+
+' How many times the topic picker's rows hold topic topicId.
+Private Function PickerLists(ByVal topicId As Long) As Long
+    Dim rs As DAO.Recordset
+    Set rs = CurrentDb.OpenRecordset("SELECT Count(*) AS n FROM (" & TopicPickSql() & ") AS t WHERE t.TopicID=" & topicId, _
+        dbOpenSnapshot)
+    PickerLists = rs!n
+    rs.Close
+End Function
+
+' How many times the signed-in person's Approvals queue holds question qid.
+Private Function QueueHolds(ByVal qid As Long) As Long
+    Dim rs As DAO.Recordset
+    Set rs = CurrentDb.OpenRecordset("SELECT Count(*) AS n FROM (" & ApprovalQueueSql("") & ") AS a WHERE a.id=" & qid, _
+        dbOpenSnapshot)
+    QueueHolds = rs!n
+    rs.Close
+End Function
+
+' The role code of the step question qid waits at, "" when none.
+Private Function StepOf(ByVal qid As Long) As String
+    StepOf = RoleCodeOf(DLookup("CurrentStepRoleID", "tblQuestions", "QuestionID=" & qid))
+End Function
 
 Private Sub RejectAs(ByVal qid As Long, ByVal who As String, ByVal reason As String)
     Dim r As String

@@ -61,22 +61,24 @@ Private m_ol As Object          ' an Outlook this app started (OpenOutlook), kep
 ' ---------------------------------------------------------------------------
 
 ' Question qid now waits at its current step: tell the step's role holders
-' (not its author). Called after a submit and after an approval that moves
+' (at the SME step, the SMEs of its topic), not its author. Called after a submit and after an approval that moves
 ' it on. Never raises.
 Public Sub NoticeQuestionAtStep(ByVal qid As Long)
-    Dim rs As DAO.Recordset, stepId As Long, author As Long, what As String, stp As String
+    Dim rs As DAO.Recordset, stepId As Long, author As Long, what As String, stp As String, topicId As Long, onTopic As String
     On Error GoTo Fail
-    Set rs = CurrentDb.OpenRecordset("SELECT q.QuestionKey, q.VersionNo, q.CurrentStepRoleID, q.AuthorPersonID, tp.TopicName " & _
+    Set rs = CurrentDb.OpenRecordset("SELECT q.QuestionKey, q.VersionNo, q.CurrentStepRoleID, q.AuthorPersonID, q.TopicID, tp.TopicName " & _
         "FROM tblQuestions AS q LEFT JOIN tblTopics AS tp ON q.TopicID=tp.TopicID WHERE q.QuestionID=" & qid, dbOpenSnapshot)
     If Not rs.EOF Then
-        stepId = Nz(rs!CurrentStepRoleID, 0): author = Nz(rs!AuthorPersonID, 0)
+        stepId = Nz(rs!CurrentStepRoleID, 0): author = Nz(rs!AuthorPersonID, 0): topicId = Nz(rs!TopicID, 0)
         what = QuestionRef(rs!QuestionKey, rs!VersionNo) & IIf(IsNull(rs!TopicName), "", " (" & rs!TopicName & ")")
     End If
     rs.Close
     If stepId = 0 Then Exit Sub
     stp = RoleCodeOf(stepId)
+    ' At the SME step, only the SMEs of its topic (modApprovals.StepHolderSql).
+    If stp = "SME" Then onTopic = " AND pr.PersonID IN (SELECT PersonID FROM tblTopicSMEs WHERE TopicID=" & topicId & ")": stp = "an SME on its topic"
     SendToEach "SELECT pr.PersonID FROM tblPersonRoles AS pr WHERE pr.RoleID=" & stepId & " AND pr.PersonID<>" & author & _
-        " AND " & NotEditorSql(CStr(qid), "pr.PersonID"), _
+        " AND " & NotEditorSql(CStr(qid), "pr.PersonID") & onTopic, _
         what & " waits for your approval", _
         what & " waits for your approval as " & stp & " in the Exam Generator." & vbCrLf & vbCrLf & _
         "Open the Exam Generator and go to Approvals to approve it or send it back."
@@ -494,7 +496,7 @@ Private Function QuestionWaitWhere() As String
     Dim pid As Long
     pid = SignedInPersonID()
     QuestionWaitWhere = "q.StatusID=" & QStatusID(QS_REVIEW) & " AND q.AuthorPersonID<>" & pid & _
-        " AND q.CurrentStepRoleID IN (SELECT RoleID FROM tblPersonRoles WHERE PersonID=" & pid & ")" & _
+        " AND " & StepHolderSql("q", CStr(pid)) & _
         " AND " & NotEditorSql("q.QuestionID", CStr(pid))
 End Function
 

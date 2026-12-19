@@ -1396,7 +1396,7 @@ Public Function BankImportSummary() As String
         s = s & vbCrLf & vbCrLf & "Before they can be submitted, " & warns.Count & IIf(warns.Count = 1, " thing needs", " things need") & _
             " fixing in the editor:" & vbCrLf & FirstLines(JoinLines(warns, warns.Count))
     End If
-    s = s & vbCrLf & vbCrLf & "They wait as drafts until an SME on their topic submits them."
+    s = s & vbCrLf & vbCrLf & "They wait as drafts until you or an SME on their topic submits them. One you submit goes to its topic's SMEs first, unless you're one of them."
     BankImportSummary = s
 End Function
 
