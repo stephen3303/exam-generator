@@ -20,7 +20,7 @@ End Sub
 
 ' "field|caption|width px|options[|sort field]"
 Private Function AuditCols() As Variant
-    AuditCols = Array("when_txt|When|92|m|ActionOn", "who|Who|104|s", "ActionType|Action|104|", "item|Item|140|bs", _
+    AuditCols = Array("when_txt|When|92|m|ActionOn", "who|Who|132|s", "ActionType|Action|104|", "item|Item|140|bs", _
         "step|As|48|m", "note_txt|Note|100|s")
 End Function
 

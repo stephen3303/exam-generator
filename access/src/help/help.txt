@@ -113,7 +113,7 @@ You can't approve or send back an exam if you signed off one of its topics: anot
 Every exam and where it stands, the newest first. The department head starts a new exam here with **New exam**; see **Generating an exam**.
 
 # Finding an exam
-- The chips keep one status: **SME review** (its topics are being checked), **In review** (waiting on an approver; **Waits on** says who), **Rejected** (sent back to its SMEs) and **Approved**.
+- The chips keep one status: **SME review** (its topics are being checked), **In review** (waiting on an approver; **Step** says who), **Rejected** (sent back to its SMEs) and **Approved**.
 - Type in the **search box** to find an exam by who it is for, its template or its number (E12). Use the funnels on the column captions to narrow the list, and click a caption to sort by it.
 
 # The exam on the right

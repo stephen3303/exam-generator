@@ -32,8 +32,8 @@ Private Function ActivityCols() As Variant
 End Function
 
 Private Function StatTopicCols() As Variant
-    StatTopicCols = Array("TopicName|Topic|160|bs", "nq|Given|56|r", "nx|Exams|56|r", "nref|Refs|52|r", _
-        "top_txt|Top share|88|r|top_pct", "top_ref_txt|Most cited reference|176|s")
+    StatTopicCols = Array("TopicName|Topic|196|bs", "nq|Given|56|r", "nx|Exams|56|r", "nref|Refs|52|r", _
+        "top_txt|Top share|88|r|top_pct", "top_ref_txt|Most cited reference|140|s")
 End Function
 
 Private Function StatRefCols() As Variant

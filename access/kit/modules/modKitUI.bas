@@ -310,10 +310,14 @@ End Function
 ' is set or requeried (and once before the host sets it: no record source,
 ' no rows). Rows are counted only until one more than fits, so a large linked
 ' table isn't read to the end on every row change. A failure is logged, not
-' shown: it only leaves the bar.
+' shown: it only leaves the bar. A table with columns after its fill column
+' also gets them placed under their captions (GridPlaceFill).
 Public Function GridScroll(g As Form)
     Dim n As Long, sb As Integer, rowH As Long, fits As Long
     On Error GoTo Fail
+    ' Before the rows are counted: with no recordset yet that raises 7951.
+    ' GridPlaceFill logs its own failures, so the bar is still set.
+    If InStr(g.Tag, "|fill=") > 0 Then GridPlaceFill g
     rowH = g.Section(acDetail).Height
     If Len(g.RecordSource) > 0 And rowH > 0 Then
         fits = g.InsideHeight \ rowH
@@ -332,6 +336,104 @@ Public Function GridScroll(g As Form)
 Fail:
     If Err.Number = 7951 Then Exit Function     ' no recordset yet: nothing to scroll
     LogError "modKitUI.GridScroll", g.Name
+End Function
+
+' Widen the fill column of BuildGrid table g and move the columns after it
+' by as much as its subform control is wider than designed. The captions on
+' the host are anchored to its right edge (GridHeaders), so they move by that
+' much too. Anchored, the columns would follow the table's inside width
+' instead: 17px narrower whenever the vertical scroll bar shows, and never
+' narrower than the design width, so the bar or a window near the design
+' width left them up to 17px off their captions. BuildGrid leaves the bar's
+' width free at the right, so the bar covers nothing whether it shows or not.
+' Each column's Tag is "caption|left|width" from BuildGrid; g's Tag is
+' "grid:<width>|fill=<column>".
+Private Sub GridPlaceFill(g As Form)
+    Dim host As Form, sf As Control, c As Control, i As Long, t() As String
+    Dim design As Long, extra As Long, fillCol As Long, newW As Long, lastCol As Long, nm As String
+    ' Its own handler: HasCtl and GridHolder look for controls that may not
+    ' be there and leave Err set when they aren't, so the caller can't go by
+    ' Err.Number after this returns.
+    On Error GoTo Fail
+    nm = g.Name
+    Set host = g.Parent
+    Set sf = GridHolder(host, g)
+    If sf Is Nothing Then Exit Sub
+    design = Val(Mid$(g.Tag, 6))
+    fillCol = Val(Mid$(g.Tag, InStr(g.Tag, "|fill=") + 6))
+    ' An anchored control's Width keeps its design value, so add how much
+    ' wider than designed the host is (as GridFit does).
+    extra = sf.Width - design
+    If sf.HorizontalAnchor = 2 Then extra = extra + host.InsideWidth - host.Width
+    If extra < 0 Then extra = 0
+    If design + extra > MAX_FORM_W Then extra = MAX_FORM_W - design
+    newW = design + extra
+    lastCol = fillCol
+    Do While HasCtl(g, "txtCol" & (lastCol + 1))
+        lastCol = lastCol + 1
+    Loop
+    ' Already placed: the fill column's width and the last column's place.
+    Set c = g.Controls("txtCol" & fillCol)
+    t = Split(c.Tag, "|")
+    If c.Width = CLng(Val(t(2))) - px(8) + extra Then
+        Set c = g.Controls("txtCol" & lastCol)
+        t = Split(c.Tag, "|")
+        If c.Left = CLng(Val(t(1))) + extra Then Exit Sub
+    End If
+    ' Access widens a form in a subform only when a control's right edge
+    ' pushes it, and a column moved past its edge raises error 5: widen the
+    ' row background first. Resizing the form can leave a reference to it
+    ' dead, so it is read from sf again before each use.
+    If newW > g.Width Then
+        FitCtl g.Controls("txtBg"), 0, newW
+        Set g = sf.Form
+        FitCtl g.Controls("boxRowLine"), 0, newW
+    End If
+    ' Right to left, so a column moved right never passes the form's edge
+    ' before the background has widened it (columns may overlap a moment).
+    For i = lastCol To fillCol Step -1
+        Set g = sf.Form
+        Set c = g.Controls("txtCol" & i)
+        t = Split(c.Tag, "|")
+        If i = fillCol Then
+            FitCtl c, c.Left, CLng(Val(t(2))) - px(8) + extra
+        Else
+            FitCtl c, CLng(Val(t(1))) + extra, c.Width
+        End If
+        Set g = sf.Form
+        Set c = g.Controls("txtCol" & i)
+        If HasCtl(g, c.Name & "_bg") Then FitCtl g.Controls(c.Name & "_bg"), c.Left, c.Width
+    Next
+    Set g = sf.Form
+    FitCtl g.Controls("txtBg"), 0, newW
+    Set g = sf.Form
+    FitCtl g.Controls("boxRowLine"), 0, newW
+    ' Narrowing the form is cosmetic, and Access may ignore it.
+    Set g = sf.Form
+    If newW < g.Width Then
+        On Error Resume Next
+        g.Width = newW
+    End If
+    Exit Sub
+Fail:
+    LogError "modKitUI.GridPlaceFill", nm
+End Sub
+
+' The subform control on host that shows form g, or Nothing.
+Private Function GridHolder(host As Form, g As Form) As Control
+    Dim c As Control, h As Long, ch As Long
+    h = g.Hwnd
+    On Error Resume Next
+    For Each c In host.Controls
+        If c.ControlType = acSubform Then
+            ch = 0
+            ch = c.Form.Hwnd                    ' 0 when the control shows no form
+            If ch = h And h <> 0 Then
+                Set GridHolder = c
+                Exit Function
+            End If
+        End If
+    Next
 End Function
 
 ' GridScroll for every BuildGrid table on frm and on the forms inside it.

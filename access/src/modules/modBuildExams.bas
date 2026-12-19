@@ -26,8 +26,8 @@ Public Sub BuildExamGrids()
     BuildGrid "subGridExamQs", ExamQCols(), RevDetailW() - px(32)
     BuildGrid "subGridPlan", PlanCols(), px(580)
     BuildGrid "subGridSwap", SwapCols(), px(680)
-    BuildGrid "subGridExams", ExamCols(), ExamListW() - px(32)
-    BuildGrid "subGridExamTopics", ExamTopicCols(), EXAM_DETAIL_W - px(32)
+    BuildGrid "subGridExams", ExamCols(), ExamListW() - px(32), 3
+    BuildGrid "subGridExamTopics", ExamTopicCols(), EXAM_DETAIL_W - px(32), 2
 End Sub
 
 ' "field|caption|width px|options[|sort field]"
@@ -51,12 +51,16 @@ Private Function SwapCols() As Variant
 End Function
 
 Private Function ExamCols() As Variant
-    ExamCols = Array("ref|#|60|m|id", "exam|Exam for|150|bs", "TemplateName|Template|110|s", "status|Status|96|p", _
-        "step|Waits on|52|m", "created_txt|Created|60|m|CreatedOn")
+    ' Three lines a row: who the exam is for takes the width the window gives
+    ' (f), and it and the template wrap rather than being cut. The captions
+    ' with a funnel need their text's width and the funnel's.
+    ExamCols = Array("ref|#|52|m|id", "exam|Exam for|100|bwsf", "TemplateName|Template|104|ws", "status|Status|84|p", _
+        "step|Step|60|m", "created_txt|Created|84|m|CreatedOn")
 End Function
 
 Private Function ExamTopicCols() As Variant
-    ExamTopicCols = Array("TopicName|Topic|140|b", "qn|Qs|44|r", "status|State|88|p", "signer|Signed off by|116|")
+    ' Two lines a row, so a long topic or signer's name wraps rather than being cut.
+    ExamTopicCols = Array("TopicName|Topic|148|bw", "qn|Qs|36|r", "status|State|84|p", "signer|Signed off by|116|")
 End Function
 
 ' ---------------------------------------------------------------------------
