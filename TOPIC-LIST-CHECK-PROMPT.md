@@ -25,7 +25,7 @@ git clone -b claude/eg-topic-picker-1797449099 https://github.com/stephen3303/ex
 cd $HOME\eg-topic-test\access
 git log --oneline -1
 ```
-If the folder already exists, use `git fetch origin`, `git switch claude/eg-topic-picker-1797449099` and `git reset --hard origin/claude/eg-topic-picker-1797449099` in it instead. `git log` should print commit `1c4c843`, or a later one on that branch; record what it prints.
+If the folder already exists, use `git fetch origin`, `git switch claude/eg-topic-picker-1797449099` and `git reset --hard origin/claude/eg-topic-picker-1797449099` in it instead. `git log` should print commit `01f3113` (main with PR 22 merged into the topic picker branch), or a later one on that branch; record what it prints.
 
 ## 2. Build a fresh data file, seed it, build the app
 ```powershell
