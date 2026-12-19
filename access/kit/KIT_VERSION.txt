@@ -15,3 +15,15 @@ the kit has its own fix, when updating):
   is shown, so a hidden item's caption is not drawn over another item when
   the sidebar opens again; ShellShowItem leaves a caption hidden while the
   sidebar is collapsed (EG PR 20).
+- modules/modUIKit.bas: BuildGrid and GridHeaders take a column option "f"
+  (fill): that column, not the last, takes the rest of the width and
+  stretches with the window, and the columns after it keep to the right
+  (EG list columns, after 1.0.0). Such a table (GridFillMid) leaves the
+  vertical scroll bar's width free at its right, and modKitUI's GridScroll
+  places its columns in code (GridPlaceFill) by as much as the table is
+  wider than designed, as its anchored captions move: anchored columns
+  followed the inside width, which the bar narrows, and stopped at the
+  design width, so they slid off their captions.
+- modules/modGridCols.bas: CheckFitGrid refuses a table GridPlaceFill
+  places (its Tag holds "|fill="), as its row background is no longer
+  anchored either (EG list columns).

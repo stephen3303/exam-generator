@@ -1589,8 +1589,13 @@ End Sub
 ' onto rowLines lines (rather than cutting text off mid-word; text longer
 ' than that stops at the end of the last line), "s" marks the text matching
 ' the page's search box (GridHighlight) in the highlight colors. The last
-' column takes the rest of the width (and stretches with the form); with
-' rowLines > 1 it always wraps. back is the color of what the
+' column takes the rest of the width (and stretches with the form), unless
+' one column has "f" (fill): then that column takes the rest and stretches,
+' the columns after it keep their widths and move with the right edge, and
+' the last column keeps its own width. A fill column's own width is not used
+' (its width is what the others leave), and a pill column can't fill: its
+' pill image is drawn at the design width. With rowLines > 1 the last column
+' always wraps. back is the color of what the
 ' table sits on. zebra fills every other row with CLR_ROW2. rowPx sets the
 ' row height (default: from rowLines). fit = True keeps the last column at
 ' its own width, for tables the host scales with GridFit. The record source
@@ -1601,19 +1606,27 @@ Public Sub BuildGrid(ByVal finalName As String, ByVal cols As Variant, ByVal w A
                      Optional ByVal back As Long = CLR_SURFACE, Optional ByVal zebra As Boolean = False, _
                      Optional ByVal rowPx As Long = 0, Optional ByVal fit As Boolean = False)
     Dim c As Control, i As Long, p() As String, x As Long, cw As Long, h As Long, last As Boolean, ty As Long, th As Long
-    Dim opts As String, wrap As Boolean
+    Dim opts As String, wrap As Boolean, fillCol As Long, stretch As Boolean, placed As Boolean
     h = IIf(rowPx > 0, px(rowPx), px(12) + rowLines * px(18))
+    fillCol = GridFillCol(cols, fit)
+    placed = GridFillMid(cols, fit)
     NewForm "", 1, w, h
     F.Section(acDetail).BackColor = back
     F.Section(acDetail).AlternateBackColor = IIf(zebra, CLR_ROW2, back)
     F.Tag = "grid:" & w
     F.ScrollBars = 0                        ' GridScroll shows it when the rows overflow
+    ' A fill column with columns after it: GridScroll places those columns
+    ' itself (GridPlaceFill, modKitUI) rather than anchoring them, so they
+    ' stay under their captions whether the scroll bar shows or not. "fill="
+    ' names the fill column.
+    If placed Then F.Tag = F.Tag & "|fill=" & fillCol
     F.OnCurrent = "=GridScroll([Form])"
     F.OrderByOnLoad = False                 ' a sort saved with the form would show no arrow (GridSort)
     F.ShortcutMenu = False                  ' a right-click opens the host's GridRightClick menu instead
     ' A fit table's host sizes these (GridFit); anchored, they would stretch
     ' the form past the columns and stop GridFit narrowing it.
-    Set c = RowBack("txtBg", 0, 0, w, h): If Not fit Then Anchor c, 2, 0
+    ' So are a placed table's (GridPlaceFill).
+    Set c = RowBack("txtBg", 0, 0, w, h): If Not fit And Not placed Then Anchor c, 2, 0
     c.BackColor = back
     CF c, "[id]=[txtSel]", CLR_PRIMARY_SOFT, -1
     ' Zebra rows show the section's alternating colors through the background;
@@ -1628,7 +1641,13 @@ Public Sub BuildGrid(ByVal finalName As String, ByVal cols As Variant, ByVal w A
         opts = ""
         If UBound(p) >= 3 Then opts = p(3)
         last = (i = UBound(cols))
-        cw = IIf(last And Not fit, w - x - px(8), px(Val(p(2))))
+        stretch = (i = fillCol)
+        cw = px(Val(p(2)))
+        If stretch Then cw = w - px(16) - GridOtherW(cols, i)
+        ' A placed table leaves the scroll bar's width free at its right, so
+        ' the bar covers nothing when it shows (GridHeaders allows for it too).
+        If stretch And placed Then cw = cw - GridBarW()
+        If stretch And InStr(opts, "f") > 0 And cw < px(24) Then cw = px(24)   ' only a real fill column
         If InStr(opts, "p") > 0 Then
             ' A pill fills its cell, so in the last column it stops 8px further
             ' in, clear of the table's scrollbar.
@@ -1653,14 +1672,58 @@ Public Sub BuildGrid(ByVal finalName As String, ByVal cols As Variant, ByVal w A
         c.OnDblClick = "=RowDblClick()"
         c.OnMouseDown = "=RowMouseDown()"           ' a right-click opens the parent's GridRightClick menu
         c.OnMouseUp = "=RowMouseUp()"
-        If last And Not fit Then Anchor c, 2, 0
+        If placed Then
+            ' GridPlaceFill widens the fill column and moves the ones after it.
+        ElseIf stretch Then
+            Anchor c, 2, 0
+        ElseIf fillCol >= 0 And i > fillCol Then
+            Anchor c, 1, 0                          ' after the fill column: moves with the right edge
+        End If
         ' After the click and anchor: the pill image copies the anchoring.
         If InStr(opts, "p") > 0 Then PillCol c, p(0)
         x = x + cw
     Next
-    Set c = Rule("boxRowLine", 0, h - px(1), w, 0, CLR_BORDER): If Not fit Then Anchor c, 2, 0
+    Set c = Rule("boxRowLine", 0, h - px(1), w, 0, CLR_BORDER): If Not fit And Not placed Then Anchor c, 2, 0
     SaveForm finalName, "subGrid"
 End Sub
+
+' The column of cols that takes the rest of a BuildGrid table's width and
+' stretches: the one whose options hold "f", else the last; -1 for a fit
+' table (GridFit scales every column instead).
+Private Function GridFillCol(ByVal cols As Variant, ByVal fit As Boolean) As Long
+    Dim i As Long, p() As String
+    GridFillCol = -1
+    If fit Then Exit Function
+    GridFillCol = UBound(cols)
+    For i = 0 To UBound(cols)
+        p = Split(cols(i) & "|||", "|")
+        If InStr(p(3), "f") > 0 Then GridFillCol = i: Exit Function
+    Next
+End Function
+
+' True when a BuildGrid table's fill column ("f") has columns after it. Such
+' a table leaves the scroll bar's width free at its right, and GridScroll
+' places its columns (GridPlaceFill, modKitUI): anchored to the table's right
+' edge, they would move whenever the scroll bar shows or hides, and stop at
+' the design width, off their captions on the host.
+Public Function GridFillMid(ByVal cols As Variant, ByVal fit As Boolean) As Boolean
+    Dim fc As Long
+    fc = GridFillCol(cols, fit)
+    GridFillMid = fc >= 0 And fc < UBound(cols)
+End Function
+
+' The width of a table's vertical scroll bar (17px at 100% scaling).
+Public Function GridBarW() As Long
+    GridBarW = px(17)
+End Function
+
+' The design widths of every column of cols but column skip, added up.
+Private Function GridOtherW(ByVal cols As Variant, ByVal skip As Long) As Long
+    Dim i As Long
+    For i = 0 To UBound(cols)
+        If i <> skip Then GridOtherW = GridOtherW + px(Val(Split(cols(i), "|")(2)))
+    Next
+End Function
 
 ' Status pill colors for a grid column: one condition per badge variant,
 ' picked by the app's StatusVariant(value), drawn as a rounded pill.
@@ -1697,7 +1760,9 @@ End Sub
 ' Each caption is as wide as its column's cells, so a right-aligned or
 ' centred caption lines up with them. w is the table's width: given, the last
 ' caption reaches the table's right edge and stretches with the window, like
-' the last column; fit = True (a table built with fit:=True, which GridFit
+' the last column (with a fill column, "f" in BuildGrid, that column's
+' caption stretches instead and the captions after it move with the right
+' edge); fit = True (a table built with fit:=True, which GridFit
 ' scales) keeps it at its column's width instead. Without w the last caption
 ' is its column's width (a left-aligned one at least 200px, room for a long
 ' caption). band = True draws the captions on a CLR_INSET strip w
@@ -1724,10 +1789,12 @@ Public Sub GridHeaders(ByVal prefix As String, ByVal cols As Variant, ByVal x As
                        Optional ByVal filterSf As String = "", Optional ByVal onFilter As String = "", _
                        Optional ByVal fit As Boolean = False)
     Dim c As Control, i As Long, p() As String, cx As Long, cy As Long, cw As Long, opts As String, key As String
-    Dim funnel As Boolean, srt As String, fill As Boolean
-    ' The last column's cells stretch to the table's right edge (BuildGrid),
-    ' unless the table is fit; only a given w says where that edge is.
+    Dim funnel As Boolean, srt As String, fill As Boolean, fillCol As Long, cellW As Long
+    ' The last column's cells (or the fill column's) stretch to the table's
+    ' right edge (BuildGrid), unless the table is fit; only a given w says
+    ' where that edge is.
     fill = w > 0 And Not fit
+    fillCol = GridFillCol(cols, fit)
     If band Then
         If w = 0 Then
             w = px(16)
@@ -1746,11 +1813,19 @@ Public Sub GridHeaders(ByVal prefix As String, ByVal cols As Variant, ByVal x As
         funnel = Len(filterSf) > 0 And Left$(p(0), 1) <> "="
         ' As wide as the column's cells: BuildGrid's cell is its column less
         ' 8px, and a filling last column ends 8px inside the table.
-        cw = px(Val(p(2))) - px(8)
+        cellW = px(Val(p(2)))
+        If fill And i = fillCol Then
+            ' BuildGrid's fill cell: the table's width less the other columns.
+            cellW = w - px(16) - GridOtherW(cols, i)
+            ' BuildGrid leaves the scroll bar's width free (GridFillMid).
+            If GridFillMid(cols, fit) Then cellW = cellW - GridBarW()
+            If InStr(opts, "f") > 0 And cellW < px(24) Then cellW = px(24)
+        End If
+        cw = cellW - px(8)
+        If fill And i = UBound(cols) And InStr(opts, "p") > 0 Then cw = cw - px(8)   ' BuildGrid's pill clears the scrollbar
         If i = UBound(cols) Then
             If fill Then
-                cw = x + w - cx - px(16)
-                If InStr(opts, "p") > 0 Then cw = cw - px(8)   ' BuildGrid's pill clears the scrollbar
+                ' (as wide as its cells, worked out above)
             ElseIf Not fit And Not funnel And InStr(opts, "r") = 0 And InStr(opts, "c") = 0 And InStr(opts, "p") = 0 Then
                 ' Left-aligned, so the width doesn't move the text: room for a
                 ' caption longer than the column, as before w was given. (A
@@ -1761,7 +1836,11 @@ Public Sub GridHeaders(ByVal prefix As String, ByVal cols As Variant, ByVal x As
         If cw < px(8) Then cw = px(8)           ' a 0px column, or a w narrower than the columns
         Set c = Lbl(prefix & i, UCase$(p(1)), cx, cy, cw - IIf(funnel, FILTER_W + FILTER_GAP, 0), px(16), 8, True, _
             CLR_MUTED_FG, acDetail, parentCtl)
-        If i = UBound(cols) And fill Then Anchor c, 2, 0
+        If fill And i = fillCol Then
+            Anchor c, 2, 0
+        ElseIf fill And i > fillCol Then
+            Anchor c, 1, 0                      ' after the fill column: moves with the right edge
+        End If
         If InStr(opts, "r") > 0 Then c.TextAlign = 3
         If InStr(opts, "c") > 0 Or InStr(opts, "p") > 0 Then c.TextAlign = 2
         key = ""
@@ -1777,14 +1856,14 @@ Public Sub GridHeaders(ByVal prefix As String, ByVal cols As Variant, ByVal x As
             c.FontName = "Segoe MDL2 Assets"
             c.TextAlign = 2
             c.ControlTipText = "Filter"
-            If i = UBound(cols) And fill Then Anchor c, 1, 0     ' stays at the stretching caption's right end
+            If fill And i >= fillCol Then Anchor c, 1, 0     ' stays at the stretching caption's right end, or moves with it
             c.OnClick = "=GridFilter([Form],""" & filterSf & """,""" & prefix & """," & i & ")"
             ' IIf would evaluate p(4) even for a four-part column: error 9.
             srt = ""
             If UBound(p) >= 4 Then srt = p(4)
             c.Tag = x & "|" & (cx - x) & "|" & cw & "|" & p(0) & "|" & srt & "|" & onFilter
         End If
-        cx = cx + px(Val(p(2)))
+        cx = cx + cellW
     Next
 End Sub
 

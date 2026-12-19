@@ -45,7 +45,7 @@ End Function
 
 ' Every grid the question pages and dialogs show, before the forms that host them.
 Public Sub BuildQuestionGrids()
-    BuildGrid "subGridQuestions", QuestionCols(), ListW() - px(32), 2
+    BuildGrid "subGridQuestions", QuestionCols(), ListW() - px(32), 3
     BuildGrid "subGridRefs", RefCols(), ListW() - px(32)
     BuildGrid "subGridRefQs", RefQCols(), DETAIL_W - px(32)
     BuildGrid "subGridParts", PartCols(), TabInW(), 2
@@ -54,13 +54,15 @@ Public Sub BuildQuestionGrids()
     BuildGrid "subGridHistory", HistoryCols(), TabInW()
     BuildGrid "subGridHistoryDlg", HistoryCols(), px(720)
     BuildGrid "subGridApprovals", ApprovalCols(), ApprListW() - px(32), 2
-    BuildGrid "subGridExamQueue", ExamQueueCols(), ApprListW() - px(32)
+    BuildGrid "subGridExamQueue", ExamQueueCols(), ApprListW() - px(32), 3
 End Sub
 
 ' "field|caption|width px|options[|sort field]"
 Private Function QuestionCols() As Variant
-    QuestionCols = Array("ref|#|60|m|QuestionKey", "QuestionText|Question|200|ws|qsort", "TopicName|Topic|104|s", _
-        "type_short|Type|60|m", "LevelName|Difficulty|76|m", "status|Status|88|p")
+    ' Three lines a row: the question takes the width the window gives (f),
+    ' and it and the topic wrap rather than being cut.
+    QuestionCols = Array("ref|#|60|m|QuestionKey", "QuestionText|Question|200|wsf|qsort", "TopicName|Topic|112|ws", _
+        "type_short|Type|60|m", "LevelName|Difficulty|104|m", "status|Status|88|p")
 End Function
 
 Private Function RefCols() As Variant
@@ -85,13 +87,18 @@ Private Function QRefCols() As Variant
 End Function
 
 Private Function ApprovalCols() As Variant
-    ApprovalCols = Array("ref|#|60|m|QuestionKey", "QuestionText|Question|180|ws|qsort", "TopicName|Topic|88|s", _
-        "author|Author|100|", "kind|Kind|100|p")
+    ' The question takes the width the window gives (f); topic and author
+    ' wrap onto the second line rather than being cut.
+    ApprovalCols = Array("ref|#|60|m|QuestionKey", "QuestionText|Question|140|wsf|qsort", "TopicName|Topic|104|ws", _
+        "author|Author|112|w", "kind|Kind|96|p")
 End Function
 
 Private Function ExamQueueCols() As Variant
-    ExamQueueCols = Array("ref|#|60|m|id", "exam|Exam for|172|bs", "TemplateName|Template|120|s", "step|Step|76|m", _
-        "since_txt|Waiting since|100|m|since")
+    ' Three lines a row: who the exam is for takes the width the window gives
+    ' (f), and it and the template wrap rather than being cut. The captions
+    ' with a funnel need their text's width and the funnel's.
+    ExamQueueCols = Array("ref|#|52|m|id", "exam|Exam for|140|bwsf", "TemplateName|Template|120|ws", "step|Step|64|m", _
+        "since_txt|Waiting since|132|m|since")
 End Function
 
 Private Function HistoryCols() As Variant
