@@ -51,7 +51,9 @@ Private Const SWP_NOACTIVATE As Long = &H10
 Private Const SWP_SHOWWINDOW As Long = &H40
 
 Private Const LINE_H As Long = 272          ' one line of 10pt text (twips)
-Private Const MAX_LINES As Long = 3         ' the message box's design height
+Private Const MAX_LINES As Long = 8         ' the most a toast grows to (the design height is 3)
+Private Const SHORT_LINES As Long = 3       ' lines a toast shows for its full ms
+Private Const LINE_MS As Long = 1500        ' extra hold time for each line past SHORT_LINES
 Private Const MARGIN As Long = 240          ' from frmMain's edges, 16px (twips)
 Private Const FADE_STEP_MS As Long = 40     ' fade: 8 steps of 40 ms
 Private Const FADE_STEPS As Long = 8
@@ -62,11 +64,17 @@ Private m_layered As Boolean    ' the window can fade (WS_EX_LAYERED took)
 Private m_styled As Boolean     ' the layered style was tried (once per open)
 
 ' Show msg for ms milliseconds, then fade and close. vrnt picks the icon and
-' accent color (KitToast lists them). Errors go back to KitToast.
+' accent color (KitToast lists them). A message longer than SHORT_LINES
+' grows the toast to fit and holds LINE_MS longer for each extra line, so a
+' long note (an email that wasn't sent) can be read to its end. Errors go
+' back to KitToast.
 Public Sub ShowToast(ByVal msg As String, ByVal vrnt As String, ByVal ms As Long)
+    Dim lines As Long
     Me.lblMsg.Caption = Replace(msg, "&", "&&")     ' a label takes & as an access key
     SetVariant vrnt
-    FitHeight msg
+    lines = MessageLines(msg)
+    FitHeight lines
+    If lines > SHORT_LINES Then ms = ms + (lines - SHORT_LINES) * LINE_MS
     MakeLayered
     m_alpha = 255
     m_fading = False
@@ -89,13 +97,13 @@ Private Sub SetVariant(ByVal vrnt As String)
     Me.boxAccent.BackColor = clr
 End Sub
 
-' Grow or shrink the toast to the lines the message takes (1 to 3), with the
-' same padding below the message as above it. The section grows before the
-' controls move down, and shrinks after they move up, since Access refuses a
-' section smaller than its controls.
-Private Sub FitHeight(ByVal msg As String)
+' Grow or shrink the toast to the lines the message takes (1 to MAX_LINES),
+' with the same padding below the message as above it. The section grows
+' before the controls move down, and shrinks after they move up, since
+' Access refuses a section smaller than its controls.
+Private Sub FitHeight(ByVal lines As Long)
     Dim msgH As Long, h As Long
-    msgH = MessageLines(msg) * LINE_H
+    msgH = lines * LINE_H
     h = Me.lblMsg.Top * 2 + msgH
     If h < Me.lblIcon.Top * 2 + Me.lblIcon.Height Then h = Me.lblIcon.Top * 2 + Me.lblIcon.Height
     If h > Me.Section(acDetail).Height Then Me.Section(acDetail).Height = h
@@ -110,7 +118,7 @@ End Sub
 
 ' Lines the message wraps to in lblMsg: each paragraph takes as many 10pt
 ' lines as its measured width needs, with 10% spare for word breaks.
-' Text past MAX_LINES is cut off: toasts are short.
+' Text past MAX_LINES is cut off: keep toasts short.
 Private Function MessageLines(ByVal msg As String) As Long
     Dim para As Variant, n As Long
     For Each para In Split(Replace(msg, vbCrLf, vbLf), vbLf)
