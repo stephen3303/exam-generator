@@ -128,7 +128,7 @@ Private Sub btnSubmit_Click()
     SendQueuedNotices                       ' the step's emails, straight after the submit
     If RoleCodeOf(DLookup("CurrentStepRoleID", "tblQuestions", "QuestionID=" & m_id)) = "SME" Then
         LoadQuestion m_id, False
-        KitToast WithNoticeNote("Submitted to its topic's SMEs (" & TopicReviewersText(m_id) & ") for review."), "success"
+        ToastWithNotice "Submitted to its topic's SMEs (" & TopicReviewersText(m_id) & ") for review.", "success"
         Exit Sub
     End If
     who = RoleHolders("DH")
@@ -137,8 +137,8 @@ Private Sub btnSubmit_Click()
         KitMsgBox WithNoticeNote("Submitted. Nobody holds the department head role yet, so it waits until the admin gives " & _
             "someone that role on the People and routing page."), vbInformation, MSG_TITLE
     Else
-        KitToast WithNoticeNote(IIf(TopicSMEOf(SignedInPersonID(), Nz(Me.txtTopicKey, 0)), "Submitted to ", _
-            "No SME on its topic can review it, so it went straight to ") & who & "."), "success"
+        ToastWithNotice IIf(TopicSMEOf(SignedInPersonID(), Nz(Me.txtTopicKey, 0)), "Submitted to ", _
+            "No SME on its topic can review it, so it went straight to ") & who & ".", "success"
     End If
     Exit Sub
 Err_Handler:

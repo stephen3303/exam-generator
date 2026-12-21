@@ -34,7 +34,7 @@ Private Sub Form_Load()
         ShowEmpty Me, "emptyWaiting", True, "No data file linked", "This copy was built without the data file, so nothing waits on you."
         SetVisible Me.emptyWaiting_b, False
         SetVisible Me.sfWaiting, False
-        SetEnabled Me.btnOpen, False
+        ShowOpen False
         ShowEmpty Me, "emptyActivity", True
         SetVisible Me.sfActivity, False
         Exit Sub
@@ -188,7 +188,7 @@ Private Sub RefreshWaiting()
         Me.emptyWaiting_b.Caption = "My settings"
         SetVisible Me.emptyWaiting_b, True
         SetVisible Me.sfWaiting, False
-        SetEnabled Me.btnOpen, False
+        ShowOpen False
         Exit Sub
     End If
     Me.sfWaiting.Form.RecordSource = WaitingSql()
@@ -196,8 +196,16 @@ Private Sub RefreshWaiting()
     ShowEmpty Me, "emptyWaiting", n = 0, "Nothing waits on you", "Reviews, approvals and questions sent back to you show here."
     SetVisible Me.emptyWaiting_b, False
     SetVisible Me.sfWaiting, n > 0
-    SetEnabled Me.btnOpen, n > 0
+    ShowOpen n > 0
     If n > 0 Then SelectFirstRow Me.sfWaiting
+End Sub
+
+' Open, only while the list has an item to open. With nothing listed it is
+' hidden as well as off: a primary button that is only disabled keeps its
+' fill and reads as one that works.
+Private Sub ShowOpen(ByVal v As Boolean)
+    SetEnabled Me.btnOpen, v
+    SetVisible Me.btnOpen, v
 End Sub
 
 Private Sub RefreshActivity()

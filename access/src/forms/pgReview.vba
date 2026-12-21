@@ -204,6 +204,10 @@ Private Sub SignOffClicked()
     If m_et = 0 Then Exit Sub
     SendSweepNotices                        ' the opening sweep's emails, if they still wait, apart from this sign-off's
     problem = ReviewProblem(m_et)
+    If Len(problem) = 0 Then
+        DBEngine.Idle dbRefreshCache        ' so a question replaced a moment ago in another copy counts
+        problem = ReplacedProblem(m_et)     ' before asking, so the SME isn't refused after saying yes
+    End If
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshList m_task: Exit Sub
     n = Me.sfQs.Form.RecordsetClone.RecordCount
     If KitMsgBox("Sign off " & ExamTopicName(m_et) & "? Its " & n & IIf(n = 1, " question is", " questions are") & _
@@ -214,7 +218,7 @@ Private Sub SignOffClicked()
     problem = SignOffTopic(m_et, m_stamp, done)
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshList m_task: Exit Sub
     SendQueuedNotices                       ' the DHs' emails, when it was the exam's last topic
-    KitToast WithNoticeNote(done), "success"
+    ToastWithNotice done, "success"
     RefreshList nextTask                    ' it moves to Done; the row after it is picked, not the first
 End Sub
 
@@ -323,12 +327,18 @@ Private Sub ShowTask(ByVal taskId As Long)
             If Len(problem) = 0 Then
                 given = GivenLatelyCount(m_et, m_keys)
                 replaced = ReplacedCount(m_et)
-                s = "Check each question and swap any that aren't right, then sign off. One sign-off completes the topic for all its SMEs."
-                If replaced > 0 Then s = s & " " & replaced & " of them " & IIf(replaced = 1, "was", "were") & " replaced by a newer " & _
-                    "version or retired since the exam was drawn; swap " & IIf(replaced = 1, "it", "them") & " before you sign off " & _
-                    "(Swap lists the newer version when there is one)."
-                If given > 0 Then s = s & " " & given & " of them " & IIf(given = 1, "was", "were") & " on an exam generated before this one; the " & _
-                    "overlap rule allows " & RepeatsAllowed(n) & "."
+                ' The box has room for four lines. With counts to give, the general
+                ' advice (the page's header says it too) makes way for them, so the
+                ' whole text shows; its tooltip holds it as well.
+                If replaced = 0 And given = 0 Then
+                    s = "Check each question and swap any that aren't right, then sign off. One sign-off completes the topic for all its SMEs."
+                Else
+                    s = ""
+                    If replaced > 0 Then s = replaced & IIf(replaced = 1, " question has a newer version or was", " questions have a newer version or were") & _
+                        " retired since the draw. Swap " & IIf(replaced = 1, "it", "them") & " (Swap lists the newer version) before you sign off."
+                    If given > 0 Then s = s & IIf(Len(s) > 0, " ", "") & given & IIf(given = 1, " question was", " questions were") & _
+                        " on an exam generated before this one; the overlap rule allows " & RepeatsAllowed(n) & "."
+                End If
                 rj = ExamRejectionText(rs!ExamID)    ' sent back by an approver: why, first, then the counts
                 If Len(rj) > 0 Then
                     cnt = ""
@@ -344,6 +354,7 @@ Private Sub ShowTask(ByVal taskId As Long)
             Else
                 ShowAlert Me, "alReview", problem, "success"
             End If
+            Me.Controls("alReview_msg").ControlTipText = TipText(Me.Controls("alReview_msg").Caption)
             SetEnabled Me.btnSignOff, Len(problem) = 0
             SetEnabled Me.btnSwap, Len(problem) = 0
         End If

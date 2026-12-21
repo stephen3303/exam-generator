@@ -611,6 +611,21 @@ Public Function ReplacedCount(ByVal etId As Long) As Long
         "WHERE eq.ExamTopicID=" & etId & " AND NOT (q.IsCurrent AND q.StatusID=" & ApprovedStatusID() & ")")
 End Function
 
+' Why exam topic etId can't be signed off yet because of its questions:
+' some were replaced or retired since the draw (ReplacedCount) and are
+' swapped first. "" when none was. SignOffTopic checks it again inside its
+' transaction; My reviews asks it before its "can't be undone" question, so
+' the SME isn't refused after saying yes.
+' Errors: none of its own; a data error passes up.
+Public Function ReplacedProblem(ByVal etId As Long) As String
+    Dim n As Long
+    n = ReplacedCount(etId)
+    If n = 0 Then Exit Function
+    ReplacedProblem = n & IIf(n = 1, " question on this topic was", " questions on this topic were") & " replaced by a newer " & _
+        "version or retired since the exam was drawn. Swap " & IIf(n = 1, "it", "them") & " first (Swap lists the newer " & _
+        "version), then sign off."
+End Function
+
 ' How many questions on exam topic etId were given lately (keys: the
 ' RecentKeysList for its exam).
 ' Errors: none of its own; a data error passes up.
@@ -814,12 +829,9 @@ Public Function SignOffTopic(ByVal etId As Long, ByVal stamp As Long, ByRef done
     End If
     ' Every question must still be the approved version in use: one replaced
     ' or retired since the draw is swapped first.
-    n = ReplacedCount(etId)
-    If n > 0 Then
+    SignOffTopic = ReplacedProblem(etId)
+    If Len(SignOffTopic) > 0 Then
         ws.Rollback: inTrans = False
-        SignOffTopic = n & IIf(n = 1, " question on this topic was", " questions on this topic were") & " replaced by a newer " & _
-            "version or retired since the exam was drawn. Swap " & IIf(n = 1, "it", "them") & " first (Swap lists the newer " & _
-            "version), then sign off."
         Exit Function
     End If
     ' One sign-off wins, and only on the questions shown: only while no one
