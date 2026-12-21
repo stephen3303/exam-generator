@@ -9,8 +9,8 @@ Option Explicit
 '   "mode=cite;id=<wq id>" the editor changes a citation's paragraph.
 '   "mode=new"             the question bank adds a reference to the list,
 '                          handed back in TempVars("RefID").
-' A new reference goes into the shared list (tblSourceRefs) at once, so the
-' other SMEs can cite it too, even if the question isn't saved. RunDialog
+' A new reference goes into the shared list (tblSourceRefs) at once, so
+' others can cite it too, even if the question isn't saved. RunDialog
 ' sees DialogResult "ok".
 '
 ' Owner: the question bank (build phase 5). Depends on: modErrors,
@@ -37,7 +37,7 @@ Private Sub Form_Load()
         HideSegment
         ShowSource "new"
         ShowPara False
-        Me.lblNote.Caption = "It goes into the shared list, where every SME can cite it. Give the number and revision " & _
+        Me.lblNote.Caption = "It goes into the shared list, where anyone writing a question can cite it. Give the number and revision " & _
             "as the document shows them."
         Me.txtTitle.SetFocus
     ElseIf m_id <> 0 Then
@@ -164,7 +164,7 @@ Private Sub ShowSource(ByVal k As String)
         SetVisible Me.Controls(nm), k = "new"
     Next
     If m_mode = "cite" And m_id = 0 Then
-        Me.lblNote.Caption = IIf(k = "new", "OK adds it to the shared list at once, so other SMEs can cite it too, " & _
+        Me.lblNote.Caption = IIf(k = "new", "OK adds it to the shared list at once, so others can cite it too, " & _
             "even if you don't save the question.", "Only references turned on are listed. The admin or an SME can turn " & _
             "one on again on the question bank's References tab.")
     End If

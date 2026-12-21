@@ -274,7 +274,7 @@ End Sub
 
 ' Take the selected SME off the open topic. Their SME role stays.
 Private Sub RemoveSME()
-    Dim pid As Long, ws As DAO.Workspace, inTrans As Boolean
+    Dim pid As Long, ws As DAO.Workspace, inTrans As Boolean, moved As Long
     pid = Nz(Me.sfSMEs.Form.txtSel, 0)
     If m_id = 0 Or pid = 0 Then Exit Sub
     RequireExamAdmin                        ' the right is checked now, not as of sign-in
@@ -286,8 +286,11 @@ Private Sub RemoveSME()
     End If
     ws.CommitTrans: inTrans = False
     On Error GoTo 0
+    StartNotices                            ' the toast reports this change's emails only
+    moved = MoveOnStrandedSMESteps()        ' its questions waiting on no SME go on to the DH
+    If moved > 0 Then SendQueuedNotices     ' the DH's emails, at once
     SMEsChanged 0
-    KitToast "Taken off this topic. They keep the SME role for any other topic.", "success"
+    KitToast WithNoticeNote("Taken off this topic. They keep the SME role for any other topic." & MovedOnNote(moved)), "success"
     Exit Sub
 Fail:
     If inTrans Then RollbackKeepingError ws

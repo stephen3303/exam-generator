@@ -12,7 +12,8 @@ Option Explicit
 ' A draft or rejected question can be changed; one in review, approved or
 ' retired opens read-only. An approved one is changed with More > Edit as
 ' new version, whose first Save retires the approved version. Submit for
-' approval saves, checks the submission rules too, and sends it to the DH.
+' approval saves, checks the submission rules too, and sends it on: to its
+' topic's SMEs, or to the DH (modQuestions.FirstStepRoleID).
 '
 ' Someone else's save while the editor is open shows as a newer audit row
 ' than the one the editor loaded (m_stamp); Save asks before overwriting it.
@@ -117,21 +118,27 @@ Private Sub btnSubmit_Click()
     On Error GoTo Err_Handler
     If m_noRight Then SayNoRight: Exit Sub
     If m_readOnly Then Exit Sub
-    If KitMsgBox("Submit " & Called() & " for approval?" & vbCrLf & vbCrLf & "It goes to the department head, then the XO " & _
-            "and the senior member. You can't change it while it is in review; if it is rejected, it comes back to you.", _
-            vbOKCancel + vbQuestion, MSG_TITLE) <> vbOK Then Exit Sub
+    If KitMsgBox("Submit " & Called() & " for approval?" & vbCrLf & vbCrLf & "Unless you're an SME on its topic, its SMEs " & _
+            "review it first. Then it goes to the department head, the XO and the senior member. You can't change it while " & _
+            "it is in review; if it is rejected, it comes back to you.", vbOKCancel + vbQuestion, MSG_TITLE) <> vbOK Then Exit Sub
     If Not SaveNow(True) Then Exit Sub
     StartNotices                            ' the toast reports this submit's emails only
     problem = SubmitQuestion(m_id)
     If Len(problem) > 0 Then KitMsgBox problem, vbExclamation, MSG_TITLE: Exit Sub
-    SendQueuedNotices                       ' the DHs' emails, straight after the submit
+    SendQueuedNotices                       ' the step's emails, straight after the submit
+    If RoleCodeOf(DLookup("CurrentStepRoleID", "tblQuestions", "QuestionID=" & m_id)) = "SME" Then
+        LoadQuestion m_id, False
+        KitToast WithNoticeNote("Submitted to its topic's SMEs (" & TopicReviewersText(m_id) & ") for review."), "success"
+        Exit Sub
+    End If
     who = RoleHolders("DH")
     LoadQuestion m_id, False
     If Len(who) = 0 Then
         KitMsgBox WithNoticeNote("Submitted. Nobody holds the department head role yet, so it waits until the admin gives " & _
             "someone that role on the People and routing page."), vbInformation, MSG_TITLE
     Else
-        KitToast WithNoticeNote("Submitted to " & who & "."), "success"
+        KitToast WithNoticeNote(IIf(TopicSMEOf(SignedInPersonID(), Nz(Me.txtTopicKey, 0)), "Submitted to ", _
+            "No SME on its topic can review it, so it went straight to ") & who & "."), "success"
     End If
     Exit Sub
 Err_Handler:
@@ -172,8 +179,8 @@ Err_Handler:
     HandleError "pgQuestionEdit.btnMore_Click", m_id
 End Sub
 
-' A blank question, when this person may write one (an SME) and the one
-' open can be left.
+' A blank question, when this person may write one (anyone who may use the
+' app) and the one open can be left.
 Private Sub NewQuestion()
     Dim problem As String
     problem = QuestionWriteProblem(0)
@@ -715,7 +722,7 @@ Private Sub LoadQuestion(ByVal qid As Long, ByVal asNewVersion As Boolean)
     ' it (not its author, nor an SME on its topic). Save checks again.
     m_noRight = False
     If m_id <> 0 And StatusEditable(m_status) Then m_noRight = Not CanWriteQuestion(m_id)
-    If m_id = 0 And m_baseId = 0 Then m_noRight = Not CanWriteQuestion(0)   ' a blank one: SMEs only
+    If m_id = 0 And m_baseId = 0 Then m_noRight = Not CanWriteQuestion(0)   ' a blank one: anyone who may use the app
     m_readOnly = (m_id <> 0 And Not StatusEditable(m_status)) Or m_noRight
     m_stamp = LastQuestionAudit(m_key)
     m_workDirty = False
@@ -736,7 +743,7 @@ End Sub
 ' The topic's name in the picker; a topic turned off since is shown with (off).
 Private Sub ShowTopic()
     KitPickShow Me.txtTopic
-    ' The picker lists only active topics this person is an SME on; any other
+    ' The picker lists every active topic (TopicPickSql); any other
     ' topic is named here, with (off) when it is turned off.
     If IsNull(Me.txtTopic) And Not IsNull(Me.txtTopicKey) Then
         Me.txtTopic = Nz(DLookup("TopicName", "tblTopics", "TopicID=" & Me.txtTopicKey), "?") & _
@@ -889,7 +896,7 @@ Private Sub ShowState()
     Dim s As String, stepCode As String, why As String, tip As String
     If m_key = 0 Then
         s = "New question, not saved yet."
-        If m_noRight Then s = s & " Only an SME can write one.": tip = QuestionWriteProblem(0)
+        If m_noRight Then s = s & " You can't write one now.": tip = QuestionWriteProblem(0)
     ElseIf m_baseId <> 0 Then
         s = QuestionRef(m_key, m_ver) & ", a new version of v" & m_ver - 1 & ", not saved yet. v" & m_ver - 1 & _
             " stays in use until this one is approved."
@@ -899,7 +906,7 @@ Private Sub ShowState()
             Case QS_REVIEW
                 stepCode = Nz(DLookup("RoleCode", "tblRoles", "RoleID=" & Nz(DLookup("CurrentStepRoleID", "tblQuestions", _
                     "QuestionID=" & m_id), 0)), "")
-                s = s & IIf(Len(stepCode) > 0, " Waiting on the " & stepCode & ".", "") & " It can't be changed while it is in review."
+                s = s & IIf(Len(stepCode) > 0, " Waiting on " & IIf(stepCode = "SME", "its topic's SMEs", "the " & stepCode) & ".", "") & " It can't be changed while it is in review."
             Case QS_APPROVED
                 s = s & " To change it, use More > Edit as new version."
             Case QS_RETIRED
@@ -912,7 +919,7 @@ Private Sub ShowState()
         End Select
         If m_noRight Then
             tip = Trim$(QuestionWriteProblem(m_id) & " " & tip)   ' why they can't first, before a long reason
-            s = s & " Only an SME can change it."     ' the whole reason is in the tip
+            s = s & " Only its author or an SME on its topic can change it."     ' the whole reason is in the tip
         End If
     End If
     If Not m_readOnly And IsDirty() Then s = s & "  Unsaved changes."

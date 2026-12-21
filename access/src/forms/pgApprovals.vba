@@ -62,6 +62,8 @@ Private Sub Form_Load()
         ShowQuestion 0
         Exit Sub
     End If
+    MoveOnStrandedSMESteps                  ' none left at an SME step no one can act on
+    Me.TimerInterval = 1                    ' its emails go once the page has loaded (Form_Timer)
     ' The Exams page or the Dashboard may ask for an exam or a question to be shown first.
     openQ = Nz(TempVars("ApprovalsQuestionID"), 0)
     TempVars("ApprovalsQuestionID") = Null
@@ -75,6 +77,36 @@ Private Sub Form_Load()
 Err_Handler:
     HandleError "pgApprovals.Form_Load"
 End Sub
+
+' After Form_Load: send the emails the opening sweep (MoveOnStrandedSMESteps)
+' queued, once nothing else is open over the app; until then the timer
+' tries again.
+Private Sub Form_Timer()
+    On Error GoTo Err_Handler
+    If Me.TimerInterval = 0 Then Exit Sub   ' already sent (a tick left over from before)
+    If NoticesShouldWait() Then Me.TimerInterval = 250: Exit Sub
+    SendSweepNotices
+    Exit Sub
+Err_Handler:
+    HandleError "pgApprovals.Form_Timer"
+End Sub
+
+' Send the emails the opening sweep queued, once: from Form_Timer or
+' CanLeave. They went from this person's Outlook though they didn't take the
+' step, so what wasn't sent shows in a toast of its own.
+Private Sub SendSweepNotices()
+    If Me.TimerInterval = 0 Then Exit Sub
+    Me.TimerInterval = 0
+    SendNoticesWithToast "Emails for questions moved on to the DH:"
+End Sub
+
+' The shell asks before it leaves the page (or closes the app): the opening
+' sweep's emails go first if the timer hasn't sent them yet.
+Public Function CanLeave() As Boolean
+    On Error Resume Next                    ' never keeps the person on the page
+    SendSweepNotices
+    CanLeave = True
+End Function
 
 ' ---------------------------------------------------------------------------
 ' Tabs and search (the kit's builders call these)
@@ -263,6 +295,7 @@ End Sub
 ' of a new version retires the version in use, so that one asks first.
 Private Sub ApproveClicked()
     Dim problem As String, done As String, key As Long, ver As Long, oldVer As Variant
+    SendSweepNotices                        ' the opening sweep's emails go first, as their own batch
     If m_qid = 0 Then Exit Sub
     problem = ApproveProblem(m_qid, m_qstep)
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshList m_qid: Exit Sub
@@ -287,6 +320,7 @@ End Sub
 ' Send the shown question back to its author, with the reason dlgReject asks for.
 Private Sub RejectClicked()
     Dim problem As String, ok As Boolean
+    SendSweepNotices                        ' the opening sweep's emails go first, as their own batch
     If m_qid = 0 Then Exit Sub
     problem = ApproveProblem(m_qid, m_qstep)
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshList m_qid: Exit Sub
@@ -304,6 +338,7 @@ End Sub
 ' fails, and Download a copy on the Exams page tries again.
 Private Sub XApproveClicked()
     Dim problem As String, done As String, isFinal As Boolean, note As String, mk As String, nR As Long
+    SendSweepNotices                        ' the opening sweep's emails go first, as their own batch
     If m_xid = 0 Then Exit Sub
     problem = ExamApproveProblem(m_xid, m_xstep, m_xver)
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshXList m_xid: Exit Sub
@@ -340,6 +375,7 @@ End Sub
 ' dlgReject asks for.
 Private Sub XRejectClicked()
     Dim problem As String, ok As Boolean
+    SendSweepNotices                        ' the opening sweep's emails go first, as their own batch
     If m_xid = 0 Then Exit Sub
     problem = ExamApproveProblem(m_xid, m_xstep, m_xver)
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshXList m_xid: Exit Sub
@@ -414,7 +450,13 @@ Private Sub ShowQuestion(ByVal qid As Long)
             m_qstep = Nz(rs!CurrentStepRoleID, 0)
             stepNo = StepNumber(m_qstep)
             problem = ApproveProblem(qid)
-            If Len(problem) > 0 Then s = problem Else s = "Waiting on you as the " & RoleCodeOf(rs!CurrentStepRoleID) & "."
+            If Len(problem) > 0 Then
+                s = problem
+            ElseIf RoleCodeOf(rs!CurrentStepRoleID) = "SME" Then
+                s = "Waiting on your review as an SME on its topic. Approve sends it on to the DH."
+            Else
+                s = "Waiting on you as the " & RoleCodeOf(rs!CurrentStepRoleID) & "."
+            End If
             If Nz(rs!ReplacesQuestionID, 0) <> 0 Then
                 oldVer = DLookup("VersionNo", "tblQuestions", "QuestionID=" & rs!ReplacesQuestionID)
                 If Not IsNull(oldVer) Then s = s & " A new version of v" & oldVer & ", which stays in use until this one's last approval."

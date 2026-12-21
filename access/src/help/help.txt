@@ -17,7 +17,7 @@ Each page and dialog has its topic; a key with a dot is a dialog or a part of it
 The Exam Generator keeps an approved question bank and builds inspection exams from it. Each page in the sidebar is one part of that work.
 
 # Signing in
-Your Windows sign-in finds you in the shared Personnel file, so most days you don't sign in at all. The sidebar shows only the pages your Exam Generator roles use: **My reviews** for SMEs, **Approvals** for the Department Head, XO and Senior Member, and the **Admin** pages for the admin. If you have no role yet, the app says so and names the admin to ask.
+Your Windows sign-in finds you in the shared Personnel file, so most days you don't sign in at all. The sidebar shows only the pages your Exam Generator roles use: **My reviews** for SMEs, **Approvals** for SMEs, the Department Head, XO and Senior Member, and the **Admin** pages for the admin. If you have no role yet, the app says so and names the admin to ask.
 
 # Getting help
 Click **Help** in the sidebar, or press **F1**, to open help for the page you are on. Choose any other topic from the list on the left, or type in the search box to find the topics that mention a word. Press **Enter** in the search box to open the first match.
@@ -74,11 +74,11 @@ Who may swap and sign off is checked again when you click: you must still be an 
 The note under it says whether the overlap rule allows it. At most the admin's share (30% unless changed) of a topic's questions may have been on the exams generated before this one; a swap that would take the topic over that is refused, so pick a question that wasn't given lately, or swap out one that was. A topic already over the limit (the DH agreed to repeats when the exam was generated) can swap one question given lately for another, but can't take in more. The exams generated after this one count it in their own window, so a question one of them holds can't come in when that would take that exam's topic over the rule. **Swap** puts the picked question on the exam. The exam's history records who swapped which question for which; **History** on the **Exams** page shows it.
 
 === approvals | Approvals
-The questions waiting for your approval. Each approver has their own queue: a submitted question goes to the **DH**, then the **XO**, then the **SM**, and shows here while it waits at a step whose role you hold. The longest waiting is at the top. The **Exams** tab does the same for exams; see **Approving an exam**.
+The questions waiting for your approval. Each approver has their own queue: a submitted question goes to the **DH**, then the **XO**, then the **SM**, and shows here while it waits at a step whose role you hold. A question submitted by someone who isn't an SME on its topic goes first to that topic's **SMEs** for review, and shows here for each SME on the topic; once one approves it, it goes to the DH. If the topic has no SME who can review it yet, it goes straight to the DH. If a question is waiting on its topic's SMEs and none of them can review it any more (taken off the topic, or their role or access turned off), the app moves it on to the DH, and its History shows a **Moved on** row. The longest waiting is at the top. The **Exams** tab does the same for exams; see **Approving an exam**.
 
 # Checking a question
 Pick a row to see it on the right:
-- The steps across the top show where it is: **SME** (written and submitted), **DH**, **XO**, **SM**. The ticked steps have approved it, the filled circle is the step it waits at, and the rings are the steps still to come.
+- The steps across the top show where it is: **SME** (written and submitted, or reviewed by its topic's SMEs), **DH**, **XO**, **SM**. The ticked steps have approved it, the filled circle is the step it waits at, and the rings are the steps still to come.
 - Who wrote it, and who submitted it and when.
 - The whole question as submitted: its text, points and portion marking, each part, the answer options with the correct one marked, the reference answers and the references it cites.
 - **History** shows every version and who acted on it, with any reasons given.
@@ -89,12 +89,12 @@ Pick a row to see it on the right:
 - **Reject** sends it back to its author with your reason, which is required. See **Rejecting a question**.
 - Right-click a row for the same actions, and to show it in the question bank.
 
-You can't approve or reject a question you wrote or changed: another holder of the same role has to. One person may hold the DH, XO and SM roles and approve every step. Who may approve is checked again when you click, so a role taken away since you signed in counts at once. If someone else acted on the question first, the app says so and the list shows where it stands now.
+You can't approve or reject a question you wrote or changed: another holder of the same role has to (at the SME step, another SME on its topic). One person may hold the DH, XO and SM roles and approve every step. Who may approve is checked again when you click, so a role taken away since you signed in counts at once. If someone else acted on the question first, the app says so and the list shows where it stands now.
 
 === approvals.reject | Rejecting a question
 **Reject** opens a window that shows who the question goes back to and asks for the reason. The reason is required: say what to change. **Cancel**, or **Esc** from any box, closes it without rejecting.
 
-The question becomes **Rejected** and leaves every approver's queue. Its author sees the reason in the question editor and in the question's **History**. The author, or any SME on its topic, changes it and submits it again, and it starts again at the **DH**. A rejected new version can't be started again from the approved version; change the rejected one instead.
+The question becomes **Rejected** and leaves every approver's queue. Its author sees the reason in the question editor and in the question's **History**. The author, or any SME on its topic, changes it and submits it again, and it starts the chain again: at its topic's SMEs unless the person submitting is one, otherwise at the **DH**. A rejected new version can't be started again from the approved version; change the rejected one instead.
 
 === approvals.exams | Approving an exam
 When the SMEs have signed off every topic of an exam, it goes to the **DH**, then the **XO**, then the **SM**, like a question. It shows on the **Exams** tab while it waits at a step whose role you hold.
@@ -149,7 +149,7 @@ At most the admin's share (30% unless changed) of each topic's questions may hav
 **Generate** can't be used while a topic is **No SME** or **Short**.
 
 === questions | Question bank
-Every question in the bank, and the references they cite. Everyone can look; SMEs write and change questions.
+Every question in the bank, and the references they cite. Everyone can look, and anyone can write a question in any topic.
 
 # Finding a question
 - Type in the **search box** to find questions by their words, their topic or their number (Q12).
@@ -160,8 +160,9 @@ Every question in the bank, and the references they cite. Everyone can look; SME
 # The question on the right
 Pick a row to see the question: its status and who last acted on it, its text, topic, type, difficulty, points, portion marking, parts and references. **History** shows every version and who wrote, changed, submitted, approved or rejected it.
 
-# Writing and changing questions (SMEs)
-- SMEs write questions in the topics the admin made them an SME of (the **Topics** page). Only an SME can change a question: its author, or any SME on its topic. Other SMEs, and an author without the SME role, open it read-only; anyone else sees it only on the right.
+# Writing and changing questions
+- Anyone can write a question in any active topic. Its topic's SMEs (set on the **Topics** page) review it before the DH, unless you are one of them, or the topic has no SME who can review it yet.
+- After it is written, only its author or an SME on its topic can change it. Anyone else opens it read-only.
 - **New question** opens the editor on a blank question.
 - **Edit** (**Open** when you can't change it), or a double-click on the row, opens the question. A draft or a rejected question can be changed; one in review, approved or retired opens read-only.
 - To change an approved question, use **More** > **Edit as new version**. The new version goes through the whole approval again.
@@ -170,15 +171,14 @@ Pick a row to see the question: its status and who last acted on it, its text, t
 
 # Statuses
 - **Draft**: being written. Only drafts and rejected questions can be changed.
-- **In Review**: submitted, waiting on the DH, then the XO, then the senior member.
+- **In Review**: submitted, waiting on its topic's SMEs (when its writer isn't one), then the DH, the XO and the senior member.
 - **Approved**: can be drawn for exams.
 - **Rejected**: sent back with the approver's reason (shown in the editor and in History). Change it and submit it again.
 - **Retired**: replaced by a newer version once that version was approved. It is kept for the record and never drawn.
 
 # References
-The **References** tab lists the documents questions cite, with how many current questions cite each. SMEs and the admin can:
+The **References** tab lists the documents questions cite, with how many current questions cite each. Anyone who writes questions can click **New reference** to add one to the list. SMEs and the admin can also:
 - Correct a reference's title, number or revision and click **Save**. Every question citing it shows the change, so a different document should be a new reference instead.
-- Click **New reference** to add one to the list.
 - Use **More** to turn a reference off (it can't be cited again; questions citing it keep it), or to delete one that no question cites.
 - Click **Show in the question list** to see only the questions citing it. **Show all questions** goes back to all of them.
 
@@ -219,7 +219,7 @@ Commas, quotes, line breaks, numbers like 0800 and text starting with = come bac
 Write a question with its parts, portion markings, answer options and references. Nothing reaches the bank until you click **Save**, so no one else sees a half-written question.
 
 # The question's own fields
-- **Topic**: type part of its name and pick it from the list. The list shows the topics you are an SME of.
+- **Topic**: type part of its name and pick it from the list. The list shows every active topic, including one the admin has just added.
 - **Type**: multiple choice, true/false or short answer. Only multiple choice questions have answer options.
 - **Difficulty** and **Points**. Points go in whole or half points, from 0.5 to 100.
 - **Portion marking**: the question's classification marking. Once a question has parts, it is set from them: the highest part's marking.
@@ -234,7 +234,7 @@ Write a question with its parts, portion markings, answer options and references
 
 # Saving and submitting
 - **Save** (Ctrl+S) checks the question and keeps it as a draft. If something is missing, it says what and takes you to it.
-- **Submit for approval** saves it, checks that it has references and, for multiple choice, at least two options with one correct in each group, then sends it to the department head. You can't change it while it is in review.
+- **Submit for approval** saves it, checks that it has references and, for multiple choice, at least two options with one correct in each group, then sends it on: to its topic's SMEs first unless you're one of them (or it has none who can review it), then the department head. You can't change it while it is in review.
 - If someone else saved the question while you had it open, Save says who and asks before saving over their changes.
 - Leaving with unsaved changes asks whether to save them.
 - If you may not change the question, it opens read-only: the line under the title says so, and **Save** and **Submit for approval** say why when you click them.
@@ -259,7 +259,7 @@ Click **OK** to keep the part in the question. It is saved to the bank with the 
 
 === qedit.reference | Citing a reference
 - **Cite one already listed**: type part of its title or number and pick it from the list. Only references turned on are listed.
-- **Add a new reference**: give its title, number and revision as the document shows them. OK adds it to the shared list at once, so other SMEs can cite it too, even if you don't save the question.
+- **Add a new reference**: give its title, number and revision as the document shows them. OK adds it to the shared list at once, so others can cite it too, even if you don't save the question.
 - **Paragraph**: where in the reference the answer is, such as 3.2.1 or Table 4. It is optional.
 
 To cite a different reference, remove the citation and cite the other one.
@@ -280,7 +280,7 @@ A topic where one reference gives 80% or more of the questions given (with 5 que
 **Print** and **Export** take the topics table.
 
 === topics | Admin: Topics
-Topics are the subjects questions are written in. Each has a number of questions it starts with on a template, and the SMEs who review its questions and exams.
+Topics are the subjects questions are written in. Each has a number of questions it starts with on a template, and the SMEs who review its questions and exams. Anyone can write a question in a topic as soon as it is added; until it has an SME, its questions go straight to the DH.
 
 # The list
 Each row shows the topic, its SMEs, how many **approved** questions it has, and its status:
@@ -332,7 +332,7 @@ Type part of a name in the box, pick the person and click **Add person**. Only p
 Click a person in the list, then flip their switches on the right. Each switch saves as soon as you flip it.
 - **Can use the Exam Generator**: off stops them signing in to this app.
 - **Exam Generator admin**: the Admin pages.
-- **Subject matter expert (SME)**: writes questions and reviews the topics they are an SME of (set on the **Topics** page).
+- **Subject matter expert (SME)**: reviews the questions others write in the topics they are an SME of, and those topics on exams (set on the **Topics** page). Anyone can write questions.
 - **Department head**, **Executive officer** and **Senior member**: approve questions and exams at their step.
 
 Nobody can turn off their own access or their own admin, and the app always keeps one admin. Taking SME away from someone who is an SME of topics takes them off those topics too, once you agree.

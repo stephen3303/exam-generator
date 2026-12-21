@@ -235,7 +235,13 @@ End Sub
 ' A switch saved: the list's row, the route cards, and, when it was the
 ' signed-in person, their own roles and sidebar.
 Private Sub Changed()
-    Dim problem As String
+    Dim problem As String, moved As Long
+    StartNotices                            ' the toast reports this change's emails only
+    moved = MoveOnStrandedSMESteps()        ' questions this left waiting on no SME go on to the DH
+    If moved > 0 Then
+        SendQueuedNotices                   ' the DH's emails, at once
+        KitToast WithNoticeNote(Mid$(MovedOnNote(moved), 2)), "info"
+    End If
     RefreshList m_pid
     ShowRoute
     If m_pid = SignedInPersonID() Then

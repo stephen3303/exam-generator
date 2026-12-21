@@ -50,7 +50,7 @@ Private Sub Form_Load()
         Exit Sub
     End If
     m_canRef = HasRole("SME") Or IsExamAdmin()
-    SetEnabled Me.btnNew, HasRole("SME")
+    SetEnabled Me.btnNew, True                 ' anyone may write a question, in any topic
     ChipOn Me, "chip", 0
     RefreshRefs 0
     RefreshList Nz(TempVars("BankQuestionID"), 0)
@@ -266,7 +266,7 @@ Public Sub GridClick(ByVal grid As String, ByVal dbl As Boolean)
         Case "sfList"
             id = Nz(Me.sfList.Form.txtSel, 0)
             ShowQuestion id
-            If dbl And id <> 0 Then If HasRole("SME") Or IsOwnQuestion(id) Then EditQuestion id, False
+            If dbl And id <> 0 Then EditQuestion id, False   ' read only unless they may change it
         Case "sfRefs"
             id = Nz(Me.sfRefs.Form.txtSel, 0)
             If id = m_rid Then Exit Sub
@@ -351,14 +351,14 @@ End Sub
 Private Sub NewClicked()
     If Not DataLinked() Then Exit Sub
     If m_tab = "r" Then
-        If Not m_canRef Then Exit Sub
+        If Not CanWriteQuestion(0) Then Exit Sub
         If Not RefLeaveOK() Then Exit Sub
         If RunDialog("dlgReference", "mode=new") Then
             RefreshRefs Nz(TempVars("RefID"), 0)
-            KitToast "Reference added. SMEs can cite it now.", "success"
+            KitToast "Reference added. Anyone writing a question can cite it now.", "success"
         End If
-    ElseIf HasRole("SME") Then
-        EditQuestion 0, False
+    Else
+        EditQuestion 0, False                   ' anyone may write one, in any topic
     End If
 End Sub
 
@@ -371,15 +371,14 @@ End Sub
 
 ' The shown question's actions (More, or a right-click on its row).
 Private Sub QuestionActions(ByVal atPointer As Boolean)
-    Dim sme As Boolean, canEdit As Boolean, st As String, canNew As Boolean, canDel As Boolean, a(5) As String, k As String
+    Dim canEdit As Boolean, st As String, canNew As Boolean, canDel As Boolean, a(5) As String, k As String
     Dim problem As String, shown As Long, nm As String
     If m_qid = 0 Then Exit Sub
-    sme = HasRole("SME")
     st = QStatusName(Nz(DLookup("StatusID", "tblQuestions", "QuestionID=" & m_qid), 0))
-    If sme Then canEdit = CanWriteQuestion(m_qid)   ' its author or an SME on its topic
+    canEdit = CanWriteQuestion(m_qid)               ' its author or an SME on its topic
     canNew = canEdit And Len(NewVersionProblem(m_qid)) = 0
     canDel = canEdit And Len(DeleteProblem(m_qid)) = 0
-    a(0) = IIf(sme Or IsOwnQuestion(m_qid), "", "~") & "open|" & IIf(StatusEditable(st) And canEdit, "Edit", "Open") & "|E70F"
+    a(0) = "open|" & IIf(StatusEditable(st) And canEdit, "Edit", "Open") & "|E70F"
     a(1) = IIf(canNew, "", "~") & "newver|Edit as new version|E8C8"
     a(2) = "hist|History|E81C"
     a(3) = "copy|Copy question text|E8C8"
@@ -520,7 +519,7 @@ End Function
 
 ' Show question qid on the right (0: the hint instead).
 Private Sub ShowQuestion(ByVal qid As Long)
-    Dim rs As DAO.Recordset, isOpen As Boolean, nm As Variant, st As String, s As String, last As Long, sme As Boolean
+    Dim rs As DAO.Recordset, isOpen As Boolean, nm As Variant, st As String, s As String, last As Long
     m_qid = qid
     isOpen = (qid <> 0)
     If isOpen Then
@@ -536,7 +535,7 @@ Private Sub ShowQuestion(ByVal qid As Long)
             st = QStatusName(Nz(rs!StatusID, 0))
             Me.lblQRef.Caption = QuestionRef(rs!QuestionKey, rs!VersionNo)
             s = st
-            If st = QS_REVIEW And Not IsNull(rs!RoleCode) Then s = s & ", waiting on the " & rs!RoleCode
+            If st = QS_REVIEW And Not IsNull(rs!RoleCode) Then s = s & ", waiting on " & IIf(rs!RoleCode = "SME", "its topic's SMEs", "the " & rs!RoleCode)
             last = Nz(DMax("AuditID", "tblAuditTrail", "ItemType='" & ITEM_QUESTION & "' AND ItemID=" & qid), 0)
             If last <> 0 Then s = s & ". " & DLookup("ActionType", "tblAuditTrail", "AuditID=" & last) & " by " & AuditWho(last)
             Me.lblQState.Caption = s & "."
@@ -548,9 +547,8 @@ Private Sub ShowQuestion(ByVal qid As Long)
             Me.lblQMark.Caption = Nz(rs!Marking, "")
             Me.lblQParts.Caption = PartsText(qid)
             Me.lblQRefs.Caption = RefsText(qid)
-            sme = HasRole("SME")
-            Me.btnOpen.Caption = IIf(StatusEditable(st) And sme, IIf(CanWriteQuestion(qid), "Edit", "Open"), "Open")
-            SetEnabled Me.btnOpen, sme Or IsOwnQuestion(qid)   ' its author opens it read only without the SME role
+            Me.btnOpen.Caption = IIf(StatusEditable(st) And CanWriteQuestion(qid), "Edit", "Open")
+            SetEnabled Me.btnOpen, True                ' anyone opens it; read only unless they may change it
             SetEnabled Me.btnMore, True
         End If
         rs.Close
@@ -793,7 +791,7 @@ Private Sub ShowGroup()
     Next
     Me.btnNew.Caption = IIf(onQ, "New question", "New reference")
     Me.btnNew.ControlTipText = IIf(onQ, "New question (Ctrl+N)", "Add a reference to the shared list (Ctrl+N)")
-    If DataLinked() Then SetEnabled Me.btnNew, IIf(onQ, HasRole("SME"), m_canRef)
+    If DataLinked() Then SetEnabled Me.btnNew, IIf(onQ, True, CanWriteQuestion(0))   ' a new reference: anyone who may write
     SetVisible Me.lnkAllQs, onQ And m_refFilter <> 0
     If onQ Then
         ShowEmpty Me, "emptyRefs", False
