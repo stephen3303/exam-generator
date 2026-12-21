@@ -13,7 +13,7 @@ Option Explicit
 '
 ' The document holds a cover page, then the questions in the exam's order,
 ' numbered, each part and answer option indented under its question (and a
-' "True    False" line under a true/false statement), with points and
+' "Circle one: True False" line under a true/false statement), with points and
 ' portion markings. It never holds an answer: no correct option,
 ' no reference answer. No topic headings either, so every line on the
 ' question pages is a marked portion.
