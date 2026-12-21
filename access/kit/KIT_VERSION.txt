@@ -27,3 +27,7 @@ the kit has its own fix, when updating):
 - modules/modGridCols.bas: CheckFitGrid refuses a table GridPlaceFill
   places (its Tag holds "|fill="), as its row background is no longer
   anchored either (EG list columns).
+- forms/dlgToast.vba: a message longer than 3 lines grows the toast (up to
+  8 lines) and holds 1.5 s longer per extra line, instead of cutting the
+  text at 3 lines; modKitUI.KitToast's comment says so (EG 1.1.0 release
+  check 5: an "emails weren't sent" note was cut off).
