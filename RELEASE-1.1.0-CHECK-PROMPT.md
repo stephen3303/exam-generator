@@ -1,6 +1,6 @@
 # Check on VREVIEW-03: full release build check for Exam Generator 1.1.0
 
-A session on VREVIEW-03 (it has Word and Outlook with a mail profile) fetches this file's branch and follows everything below the line. Run it when VM 3 is not busy with SABER or MG work.
+A session on VREVIEW-03 fetches this file's branch and follows everything below the line. Run it when VM 3 is not busy with SABER or MG work.
 
 ---
 
@@ -13,7 +13,7 @@ You are testing the release build of the Exam Generator 1.1.0, a Microsoft Acces
 If the build prints a compile error, or Access shows a compile or VBA error dialog at any point, stop there. Report the exact text and the step you were on, and do nothing further.
 
 ## 0. Before you start
-- Access, Word and Outlook (desktop, Microsoft 365) must be installed, with an Outlook mail profile.
+- Access and Word (desktop, Microsoft 365) must be installed. No Outlook tests run on the VMs: leave emails off throughout.
 - Close every Access and Word window. In Task Manager, end any leftover `MSACCESS.EXE` and `WINWORD.EXE`.
 
 ## 1. Get the code
@@ -69,7 +69,7 @@ Run every item in `review\functional-checks.md`, 1 to 14, as that file says. Not
 - Item 1 builds the old data file in a worktree (`git worktree add ..\eg-v1 53aec40`); open it with this build's `.accde`.
 - Item 7 is covered by parts 2 and 3 here, plus the page walk in part 5.
 - Item 14 repeats the PR 24 check; the seed already holds the topic Rules of the Road with no SMEs.
-- Turn emails on only for items 4, 6 and 9 to 14 that need them, and send only to the made-up people's addresses the seed made. Turn them off again after.
+- No Outlook tests on the VMs. Skip item 4 (Outlook) and item 6 (page timers' emails) whole, and in items 9 to 14 skip only the parts about an email; keep emails off. Mark those parts "skipped, no Outlook on the VMs": they are not failures.
 
 ## 5. Every page, every role (visual QA)
 Follow `review\qa-visual-review-prompt.md`, with these limits so it finishes:
@@ -83,7 +83,7 @@ Follow `review\qa-visual-review-prompt.md`, with these limits so it finishes:
 Severity as the QA prompt says. Any Blocker or Major is a FAIL of the release check.
 
 ## 6. Error log
-As the owner, open **Admin: Logs**, the Error log tab, and copy every row there at the end. It should be empty, apart from rows an item above caused on purpose (for example the refused Outlook send); name the item for each such row.
+As the owner, open **Admin: Logs**, the Error log tab, and copy every row there at the end. It should be empty, apart from rows an item above caused on purpose; name the item for each such row.
 
 ## 7. Report
 Write `review/reports/release-1.1.0-<date>.md` with:
