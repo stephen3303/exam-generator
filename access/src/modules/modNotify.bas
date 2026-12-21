@@ -50,6 +50,7 @@ Private Const TEST_FOOTER As String = "You get this one because you asked for a 
 Private Const NOTE_SEND As String = "An email notice couldn't be sent, so check Outlook on this computer; it still shows in the app."
 Private Const NOTE_OUTBOX As String = "Outlook was closed, so the emails may wait in your Outbox until you open it."
 Private Const NOTE_OUTBOX_ONE As String = "Outlook was closed, so the email may wait in your Outbox until you open it."
+Private Const NOTE_TOAST_MS As Long = 8000     ' how long a toast that says emails weren't sent stays up
 
 Private m_note As String        ' why the last notices weren't all sent ("" when they were)
 Private m_queue As Collection   ' the emails waiting for SendQueuedNotices: Array(person id, address, subject, body)
@@ -238,6 +239,20 @@ Public Function WithNoticeNote(ByVal s As String) As String
     WithNoticeNote = s & IIf(Len(n) > 0, " " & n, "")
 End Function
 
+' Show s in a toast of kind vrnt, with TakeNoticeNote's sentence after it, if
+' any. That sentence says some emails weren't sent or may wait, so with it the
+' toast is a warning and stays up longer, as SendNoticesWithToast's does,
+' rather than passing for a plain success. Never raises (KitToast doesn't).
+Public Sub ToastWithNotice(ByVal s As String, Optional ByVal vrnt As String = "success")
+    Dim n As String
+    n = TakeNoticeNote()
+    If Len(n) > 0 Then
+        KitToast s & " " & n, "warning", NOTE_TOAST_MS
+    Else
+        KitToast s, vrnt
+    End If
+End Sub
+
 ' Send the queue now and show its note, if there is one, in a toast of its
 ' own after lead: for a path with no toast to carry it (an action's error
 ' handler, a page's opening sweep). The note says something went wrong or
@@ -247,7 +262,7 @@ Public Sub SendNoticesWithToast(Optional ByVal lead As String = "")
     On Error Resume Next
     SendQueuedNotices
     n = TakeNoticeNote()
-    If Len(n) > 0 Then KitToast IIf(Len(lead) > 0, lead & " ", "") & n, "warning", 8000
+    If Len(n) > 0 Then KitToast IIf(Len(lead) > 0, lead & " ", "") & n, "warning", NOTE_TOAST_MS
 End Sub
 
 ' True while something is open over the app (a dialog, a menu, a busy

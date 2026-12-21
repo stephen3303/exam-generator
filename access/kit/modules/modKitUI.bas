@@ -1598,13 +1598,14 @@ Public Sub SetKitMsgAnswer(ByVal answer As Long)
 End Sub
 
 ' A message that doesn't interrupt: the toast (dlgToast, built by BuildToast)
-' shows msg in the bottom-right corner of frmMain for ms milliseconds, then
-' fades and closes. It never takes the focus, so use it to confirm something
-' the user just did ("Saved"); anything they must read or answer belongs in
-' KitMsgBox. vrnt picks the icon and accent color: "success", "info" (the
-' default), "warning" or "destructive". A toast while one is showing
-' replaces it. Keep the message short: past 3 lines the toast grows (to 8
-' at most) and holds 1.5 s longer for each extra line.
+' shows msg in the bottom-right corner of frmMain, above a page's bottom row
+' of buttons, for ms milliseconds, then fades and closes. It never takes the
+' focus, so use it to confirm something the user just did ("Saved");
+' anything they must read or answer belongs in KitMsgBox. vrnt picks the
+' icon and accent color: "success", "info" (the default), "warning" or
+' "destructive". A toast while one is showing replaces it. Keep the
+' message short: past 3 lines the toast grows (to 8 at most) and holds
+' 1.5 s longer for each extra line.
 ' If the toast can't open (not built yet), the message goes to the status
 ' bar and the failure is logged, never shown.
 Public Function KitToast(ByVal msg As String, Optional ByVal vrnt As String = "info", Optional ByVal ms As Long = 3000)

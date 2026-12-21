@@ -112,6 +112,7 @@ Public Function AppStartUp() As Boolean
     SplashStatus "Loading your roles" & ChrW(8230)
     problem = LoadRoles()
     If Len(problem) > 0 Then
+        HideShellPages                      ' the message shows over the shell: no pages behind it
         KitMsgBox problem, vbExclamation, APP_NAME
         Exit Function
     End If
@@ -150,6 +151,23 @@ Private Sub SyncHelp()
     Exit Sub
 Fail:
     LogError "modSignIn.SyncHelp"
+End Sub
+
+' Hide every page of the sidebar, for a person who can't use the app (no
+' role, access turned off): the message saying why shows over the shell,
+' which shouldn't list pages they can't open behind it. Help and My settings
+' are links, not pages, and stay. Only looks, so a failure is logged.
+Private Sub HideShellPages()
+    Dim frm As Form, it As Variant
+    On Error GoTo Fail
+    If Not IsFormOpen(SHELL_FORM) Then Exit Sub
+    Set frm = Forms(SHELL_FORM)
+    For Each it In ShellItems(frm)
+        If it(4) = "page" Then ShellShowItem frm, CStr(it(0)), False
+    Next
+    Exit Sub
+Fail:
+    LogError "modSignIn.HideShellPages"
 End Sub
 
 ' Hide the sidebar pages the signed-in person can't use (PageAllowed).
