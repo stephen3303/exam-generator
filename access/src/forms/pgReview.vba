@@ -334,9 +334,9 @@ Private Sub ShowTask(ByVal taskId As Long)
                     s = "Check each question and swap any that aren't right, then sign off. One sign-off completes the topic for all its SMEs."
                 Else
                     s = ""
-                    If replaced > 0 Then s = replaced & " of them " & IIf(replaced = 1, "has a newer version or was", "have a newer version or were") & _
+                    If replaced > 0 Then s = replaced & IIf(replaced = 1, " question has a newer version or was", " questions have a newer version or were") & _
                         " retired since the draw. Swap " & IIf(replaced = 1, "it", "them") & " (Swap lists the newer version) before you sign off."
-                    If given > 0 Then s = s & IIf(Len(s) > 0, " ", "") & given & " " & IIf(given = 1, "was", "were") & _
+                    If given > 0 Then s = s & IIf(Len(s) > 0, " ", "") & given & IIf(given = 1, " question was", " questions were") & _
                         " on an exam generated before this one; the overlap rule allows " & RepeatsAllowed(n) & "."
                 End If
                 rj = ExamRejectionText(rs!ExamID)    ' sent back by an approver: why, first, then the counts
