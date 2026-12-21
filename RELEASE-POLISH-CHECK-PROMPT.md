@@ -26,7 +26,7 @@ git clone -b claude/eg-release-polish-1797856437 https://github.com/stephen3303/
 cd $HOME\eg-polish-test\access
 git log --oneline -1
 ```
-If the folder already exists, use `git fetch origin`, `git switch claude/eg-release-polish-1797856437` and `git reset --hard origin/claude/eg-release-polish-1797856437` in it instead. `git log` should print commit `3d922ba`, or a later one on that branch; record what it prints.
+If the folder already exists, use `git fetch origin`, `git switch claude/eg-release-polish-1797856437` and `git reset --hard origin/claude/eg-release-polish-1797856437` in it instead. `git log` should print commit `ae965ae` (PR 26 with main merged in), or a later one on that branch; record what it prints.
 
 ## 2. Build a fresh data file, seed it, build the app
 ```powershell
