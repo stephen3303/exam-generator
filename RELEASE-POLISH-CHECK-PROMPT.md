@@ -1,6 +1,6 @@
-# Check on VREVIEW-03: PR 26 (the 1.1.0 release check's small fixes)
+# Check on VREVIEW-03: PR 26 (fixes for the 1.1.0 release check's findings)
 
-A session on VREVIEW-03 fetches this file's branch and follows everything below the line. Run it when VM 3 is not busy with SABER or MG work. It is short: only the pages PR 26 changed. No Outlook steps: keep emails off throughout.
+A session on VREVIEW-03 fetches this file's branch and follows everything below the line. Run it when VM 3 is not busy with SABER or MG work. It covers only what PR 26 changed, including three shared kit changes (wrapped table cells, toast position, pick lists). No Outlook steps: keep emails off throughout.
 
 ---
 
@@ -17,7 +17,7 @@ If the build prints a compile error, or Access shows a compile or VBA error dial
 - Close every Access and Word window. In Task Manager, end any leftover `MSACCESS.EXE` and `WINWORD.EXE`.
 
 ## 1. Get the code
-Test branch `claude/eg-release-polish-1797856437` (PR 26) as it is. It is `main` with small fixes for what the 1.1.0 release check found. Run this Access edition only on the fresh data file made below, never on the web app's data file in `Database Files`.
+Test branch `claude/eg-release-polish-1797856437` (PR 26) as it is. It is `main` (1.1.0) with fixes for the 17 small findings of the 1.1.0 release check. Run this Access edition only on the fresh data file made below, never on the web app's data file in `Database Files`.
 
 In PowerShell:
 ```powershell
@@ -26,7 +26,7 @@ git clone -b claude/eg-release-polish-1797856437 https://github.com/stephen3303/
 cd $HOME\eg-polish-test\access
 git log --oneline -1
 ```
-If the folder already exists, use `git fetch origin`, `git switch claude/eg-release-polish-1797856437` and `git reset --hard origin/claude/eg-release-polish-1797856437` in it instead. `git log` should print commit `ae965ae` (PR 26 with main merged in), or a later one on that branch; record what it prints.
+If the folder already exists, use `git fetch origin`, `git switch claude/eg-release-polish-1797856437` and `git reset --hard origin/claude/eg-release-polish-1797856437` in it instead. `git log` should print commit `01114db`, or a later one on that branch; record what it prints.
 
 ## 2. Build a fresh data file, seed it, build the app
 ```powershell
@@ -54,30 +54,39 @@ Set-ItemProperty $key -Name Path -Value ((Resolve-Path .\build).Path + '\')
 Set-ItemProperty $key -Name AllowSubfolders -Value 1 -Type DWord
 Start-Process .\build\ExamGenerator.accdb
 ```
-Maximize the Access window (1920 wide) unless an item says otherwise.
 
 ## 3. Items
+Maximize the Access window (1920 wide) unless an item says 1260: for 1260, restore the window and size it 1260 x 1150.
+
 1. **Question editor.** As the owner, Question bank, **New question**.
-   - With Type on **True/False**, **Add option** and the part box beside it should be disabled. Switch Type to **Multiple choice**: both should become enabled. Switch back to True/False: disabled again. Screenshot both states.
-   - With everything else empty, press **Submit**. The message should start with a capital letter: "The new question can't be submitted yet:". Copy its exact text. Close the editor without saving.
-2. **Word copy, true/false.** As the owner, on **Exams**, pick an approved exam (E1 to E4) and use **Download a copy**. Open the Word file and find a true/false question (a statement with no lettered options, for example about water on an electrical fire or a watertight door). Under it there should be a line "Circle one:    True    False", indented like options, and the page's marking should still cover it. No answer may show anywhere. Try the approved exams until one holds a true/false question; say which. Screenshot the question in Word. Close Word.
-3. **Approvals detail.** As the owner, open **Approvals**, Questions tab, and pick a question that has been submitted. Under its number:
-   - the first line reads "Written by <name>.";
-   - the second line reads "Submitted by <name> at hh:nn on d mmm.";
-   - nothing is cut off at the right or the bottom, and the line below ("Waiting on ...") does not overlap them. Hover the text: the tooltip holds the whole sentence on one line.
-   Check this at 1920 and with the window restored to 1260 wide. Screenshot both.
-4. **Avatar initials.** Wherever an avatar (initials in a circle) shows for **Alex Chen** (`achen`, listed as "Chen, Alex (LT)"), for example on Approvals for a question achen wrote, or in the sidebar while signed in as achen, it should read **AC**, not "C(". Record each place you saw it and what it read. Screenshot one.
-5. **My reviews.** Sign in as `achen`. Open **My reviews**, the Open chip.
-   - The **Exam for** column: a long name wraps onto a second line instead of being cut. Screenshot the list.
-   - Pick a topic of an exam with nothing signed off yet (E13 if listed). In its questions, pick one and use **Swap**; in the swap list pick a question whose note says it was given lately, if any, and swap. The swapped row's **Note** pill should read "Swapped" or "Swapped, given lately" in full, with no letters cut at either end. Screenshot it.
-   - With at least three topics in the Open list, pick one in the middle and **Sign off**. After the toast, the topic that was just below it should be picked, not the first row. Then pick the last topic in the list and sign it off: the one above it should be picked. Record which rows were picked. If fewer than three are listed, say so and do what the list allows.
-6. **Error log.** As the owner, open **Admin: Logs**, the Error log tab, and copy every row there. It should be empty.
+   - With Type on **True/False**, **Add option** and the part box beside it should be disabled. Switch Type to **Multiple choice**: both enabled. Back to True/False: disabled. Screenshot both states.
+   - Click into **Topic**, type part of a topic name, and **click** a suggestion with the mouse: it should be picked (the box shows it, the list closes).
+   - With everything else empty, press **Submit**. The message should start "The new question can't be submitted yet:". Copy its exact text. Close without saving.
+2. **Word copy, true/false.** On **Exams**, pick an approved exam (E1 to E4) and use **Download a copy**. Watch the success toast: it should sit above the **Download a copy** and **History** buttons, not over them; screenshot it. Open the Word file, find a true/false question (a statement with no lettered options) and check the line "Circle one:    True    False" under it, indented like options, covered by the page's marking. No answer may show. Try the approved exams until one has a true/false question; say which. Close Word.
+3. **Wrapped table cells.** Screenshot each at 1920 and at 1260: Approvals (Questions tab, 2 lines a row), Approvals (Exams tab), Question bank (3 lines a row; also with "the" typed in its search box), Exams (3 lines a row), My reviews as achen (2 lines a row). In every wrapped cell, no tops of an extra line may show under the last line, and the last line's descenders (g, y, p, commas) must not be cut. Note any row that fails.
+4. **Approvals detail and avatars.** As the owner, Approvals, Questions tab, pick a submitted question. The first line reads "Written by <name>."; the second "Submitted by <name> at hh:nn on d mmm."; nothing cut or overlapped, at 1920 and 1260; the tooltip holds the whole sentence. Wherever an avatar shows for Alex Chen ("Chen, Alex (LT)"), it reads **AC**, not "C(". Record each place. Screenshot one.
+5. **One approval per press.** The owner holds DH, XO and SM.
+   - Questions tab: pick a question waiting at the **DH** step and **double-click** Approve. Only the DH step may be approved: the question should now wait at the XO step (check its stepper or History). Wait 2 seconds, press Approve once: the XO step is approved.
+   - Exams tab: the same with an exam waiting at the DH step (E5 if listed).
+   - Record what each double-click did.
+6. **Pick lists by mouse.** As the owner, **Admin: Topics**, pick a topic, add an SME: type part of a name and **click** a suggestion with the mouse. It should be picked, the list closes, and Add works (then take that SME off again). Do the same on **Admin: People** wherever a name is picked from a suggestion list. Down and Enter should still pick too.
+7. **My reviews.** Sign in as `achen`, **My reviews**, Open chip.
+   - The **Exam for** column wraps a long name onto a second line instead of cutting it.
+   - Pick a topic of an exam with nothing signed off (E13 if listed). Open **Swap**: its subtitle wraps onto a second line, nothing clipped or overlapping, buttons visible. Swap a question for one marked as given lately if there is one. The swapped row's **Note** pill reads "Swapped" or "Swapped, given lately" in full.
+   - The info box above the questions shows its whole text (hover it: the tooltip holds all of it). Screenshot it.
+   - **Replaced question:** if a topic's info box says a question has a newer version, press **Sign off** on it: the refusal must come before any "can't be undone" question. If no topic shows one, make one: as the owner, on Question bank, take one of that topic's questions in E13, use More > Edit as new version, submit it and approve it at each step; then as achen try Sign off on that E13 topic. Record the messages in order.
+   - With at least three topics in the Open list, sign off one in the middle: the topic just below it should be picked after the toast, not the first row. Sign off the last one: the one above it is picked. Record which rows were picked.
+8. **Dashboard.** Sign in as someone with nothing waiting (for example `jpatel` after item 7, or anyone whose Dashboard says nothing is waiting): the **Open** button is hidden. As the owner, with items waiting, Open shows and works.
+9. **Access turned off.** Sign in as `rford` (seeded with Exam Generator access off). Behind the message that access is off, the sidebar shows no pages (Help and My settings at most). Screenshot it. The app then closes; start it again for the next item.
+10. **Error log.** As the owner, open **Admin: Logs**, the Error log tab, and copy every row. It should be empty.
+
+No email steps: if a toast about emails that weren't sent appears on its own, record whether it was amber (warning) and stayed about 8 seconds; otherwise skip it.
 
 ## 4. Report
-Write `review/reports/polish-check-<date>.md` with the VM's name, the commit tested, the output of the commands in part 2, a PASS/FAIL table for items 1 to 6 with notes, every message's exact text, and the Error log rows. Put screenshots in `review/reports/screenshots/polish-check-<date>/`.
+Write `review/reports/polish-check-<date>.md` with the VM's name, the commit tested, the output of the commands in part 2, a PASS/FAIL table for items 1 to 10 with notes, every message's exact text, and the Error log rows. Put screenshots in `review/reports/screenshots/polish-check-<date>/`.
 
 Commit only the report folder's new files on a new branch `review/<date>-polish-check`, and push that branch. Do not open a pull request. Do not merge it.
 
 Name "Access check for PR 26 (release check fixes)" in the report and the commit message. If this session has a Linear tool, file each FAIL as its own Bug issue with the fields AGENTS.md lists (title starting `[Cloud] EG:`); otherwise put those fields in the report under "Linear issues to file". Change no existing issue.
 
-End with a two-line summary: did it build and seed; did items 1 to 6 pass.
+End with a two-line summary: did it build and seed; did items 1 to 10 pass.
