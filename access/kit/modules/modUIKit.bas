@@ -1181,9 +1181,21 @@ End Function
 
 ' Initials for name v: the first letters of its first and last words ("ETN1
 ' Rivera" is ER), the first letter of a one-word name, "" for an empty one.
+' Text in brackets is left out and "Last, First" is read as "First Last", so
+' "Chen, Alex (LT)" is AC, not C(.
 Public Function AvatarInitials(ByVal v As Variant) As String
-    Dim w() As String, s As String
+    Dim w() As String, s As String, i As Long, j As Long
     s = Trim$(Nz(v, ""))
+    i = InStr(s, "(")
+    Do While i > 0
+        j = InStr(i, s, ")")
+        If j = 0 Then j = Len(s)
+        s = Left$(s, i - 1) & " " & Mid$(s, j + 1)
+        i = InStr(s, "(")
+    Loop
+    i = InStr(s, ",")
+    If i > 0 Then s = Mid$(s, i + 1) & " " & Left$(s, i - 1)
+    s = Trim$(Replace(s, ",", " "))
     Do While InStr(s, "  ") > 0
         s = Replace(s, "  ", " ")
     Loop

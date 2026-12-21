@@ -771,7 +771,7 @@ Private Sub SaveClicked()
     Dim wasNew As Boolean, oldVer As Long
     If m_noRight Then SayNoRight: Exit Sub
     If m_readOnly Then
-        KitMsgBox Called() & " is " & LCase$(m_status) & ", so it can't be changed." & _
+        KitMsgBox CalledFirst() & " is " & LCase$(m_status) & ", so it can't be changed." & _
             IIf(m_status = QS_APPROVED, " To change it, use More > Edit as new version.", ""), vbInformation, MSG_TITLE
         Exit Sub
     End If
@@ -796,7 +796,7 @@ Private Function SaveNow(ByVal forSubmit As Boolean) As Boolean
     typeName = TypeOfKey(SegmentValue(Me, "segType"))
     problems = QuestionProblems(Me.txtTopicKey, typeName, Me.cboDiff, Me.txtPoints, Me.cboMark, Me.txtText, forSubmit)
     If Len(problems) > 0 Then
-        KitMsgBox Called() & " can't be " & IIf(forSubmit, "submitted", "saved") & " yet:" & vbCrLf & vbCrLf & _
+        KitMsgBox CalledFirst() & " can't be " & IIf(forSubmit, "submitted", "saved") & " yet:" & vbCrLf & vbCrLf & _
             ChrW(&H2022) & " " & Replace(problems, vbCrLf, vbCrLf & ChrW(&H2022) & " "), vbExclamation, MSG_TITLE
         GoToProblem Split(problems, vbCrLf)(0)
         Exit Function
@@ -880,6 +880,12 @@ Private Function Called() As String
     If m_key = 0 Then Called = "the new question" Else Called = QuestionRef(m_key, m_ver)
 End Function
 
+' Called() to start a sentence: "The new question can't be submitted yet".
+Private Function CalledFirst() As String
+    CalledFirst = Called()
+    CalledFirst = UCase$(Left$(CalledFirst, 1)) & Mid$(CalledFirst, 2)
+End Function
+
 ' The page's own fields as one string, to tell whether they changed.
 Private Function Snapshot() As String
     Snapshot = Nz(Me.txtTopicKey, "") & "|" & SegmentValue(Me, "segType") & "|" & Nz(Me.cboDiff, "") & "|" & _
@@ -940,9 +946,10 @@ Private Sub ApplyReadOnly()
     For Each nm In Array("btnSave", "btnSubmit")
         SetEnabled Me.Controls(nm), Not ro Or m_noRight
     Next
-    For Each nm In Array("btnAddPart", "btnAddOption", "btnAddRef", "cboOptPart")
+    For Each nm In Array("btnAddPart", "btnAddRef")
         SetEnabled Me.Controls(nm), Not ro
     Next
+    ShowAddOption
     ShowRowState
 End Sub
 
@@ -1028,9 +1035,19 @@ Private Sub RefreshOptions(ByVal id As Long)
     ShowRowState
 End Sub
 
+' Add option and its part box: only a multiple choice question that can be
+' changed has options to add.
+Private Sub ShowAddOption()
+    Dim ok As Boolean
+    ok = Not m_readOnly And SegmentValue(Me, "segType") = "mc"
+    SetEnabled Me.btnAddOption, ok
+    SetEnabled Me.cboOptPart, ok
+End Sub
+
 ' The line over the options: what the submission rules still want of them.
 Private Sub ShowOptionsLine()
     Dim lines As Variant, ln As Variant, first As String, more As Long
+    ShowAddOption
     If SegmentValue(Me, "segType") <> "mc" Then
         ShowAlert Me, "alOptions", "Only multiple choice questions have answer options. Put a true/false or short answer " & _
             "question's answer on the Reference answer tab.", "info"

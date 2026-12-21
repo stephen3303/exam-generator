@@ -27,3 +27,6 @@ the kit has its own fix, when updating):
 - modules/modGridCols.bas: CheckFitGrid refuses a table GridPlaceFill
   places (its Tag holds "|fill="), as its row background is no longer
   anchored either (EG list columns).
+- modules/modUIKit.bas: AvatarInitials leaves out text in brackets and reads
+  "Last, First" as "First Last", so "Chen, Alex (LT)" gives AC, not C(
+  (EG 1.1.0 release check).

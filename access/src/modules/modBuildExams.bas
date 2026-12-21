@@ -22,7 +22,7 @@ End Function
 
 ' Every grid the exam pages and dialogs show, before the forms that host them.
 Public Sub BuildExamGrids()
-    BuildGrid "subGridReviews", ReviewCols(), REV_LIST_W - px(32)
+    BuildGrid "subGridReviews", ReviewCols(), REV_LIST_W - px(32), 2
     BuildGrid "subGridExamQs", ExamQCols(), RevDetailW() - px(32)
     BuildGrid "subGridPlan", PlanCols(), px(580)
     BuildGrid "subGridSwap", SwapCols(), px(680)
@@ -32,12 +32,14 @@ End Sub
 
 ' "field|caption|width px|options[|sort field]"
 Private Function ReviewCols() As Variant
-    ReviewCols = Array("exam|Exam for|132|bs", "TopicName|Topic|108|s", "since_txt|Since|72|m|CreatedOn", "status|Status|96|p")
+    ' Two lines a row: a long "Exam for" wraps rather than being cut.
+    ReviewCols = Array("exam|Exam for|132|bws", "TopicName|Topic|108|s", "since_txt|Since|72|m|CreatedOn", "status|Status|96|p")
 End Function
 
 Private Function ExamQCols() As Variant
-    ' The note's pill can read "Swapped, given lately"; it is the last column, so it takes the rest of the width.
-    ExamQCols = Array("ref|#|60|m", "QuestionText|Question|204|", "LevelName|Difficulty|76|m", "pts|Points|52|r", "note_txt|Note|116|p")
+    ' The note's pill can read "Swapped, given lately"; it is the last column, so it takes the rest of the
+    ' width: the question leaves it 164 px, a 148 px pill. The picked question shows whole below the list.
+    ExamQCols = Array("ref|#|60|m", "QuestionText|Question|140|", "LevelName|Difficulty|76|m", "pts|Points|52|r", "note_txt|Note|116|p")
 End Function
 
 Private Function PlanCols() As Variant

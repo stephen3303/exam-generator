@@ -482,11 +482,12 @@ Public Sub Build_pgApprovals()
     Card "Detail", "Question", x, y, APPR_W, h, , 1, 2
     Set d = NamesNow()   ' the detail's contents move with the card (AnchorSince)
     Lbl "lblQRef", "", fx + px(44), y + px(112), fw - px(44), px(22), 11, True
-    Lbl "lblQBy", "", fx + px(44), y + px(134), fw - px(44), px(20), 9, False, CLR_MUTED_FG
-    Lbl "lblQState", "", fx, y + px(162), fw, px(36), 9, False, CLR_FG
-    FieldLbl "capPreview", "THE QUESTION, AS SUBMITTED", fx, y + px(204), fw
+    ' Two lines: who wrote it, then who submitted it and when.
+    Lbl "lblQBy", "", fx + px(44), y + px(134), fw - px(44), px(34), 9, False, CLR_MUTED_FG
+    Lbl "lblQState", "", fx, y + px(172), fw, px(36), 9, False, CLR_FG
+    FieldLbl "capPreview", "THE QUESTION, AS SUBMITTED", fx, y + px(212), fw
     Set d = AnchorSince(d, 1, 0)
-    Set c = RO("txtPreview", "", fx, y + px(222), fw, btnY - px(12) - (y + px(222)), 10)
+    Set c = RO("txtPreview", "", fx, y + px(230), fw, btnY - px(12) - (y + px(230)), 10)
     Set d = AnchorSince(d, 1, 2)
     c.ScrollBars = 2
     Set c = Btn("btnApprove", "Approve", fx, btnY, px(96), px(30))
