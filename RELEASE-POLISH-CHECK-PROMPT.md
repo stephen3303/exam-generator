@@ -1,6 +1,6 @@
-# Check on VREVIEW-03: PR 26 (fixes for the 1.1.0 release check's findings)
+# Check on VREVIEW-02 (or any free review VM): PR 26 (fixes for the 1.1.0 release check's findings)
 
-A session on VREVIEW-03 fetches this file's branch and follows everything below the line. Run it when VM 3 is not busy with SABER or MG work. It covers only what PR 26 changed, including three shared kit changes (wrapped table cells, toast position, pick lists). No Outlook steps: keep emails off throughout.
+A session on VREVIEW-02 (VM 3's Claude sign-in has expired; any free review VM works) fetches this file's branch and follows everything below the line. Run it when that VM is not busy with SABER or MG work. It covers only what PR 26 changed, including three shared kit changes (wrapped table cells, toast position, pick lists). No Outlook steps: keep emails off throughout.
 
 ---
 
@@ -14,7 +14,7 @@ If the build prints a compile error, or Access shows a compile or VBA error dial
 
 ## 0. Before you start
 - Access and Word (desktop, Microsoft 365) must be installed.
-- Close every Access and Word window. In Task Manager, end any leftover `MSACCESS.EXE` and `WINWORD.EXE`.
+- If Access or Word is open for another session's run (a SABER, MG or other check still working), stop here and report that the VM is busy; don't close it. Otherwise close every Access and Word window, and in Task Manager end any leftover `MSACCESS.EXE` and `WINWORD.EXE`.
 
 ## 1. Get the code
 Test branch `claude/eg-release-polish-1797856437` (PR 26) as it is. It is `main` (1.1.0) with fixes for the 17 small findings of the 1.1.0 release check. Run this Access edition only on the fresh data file made below, never on the web app's data file in `Database Files`.
