@@ -26,7 +26,7 @@ git clone -b claude/eg-release-polish-1797856437 https://github.com/stephen3303/
 cd $HOME\eg-polish-test\access
 git log --oneline -1
 ```
-If the folder already exists, use `git fetch origin`, `git switch claude/eg-release-polish-1797856437` and `git reset --hard origin/claude/eg-release-polish-1797856437` in it instead. `git log` should print commit `01114db`, or a later one on that branch; record what it prints.
+If the folder already exists, use `git fetch origin`, `git switch claude/eg-release-polish-1797856437` and `git reset --hard origin/claude/eg-release-polish-1797856437` in it instead. `git log` should print commit `7fa94b9`, or a later one on that branch; record what it prints.
 
 ## 2. Build a fresh data file, seed it, build the app
 ```powershell
@@ -60,6 +60,7 @@ Maximize the Access window (1920 wide) unless an item says 1260: for 1260, resto
 
 1. **Question editor.** As the owner, Question bank, **New question**.
    - With Type on **True/False**, **Add option** and the part box beside it should be disabled. Switch Type to **Multiple choice**: both enabled. Back to True/False: disabled. Screenshot both states.
+   - On the **Parts** tab, **Add part**: type a part text, Points 1, marking UNCLASSIFIED, press OK. The part should be added with no error (the last check stopped here on error 32538, now fixed). Select it and **Edit**, change its text, OK: no error. Then on Answer options with Multiple choice, the part box beside Add option shows and is enabled; with True/False both are disabled.
    - Click into **Topic**, type part of a topic name, and **click** a suggestion with the mouse: it should be picked (the box shows it, the list closes).
    - With everything else empty, press **Submit**. The message should start "The new question can't be submitted yet:". Copy its exact text. Close without saving.
 2. **Word copy, true/false.** On **Exams**, pick an approved exam (E1 to E4) and use **Download a copy**. Watch the success toast: it should sit above the **Download a copy** and **History** buttons, not over them; screenshot it. Open the Word file, find a true/false question (a statement with no lettered options) and check the line "Circle one:    True    False" under it, indented like options, covered by the page's marking. No answer may show. Try the approved exams until one has a true/false question; say which. Close Word.
