@@ -1,0 +1,91 @@
+{
+  "tests": {
+    "build": {
+      "run": "powershell -NoProfile -ExecutionPolicy Bypass -File access\\tools\\Invoke-VmTest.ps1 -Name build -Out \"{out}\"; exit $LASTEXITCODE",
+      "timeoutMinutes": 20
+    },
+    "seed": {
+      "run": "powershell -NoProfile -ExecutionPolicy Bypass -File access\\tools\\Invoke-VmTest.ps1 -Name seed -Out \"{out}\"; exit $LASTEXITCODE",
+      "timeoutMinutes": 45
+    },
+    "seed-docs": {
+      "run": "powershell -NoProfile -ExecutionPolicy Bypass -File access\\tools\\Invoke-VmTest.ps1 -Name seed-docs -Out \"{out}\"; exit $LASTEXITCODE",
+      "timeoutMinutes": 60
+    },
+    "release": {
+      "run": "powershell -NoProfile -ExecutionPolicy Bypass -File access\\tools\\Invoke-VmTest.ps1 -Name release -Out \"{out}\"; exit $LASTEXITCODE",
+      "timeoutMinutes": 25
+    }
+  },
+  "rules": [
+    {
+      "paths": [
+        "access/src/modules/modExamDoc.bas",
+        "access/src/modules/modExams.bas",
+        "access/src/modules/modExamApprovals.bas"
+      ],
+      "tests": [
+        "seed-docs"
+      ]
+    },
+    {
+      "paths": [
+        "access/src/**",
+        "access/tools/modSeedDemo.bas",
+        "access/tools/seed-demo.ps1",
+        "access/tools/make_themes.py"
+      ],
+      "tests": [
+        "seed"
+      ]
+    },
+    {
+      "paths": [
+        "access/build.ps1",
+        "access/tools/VbaLineNumbers.ps1",
+        "access/tools/AccessWatch.ps1"
+      ],
+      "tests": [
+        "seed",
+        "release"
+      ]
+    },
+    {
+      "paths": [
+        "access/tools/Release*.ps1"
+      ],
+      "tests": [
+        "release"
+      ]
+    },
+    {
+      "paths": [
+        ".github/**",
+        "review/**",
+        ".gitignore"
+      ],
+      "tests": []
+    }
+  ],
+  "smoke": [
+    "build"
+  ],
+  "full": [
+    "seed-docs",
+    "release"
+  ],
+  "fullWhen": [
+    "access/kit/**",
+    "access/backend/**",
+    "access/tools/Invoke-VmTest.ps1",
+    "access/src/modules/modBuild.bas",
+    "access/src/modules/modGlobals.bas",
+    "access/src/modules/modUI.bas",
+    "access/src/modules/modSignIn.bas"
+  ],
+  "docsOnly": [
+    "**/*.md",
+    "*.md",
+    "LICENSE"
+  ]
+}
