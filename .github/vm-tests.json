@@ -22,7 +22,9 @@
       "paths": [
         "access/src/modules/modExamDoc.bas",
         "access/src/modules/modExams.bas",
-        "access/src/modules/modExamApprovals.bas"
+        "access/src/modules/modExamApprovals.bas",
+        "access/tools/modSeedDemo.bas",
+        "access/tools/seed-demo.ps1"
       ],
       "tests": [
         "seed-docs"
@@ -30,10 +32,18 @@
     },
     {
       "paths": [
-        "access/src/**",
-        "access/tools/modSeedDemo.bas",
-        "access/tools/seed-demo.ps1",
-        "access/tools/make_themes.py"
+        "access/src/forms/**",
+        "access/src/help/**",
+        "access/src/themes/**",
+        "access/src/modules/modA*.bas",
+        "access/src/modules/modBank.bas",
+        "access/src/modules/modBuild*.bas",
+        "access/src/modules/modErrors.bas",
+        "access/src/modules/modLogs.bas",
+        "access/src/modules/modNotify.bas",
+        "access/src/modules/modPalette.bas",
+        "access/src/modules/modQuestions.bas",
+        "access/src/modules/modStats.bas"
       ],
       "tests": [
         "seed"
@@ -52,7 +62,7 @@
     },
     {
       "paths": [
-        "access/tools/Release*.ps1"
+        "access/tools/ReleaseLock.ps1"
       ],
       "tests": [
         "release"
@@ -60,9 +70,7 @@
     },
     {
       "paths": [
-        ".github/**",
-        "review/**",
-        ".gitignore"
+        ".github/**"
       ],
       "tests": []
     }
@@ -71,6 +79,7 @@
     "build"
   ],
   "full": [
+    "build",
     "seed-docs",
     "release"
   ],
@@ -86,6 +95,12 @@
   "docsOnly": [
     "**/*.md",
     "*.md",
-    "LICENSE"
+    "LICENSE",
+    "access/kit/LICENSE",
+    "access/kit/KIT_VERSION.txt",
+    "access/tools/make_themes.py",
+    "access/tools/ReleaseDesign.ps1",
+    "review/**",
+    ".gitignore"
   ]
 }

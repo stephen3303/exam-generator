@@ -14,10 +14,12 @@
 #   release    builds the locked .accde users get (build.ps1 -Release), which
 #              also checks the release lock settings stick
 #
-# Everything is written under -Out (the data file, the Personnel file the seed
-# makes beside it, the front end, the logs); the scripts it calls use TEMP for
-# their scratch files and delete them. No step sends an email: the seed turns
-# emails off for every made-up person, and the VMs run no Outlook tests.
+# It writes only under -Out (the data file, the Personnel file the seed makes
+# beside it, the Word documents, the front end, the logs), apart from the scratch
+# files the scripts it calls keep in TEMP and delete, and the app's own error log
+# file when something fails. A rerun on the same folder starts clean. No step
+# sends an email: the seed turns emails off for every made-up person, and the VMs
+# run no Outlook tests.
 # Exits 0 when the test passed, 1 when it failed; the last lines say why.
 param(
     [Parameter(Mandatory = $true)]
@@ -29,7 +31,14 @@ param(
 $ErrorActionPreference = 'Stop'
 $access = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
-$Out = (Resolve-Path $Out).Path
+$Out = (Resolve-Path -LiteralPath $Out).Path
+# A retest of the same commit reuses the folder: start from nothing, or the new
+# data file would refuse to be made over the old one. A file still locked stops
+# the test here, which is right.
+foreach ($d in 'data', 'Personnel', 'fe') {
+    $p = Join-Path $Out $d
+    if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
+}
 
 # Runs one of the app's scripts in its own PowerShell, so its exit code and
 # every line it prints (to the log too) come back here. Returns the lines.
@@ -79,6 +88,14 @@ switch ($Name) {
         Expect $l 'Seeded:' 'the seed did not finish'
         Expect $l 'Open topic checks: PASS' 'the seed''s open topic checks did not pass'
         Expect $l 'Error log rows: 0.' 'the seed left rows in the Error log'
+        if ($Name -eq 'seed-docs') {
+            # A Word failure is reported in the seed's lines, not as an error, so
+            # check the documents themselves: the seed approves four exams (E1 to E4).
+            if (@($l | Where-Object { $_ -cmatch 'FAILED' }).Count -gt 0) { Write-Host 'FAIL: the seed could not make a Word document (FAILED in its report)'; exit 1 }
+            $docDir = Join-Path $Out 'data\Exam documents'
+            $docs = @(Get-ChildItem -LiteralPath $docDir -Filter *.docx -ErrorAction SilentlyContinue)
+            if ($docs.Count -lt 4) { Write-Host "FAIL: $($docs.Count) Word documents in $docDir; the seed makes 4 (E1 to E4)"; exit 1 }
+        }
         $l = Invoke-Step 'build' 'build.ps1' @('-OutDir', (Join-Path $Out 'fe'), '-BackEnd', $be)
         Expect $l 'Built:' 'the build did not finish'
     }
