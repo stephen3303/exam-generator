@@ -22,7 +22,7 @@ End Function
 
 ' Every grid the exam pages and dialogs show, before the forms that host them.
 Public Sub BuildExamGrids()
-    BuildGrid "subGridReviews", ReviewCols(), REV_LIST_W - px(32)
+    BuildGrid "subGridReviews", ReviewCols(), REV_LIST_W - px(32), 2
     BuildGrid "subGridExamQs", ExamQCols(), RevDetailW() - px(32)
     BuildGrid "subGridPlan", PlanCols(), px(580)
     BuildGrid "subGridSwap", SwapCols(), px(680)
@@ -32,12 +32,14 @@ End Sub
 
 ' "field|caption|width px|options[|sort field]"
 Private Function ReviewCols() As Variant
-    ReviewCols = Array("exam|Exam for|132|bs", "TopicName|Topic|108|s", "since_txt|Since|72|m|CreatedOn", "status|Status|96|p")
+    ' Two lines a row: a long "Exam for" wraps rather than being cut.
+    ReviewCols = Array("exam|Exam for|132|bws", "TopicName|Topic|108|s", "since_txt|Since|72|m|CreatedOn", "status|Status|96|p")
 End Function
 
 Private Function ExamQCols() As Variant
-    ' The note's pill can read "Swapped, given lately"; it is the last column, so it takes the rest of the width.
-    ExamQCols = Array("ref|#|60|m", "QuestionText|Question|204|", "LevelName|Difficulty|76|m", "pts|Points|52|r", "note_txt|Note|116|p")
+    ' The note's pill can read "Swapped, given lately"; it is the last column, so it takes the rest of the
+    ' width: the question leaves it 164 px, a 148 px pill. The picked question shows whole below the list.
+    ExamQCols = Array("ref|#|60|m", "QuestionText|Question|140|", "LevelName|Difficulty|76|m", "pts|Points|52|r", "note_txt|Note|116|p")
 End Function
 
 Private Function PlanCols() As Variant
@@ -238,25 +240,27 @@ End Sub
 ' on the exam (searchable), the picked one in full, and the overlap rule's
 ' word on it.
 Public Sub Build_dlgSwap()
-    Dim c As Control, w As Long, iw As Long
+    Dim c As Control, w As Long, iw As Long, y As Long
     w = px(720): iw = w - px(40)
-    NewDialog "Swap a question", w, px(574)
+    NewDialog "Swap a question", w, px(588)
     Ev F, "OnLoad"
     Lbl "lblHead", "", px(20), px(20), iw, px(24), 11, True
-    Lbl "lblSub", "", px(20), px(46), iw, px(20), 9, False, CLR_MUTED_FG
-    SearchBox "txtSearch", px(20), px(80), px(260), "SearchFor", "Search...", px(28)
-    GridHeaders "hdrCand", SwapCols(), px(20), px(120), w:=iw, sortSf:="sfCand"
-    Set c = SubF("sfCand", "subGridSwap", px(20), px(142), iw, px(180))
+    ' Two lines: a long topic name pushes the sentence after it onto a second line.
+    Lbl "lblSub", "", px(20), px(46), iw, px(34), 9, False, CLR_MUTED_FG
+    y = px(14)                              ' what the second line moves the rest down by
+    SearchBox "txtSearch", px(20), y + px(80), px(260), "SearchFor", "Search...", px(28)
+    GridHeaders "hdrCand", SwapCols(), px(20), y + px(120), w:=iw, sortSf:="sfCand"
+    Set c = SubF("sfCand", "subGridSwap", px(20), y + px(142), iw, px(180))
     c.TabStop = False
-    EmptyState "emptyCand", px(20), px(160), iw, "E82D", "No question to swap in", _
+    EmptyState "emptyCand", px(20), y + px(160), iw, "E82D", "No question to swap in", _
         "Every other approved question of this topic is on the exam already.", "Clear search"
-    FieldLbl "capPreview", "THE PICKED QUESTION", px(20), px(330), iw
-    Set c = RO("txtPreview", "", px(20), px(348), iw, px(96), 10)
+    FieldLbl "capPreview", "THE PICKED QUESTION", px(20), y + px(330), iw
+    Set c = RO("txtPreview", "", px(20), y + px(348), iw, px(96), 10)
     c.ScrollBars = 2
-    Alert "alSwap", px(20), px(452), iw, px(56)
-    Set c = Btn("btnSwap", "Swap", w - px(20) - 2 * px(88) - px(8), px(524), px(88), px(30))
+    Alert "alSwap", px(20), y + px(452), iw, px(56)
+    Set c = Btn("btnSwap", "Swap", w - px(20) - 2 * px(88) - px(8), y + px(524), px(88), px(30))
     c.ControlTipText = "Put the picked question on the exam in place of the one you chose"
-    Set c = Btn("btnCancel", "Cancel", w - px(20) - px(88), px(524), px(88), px(30), "outline")
+    Set c = Btn("btnCancel", "Cancel", w - px(20) - px(88), y + px(524), px(88), px(30), "outline")
     c.Cancel = True
     SaveForm "dlgSwap"
 End Sub

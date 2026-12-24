@@ -2,12 +2,13 @@ Option Compare Database
 Option Explicit
 
 ' Toast for KitToast (BuildToast builds it): a short message in the
-' bottom-right corner of frmMain that fades on its own. KitToast opens this
-' form hidden and calls ShowToast, which places and shows the window through
-' Windows without activating it, so the focus stays in the control the user
-' is working in. A toast while one is showing replaces its message and starts
-' its time again. Clicking the toast closes it. When Windows can't fade the
-' window, it closes at the end of its time instead.
+' bottom-right corner of frmMain, above a page's bottom row of buttons,
+' that fades on its own. KitToast opens this form hidden and calls
+' ShowToast, which places and shows the window through Windows without
+' activating it, so the focus stays in the control the user is working in.
+' A toast while one is showing replaces its message and starts its time
+' again. Clicking the toast closes it. When Windows can't fade the window,
+' it closes at the end of its time instead.
 
 Private Type RECT
     Left As Long
@@ -54,7 +55,12 @@ Private Const LINE_H As Long = 272          ' one line of 10pt text (twips)
 Private Const MAX_LINES As Long = 8         ' the most a toast grows to (the design height is 3)
 Private Const SHORT_LINES As Long = 3       ' lines a toast shows for its full ms
 Private Const LINE_MS As Long = 1500        ' extra hold time for each line past SHORT_LINES
-Private Const MARGIN As Long = 240          ' from frmMain's edges, 16px (twips)
+Private Const MARGIN As Long = 240          ' from frmMain's right edge, 16px (twips)
+' From frmMain's bottom edge, 72px: clear of the buttons a page keeps at the
+' foot of its cards (32px of page and card padding, then a 30px button),
+' which are often what the user clicks next (Download a copy once an exam is
+' approved, Approve after a save).
+Private Const MARGIN_BOTTOM As Long = 1080
 Private Const FADE_STEP_MS As Long = 40     ' fade: 8 steps of 40 ms
 Private Const FADE_STEPS As Long = 8
 
@@ -148,13 +154,14 @@ Private Sub MakeLayered()
     If Not m_layered Then SetWindowLongPtr Me.hwnd, GWL_EXSTYLE, st
 End Sub
 
-' Show the window MARGIN in from the bottom-right corner of frmMain's client
-' area (of the Access window when frmMain isn't open or is minimized), on
-' top but not active. The client area leaves out the window frame, which on
-' Windows 10 and 11 is partly invisible. Window rectangles are in screen
-' pixels, so the margin is converted with the toast's own pixels-per-twip.
+' Show the window MARGIN in from the right of frmMain's client area and
+' MARGIN_BOTTOM up from its bottom (of the Access window when frmMain isn't
+' open or is minimized), on top but not active. The client area leaves out
+' the window frame, which on Windows 10 and 11 is partly invisible. Window
+' rectangles are in screen pixels, so the margins are converted with the
+' toast's own pixels-per-twip.
 Private Sub Place()
-    Dim rcHost As RECT, rcMe As RECT, pt As POINTAPI, host As LongPtr, w As Long, h As Long, m As Long
+    Dim rcHost As RECT, rcMe As RECT, pt As POINTAPI, host As LongPtr, w As Long, h As Long, m As Long, mb As Long
     host = Application.hWndAccessApp
     If IsFormOpen("frmMain") Then
         If IsIconic(Forms("frmMain").hwnd) = 0 Then host = Forms("frmMain").hwnd
@@ -166,8 +173,12 @@ Private Sub Place()
     GetWindowRect Me.hwnd, rcMe
     w = rcMe.Right - rcMe.Left
     h = rcMe.Bottom - rcMe.Top
-    If Me.WindowWidth > 0 Then m = CLng(MARGIN * w / Me.WindowWidth) Else m = MARGIN \ 15
-    SetWindowPos Me.hwnd, HWND_TOP, rcHost.Right - w - m, rcHost.Bottom - h - m, 0, 0, _
+    If Me.WindowWidth > 0 Then
+        m = CLng(MARGIN * w / Me.WindowWidth): mb = CLng(MARGIN_BOTTOM * w / Me.WindowWidth)
+    Else
+        m = MARGIN \ 15: mb = MARGIN_BOTTOM \ 15
+    End If
+    SetWindowPos Me.hwnd, HWND_TOP, rcHost.Right - w - m, rcHost.Bottom - h - mb, 0, 0, _
         SWP_NOSIZE Or SWP_NOACTIVATE Or SWP_SHOWWINDOW
 End Sub
 

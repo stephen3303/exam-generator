@@ -27,7 +27,26 @@ the kit has its own fix, when updating):
 - modules/modGridCols.bas: CheckFitGrid refuses a table GridPlaceFill
   places (its Tag holds "|fill="), as its row background is no longer
   anchored either (EG list columns).
+- modules/modUIKit.bas: AvatarInitials leaves out text in brackets and reads
+  "Last, First" as "First Last", so "Chen, Alex (LT)" gives AC, not C(
+  (EG 1.1.0 release check).
 - forms/dlgToast.vba: a message longer than 3 lines grows the toast (up to
   8 lines) and holds 1.5 s longer per extra line, instead of cutting the
   text at 3 lines; modKitUI.KitToast's comment says so (EG 1.1.0 release
   check 5: an "emails weren't sent" note was cut off).
+- modules/modMenu.bas: a PickBox list's row is picked as the mouse is
+  pressed on it (PickPress, OnMouseDown), and the next tick closes the
+  list; the click after the release still picks too (PickClick). Waiting
+  for the click lost the pick when the press took the focus from the box
+  and PickTick closed the list first (EG 1.1.0 release check: a mouse click
+  on an SME suggestion on Admin: Topics picked nothing; Down and Enter
+  worked).
+- modules/modUIKit.bas: BuildGrid sizes a wrapped cell at 1.27 x the point
+  size a line, with no bottom margin, instead of VCenter's 1.36: at that
+  height the top of the line after the last one showed (EG 1.1.0 release
+  check, Approvals' Question column at 1260 wide), and with 1px to spare the
+  top of a search highlight on that line showed (EG PR 26 check).
+- forms/dlgToast.vba: the toast sits 72px up from frmMain's bottom edge
+  (MARGIN_BOTTOM), clear of a page's bottom row of buttons, instead of 16px;
+  modKitUI.KitToast's comment says so (EG 1.1.0 release check: the toast
+  covered Download a copy on Exams).

@@ -151,7 +151,7 @@ Private Sub btnTestEmail_Click()
     why = SendTestEmail()
     DoCmd.Hourglass False
     If Len(why) = 0 Then
-        KitToast WithNoticeNote("Test email sent to " & PersonEmail(m_pid) & "."), "success"
+        ToastWithNotice "Test email sent to " & PersonEmail(m_pid) & ".", "success"
     Else
         KitMsgBox why, vbInformation, MSG_TITLE
     End If

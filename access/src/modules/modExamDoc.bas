@@ -12,13 +12,15 @@ Option Explicit
 ' classification levels. Every document made writes an audit row.
 '
 ' The document holds a cover page, then the questions in the exam's order,
-' numbered, each part and answer option indented under its question, with
-' points and portion markings. It never holds an answer: no correct option,
+' numbered, each part and answer option indented under its question (and a
+' "Circle one: True False" line under a true/false statement), with points and
+' portion markings. It never holds an answer: no correct option,
 ' no reference answer. No topic headings either, so every line on the
 ' question pages is a marked portion.
 '
 ' Markings (design section 8): each question and part starts with its
-' portion marking ("(C)"); options carry their question's or part's. Each
+' portion marking ("(C)"); options and true/false lines carry their
+' question's or part's. Each
 ' page's header and footer carry the highest marking on that page, and the
 ' cover the exam's overall marking (the highest on the exam). Page breaks
 ' are only known once Word has laid the document out, so the code lays it
@@ -391,8 +393,8 @@ End Sub
 ' answer options and its parts (and theirs), points and portion markings.
 ' The first starts the second page.
 Private Sub WriteQuestions(ByVal examId As Long)
-    Dim rs As DAO.Recordset, pr As DAO.Recordset, i As Long, r As Object, first As Boolean, rk As Long
-    Set rs = CurrentDb.OpenRecordset("SELECT q.QuestionID, q.QuestionText, q.TotalPoints, c.PortionMark, c.LevelRank " & _
+    Dim rs As DAO.Recordset, pr As DAO.Recordset, i As Long, r As Object, first As Boolean, rk As Long, tf As Boolean
+    Set rs = CurrentDb.OpenRecordset("SELECT q.QuestionID, q.QuestionText, q.TotalPoints, q.QuestionTypeID, c.PortionMark, c.LevelRank " & _
         "FROM (tblExamQuestions AS eq INNER JOIN tblQuestions AS q ON eq.QuestionID=q.QuestionID) " & _
         "LEFT JOIN tblClassLevels AS c ON q.ClassLevelID=c.ClassLevelID WHERE eq.ExamID=" & examId & _
         " ORDER BY eq.SortOrder, eq.ExamQuestionID", dbOpenSnapshot)
@@ -406,6 +408,9 @@ Private Sub WriteQuestions(ByVal examId As Long)
         first = False
         AddPortion r, rk
         WriteOptions rs!QuestionID, 0, 36, rk
+        ' A true/false question is a statement: the candidate needs to see what to answer.
+        tf = (QTypeName(Nz(rs!QuestionTypeID, 0)) = QT_TF)
+        If tf And DCount("*", "tblQuestionParts", "QuestionID=" & rs!QuestionID) = 0 Then WriteTrueFalse 36, rk
         Set pr = CurrentDb.OpenRecordset("SELECT pt.PartID, pt.PartLabel, pt.PartText, pt.Points, c.PortionMark, c.LevelRank " & _
             "FROM tblQuestionParts AS pt LEFT JOIN tblClassLevels AS c ON pt.ClassLevelID=c.ClassLevelID WHERE pt.QuestionID=" & _
             rs!QuestionID & " ORDER BY pt.SortOrder, pt.PartID", dbOpenSnapshot)
@@ -414,6 +419,7 @@ Private Sub WriteQuestions(ByVal examId As Long)
                 PointsLabel(pr!Points) & ")", 11, False, False, 6, 4, 24, True)
             AddPortion r, Nz(pr!LevelRank, 0)
             WriteOptions rs!QuestionID, pr!PartID, 48, Nz(pr!LevelRank, 0)
+            If tf Then WriteTrueFalse 48, Nz(pr!LevelRank, 0)
             pr.MoveNext
         Loop
         pr.Close
@@ -437,6 +443,14 @@ Private Sub WriteOptions(ByVal qid As Long, ByVal partId As Long, ByVal indent A
         rs.MoveNext
     Loop
     rs.Close
+End Sub
+
+' The answer line of a true/false statement, indented under it, as a
+' portion of its owner's rank. Never which is right.
+Private Sub WriteTrueFalse(ByVal indent As Single, ByVal rk As Long)
+    Dim r As Object
+    Set r = AddPara("Circle one:    True    False", 11, False, False, 0, 2, indent, True)
+    AddPortion r, rk
 End Sub
 
 ' "4 points", "1 point", "1.5 points".

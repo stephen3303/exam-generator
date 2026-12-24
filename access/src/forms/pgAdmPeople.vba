@@ -240,7 +240,7 @@ Private Sub Changed()
     moved = MoveOnStrandedSMESteps()        ' questions this left waiting on no SME go on to the DH
     If moved > 0 Then
         SendQueuedNotices                   ' the DH's emails, at once
-        KitToast WithNoticeNote(Mid$(MovedOnNote(moved), 2)), "info"
+        ToastWithNotice Mid$(MovedOnNote(moved), 2), "info"
     End If
     RefreshList m_pid
     ShowRoute

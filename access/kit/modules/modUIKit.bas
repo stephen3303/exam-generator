@@ -1181,9 +1181,21 @@ End Function
 
 ' Initials for name v: the first letters of its first and last words ("ETN1
 ' Rivera" is ER), the first letter of a one-word name, "" for an empty one.
+' Text in brackets is left out and "Last, First" is read as "First Last", so
+' "Chen, Alex (LT)" is AC, not C(.
 Public Function AvatarInitials(ByVal v As Variant) As String
-    Dim w() As String, s As String
+    Dim w() As String, s As String, i As Long, j As Long
     s = Trim$(Nz(v, ""))
+    i = InStr(s, "(")
+    Do While i > 0
+        j = InStr(i, s, ")")
+        If j = 0 Then j = Len(s)
+        s = Left$(s, i - 1) & " " & Mid$(s, j + 1)
+        i = InStr(s, "(")
+    Loop
+    i = InStr(s, ",")
+    If i > 0 Then s = Mid$(s, i + 1) & " " & Left$(s, i - 1)
+    s = Trim$(Replace(s, ",", " "))
     Do While InStr(s, "  ") > 0
         s = Replace(s, "  ", " ")
     Loop
@@ -1656,13 +1668,18 @@ Public Sub BuildGrid(ByVal finalName As String, ByVal cols As Variant, ByVal w A
         Else
             wrap = rowLines > 1 And (last Or InStr(opts, "w") > 0)
             ty = IIf(wrap, px(6), (h - px(18)) \ 2)
-            ' A wrapped cell is exactly rowLines lines of 9pt text (VCenter's
-            ' line height) plus 2px for descenders, so longer text stops at a
-            ' line's end instead of showing the top of the next line.
-            th = IIf(wrap, rowLines * CLng(9 * 20 * 1.36) + px(2), px(18))
+            ' A wrapped cell is exactly rowLines lines of 9pt text, so longer
+            ' text stops at a line's end instead of showing the top of the
+            ' next line. A wrapped line in a cell is 1.27 x the point size
+            ' (about 15px), less than VCenter's single-line height (1.36): at
+            ' that height a third line's tops showed under two (EG 1.1.0 release
+            ' check, Approvals at 1260 wide), and 1px to spare showed the top of
+            ' a search highlight on the hidden next line (EG PR 26 check). Neither
+            ' margin adds to it.
+            th = IIf(wrap, rowLines * CLng(9 * 20 * 1.27), px(18))
             Set c = RO("txtCol" & i, p(0), x, ty, cw - px(8), th, 9, InStr(opts, "b") > 0, _
                 IIf(InStr(opts, "m") > 0, CLR_MUTED_FG, CLR_FG))
-            If wrap Then c.TopMargin = 0
+            If wrap Then c.TopMargin = 0: c.BottomMargin = 0
             If InStr(opts, "r") > 0 Then c.TextAlign = 3
             If InStr(opts, "c") > 0 Then c.TextAlign = 2
             If InStr(opts, "s") > 0 Then SearchCol c, p(0), i
