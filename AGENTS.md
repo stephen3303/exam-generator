@@ -1,5 +1,7 @@
 # Global Codex instructions
 
+Updated Dec 24, 2026. If two copies of these rules disagree, follow the newer date.
+
 Operate as a disciplined coding team. Prefer clear, minimal, tested changes. Never assume permission to modify unrelated repositories.
 
 - Treat repository `AGENTS.md` as the source of project-specific requirements.
@@ -9,7 +11,7 @@ Operate as a disciplined coding team. Prefer clear, minimal, tested changes. Nev
 - For nontrivial work, write a brief plan, acceptance criteria, and test strategy first.
 - Fix errors and issues found by code review, security, QA or testing and retest without asking Stephen, past three fix cycles, until the goal is met (Stephen, Dec 16). If the same failure survives three cycles, keep going but have an independent reviewer look at the approach before the next push. Ask only for decisions that are truly his.
 - Never self-approve. Require independent review before requesting merge.
-- Never merge by hand: the VM runner (see "Testing on the review VMs") merges a PR into main when its `vm-tests` and `review` statuses pass on the same commit (Stephen, Dec 15: "When all tests pass, things can be merged in."). Don't ask Stephen for an OK on each passing PR. His word is still needed for a PR labeled `vm:no-merge` (including a repo's first test map), and for releases, deploys and destructive operations. A repo with no test map gets one first, in its own PR.
+- Never merge on your own judgment: the VM runner (see "Testing on the review VMs") merges a PR into main when its `vm-tests` and `review` statuses pass on the same commit (Stephen, Dec 15: "When all tests pass, things can be merged in."). Don't ask Stephen for an OK on each passing PR. His word is still needed for a PR labeled `vm:no-merge` (including a repo's first test map), for a PR in a repo the runner doesn't watch (see "Review and merge"), and for releases, deploys and destructive operations. A watched repo with no test map gets one first, in its own PR.
 - Run available tests and report results accurately; never claim tests passed without execution.
 - Run only the tests a change needs, not the full suite (Stephen, Dec 16: running 100% of the tests is costly, especially for changes with no visual change). Keep a map from modules and forms to the tests that use them, and run the tests the changed files map to.
   - A change with nothing visible: the affected checks plus a short smoke test (the app opens and its main pages load). No screenshot steps.
@@ -41,7 +43,7 @@ Sessions have different access, so "I can't" often means "not from here". Before
 
 ## Testing on the review VMs (VM test queue)
 
-Stephen, Dec 21: the three review VMs exist so agents can test every change without him approving each use. The queue is on for all three VMs since Dec 23 (runner on navy-access-programs main, tools/review-vm-runner). Its merging is on for all three VMs since Dec 23 (Stephen: "Turn merging on"): the runner merges a PR into main once its vm-tests and review statuses pass on the same commit, so agents do not merge by hand.
+Stephen, Dec 21: the three review VMs exist so agents can test every change without him approving each use. The queue is on for all three VMs since Dec 23 (runner on navy-access-programs main, tools/review-vm-runner). Its merging is on for all three VMs since Dec 23 (Stephen: "Turn merging on"): the runner merges a PR into main once its vm-tests and review statuses pass on the same commit, so agents don't merge passing PRs themselves.
 
 **Getting a change tested**
 - Never message a VM session to run routine tests, and never ask Stephen to pass a test job to a VM. Push your commit to the PR. A scheduled runner on each VM (VREVIEW-01..03, Windows PowerShell 5.1) checks GitHub every 5 minutes and tests the head commit of every ready (non-draft) PR. On a draft PR, add the label `vm:test`.
@@ -62,4 +64,6 @@ Stephen, Dec 21: the three review VMs exist so agents can test every change with
 **Review and merge**
 - Before marking a PR ready, have an independent reviewer (a separate agent, never you) review the diff. When it passes, post a `review` commit status of `success` on that exact head commit, with a description naming the reviewer. Post it again after any new push the reviewer has checked.
 - When `vm-tests` and `review` are both `success` on the same commit, the runner squash-merges that commit into main. A commit pushed after the tests started is never merged untested.
+- **Repos the runner watches:** SABER-Access, Message-Generator, exam-generator, access-modern-ui and navy-web-apps. Any other repo (navy-access-programs and the rest) isn't tested or merged by the VMs: run its own checks, get the independent review, then ask for Stephen's word on that PR.
+- When Stephen gives his word for a named PR (for example "merge PR 109"), the session he gave it to merges that PR, once its checks and review have passed. That is not merging on your own judgment, and it covers only the PR he named.
 - Releases still start only on Stephen's word. Release builds run the full suite (label `vm:full` or `release`).

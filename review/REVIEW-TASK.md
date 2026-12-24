@@ -1,6 +1,6 @@
 # Review task for the orchestrator
 
-Requested by Stephen, 2026-10-26, and run on 2026-10-28 (the reports are in `review/reports/`). Run it again only when Stephen asks for a full review. Pull requests don't need it: the VM test queue tests those by itself (see "Testing on the review VMs" in `AGENTS.md`).
+Requested by Stephen, 2026-10-26, and partly run on 2026-10-28 (the reports in `review/reports/` say what was left untested). Run it again only when Stephen asks for a full review. Pull requests don't need it: the VM test queue tests those by itself (see "Testing on the review VMs" in `AGENTS.md`).
 
 Review only: make no code changes and push nothing except the reports below. Review `main`, or the branch Stephen names, and check it out on each VM before you start.
 
