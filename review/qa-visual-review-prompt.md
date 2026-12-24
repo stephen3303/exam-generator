@@ -43,7 +43,7 @@ For every button, link, menu item, tab, field, dropdown, checkbox, toggle, list 
 ## Verdict rules
 - PASS only if there are zero Blockers, zero Majors, and every control and flow you tested worked.
 - Otherwise FAIL. Minor and Polish findings alone still FAIL unless the person running the review says they are acceptable for this release.
-- Never pass something you could not test. Untested screens or controls count against the build; list them.
+- Never pass something you could not test. Untested screens or controls (other than the email items above, on a review VM) count against the build; list them.
 
 ## Output format
 1. Verdict on the first line: PASS or FAIL, with the count of findings by severity.
