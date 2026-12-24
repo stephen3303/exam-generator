@@ -42,9 +42,10 @@ the kit has its own fix, when updating):
   on an SME suggestion on Admin: Topics picked nothing; Down and Enter
   worked).
 - modules/modUIKit.bas: BuildGrid sizes a wrapped cell at 1.27 x the point
-  size a line (plus 1px), with no bottom margin, instead of VCenter's 1.36:
-  at that height the top of the line after the last one showed (EG 1.1.0
-  release check, Approvals' Question column at 1260 wide).
+  size a line, with no bottom margin, instead of VCenter's 1.36: at that
+  height the top of the line after the last one showed (EG 1.1.0 release
+  check, Approvals' Question column at 1260 wide), and with 1px to spare the
+  top of a search highlight on that line showed (EG PR 26 check).
 - forms/dlgToast.vba: the toast sits 72px up from frmMain's bottom edge
   (MARGIN_BOTTOM), clear of a page's bottom row of buttons, instead of 16px;
   modKitUI.KitToast's comment says so (EG 1.1.0 release check: the toast

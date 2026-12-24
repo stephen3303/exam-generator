@@ -329,7 +329,8 @@ Private Sub ShowTask(ByVal taskId As Long)
                 replaced = ReplacedCount(m_et)
                 ' The box has room for four lines. With counts to give, the general
                 ' advice (the page's header says it too) makes way for them, so the
-                ' whole text shows; its tooltip holds it as well.
+                ' whole text shows. (No tooltip: Access opens it at the pointer and lets it
+                ' run off the screen's right edge.)
                 If replaced = 0 And given = 0 Then
                     s = "Check each question and swap any that aren't right, then sign off. One sign-off completes the topic for all its SMEs."
                 Else
@@ -354,7 +355,6 @@ Private Sub ShowTask(ByVal taskId As Long)
             Else
                 ShowAlert Me, "alReview", problem, "success"
             End If
-            Me.Controls("alReview_msg").ControlTipText = TipText(Me.Controls("alReview_msg").Caption)
             SetEnabled Me.btnSignOff, Len(problem) = 0
             SetEnabled Me.btnSwap, Len(problem) = 0
         End If

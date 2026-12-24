@@ -1670,12 +1670,13 @@ Public Sub BuildGrid(ByVal finalName As String, ByVal cols As Variant, ByVal w A
             ty = IIf(wrap, px(6), (h - px(18)) \ 2)
             ' A wrapped cell is exactly rowLines lines of 9pt text, so longer
             ' text stops at a line's end instead of showing the top of the
-            ' next line. A wrapped line in a cell is about 15px (1.27 x the
-            ' point size, with 1px to spare), less than VCenter's single-line
-            ' height (1.36): at that height a third line's tops showed under
-            ' two (EG 1.1.0 release check, Approvals at 1260 wide). Neither
+            ' next line. A wrapped line in a cell is 1.27 x the point size
+            ' (about 15px), less than VCenter's single-line height (1.36): at
+            ' that height a third line's tops showed under two (EG 1.1.0 release
+            ' check, Approvals at 1260 wide), and 1px to spare showed the top of
+            ' a search highlight on the hidden next line (EG PR 26 check). Neither
             ' margin adds to it.
-            th = IIf(wrap, rowLines * CLng(9 * 20 * 1.27) + px(1), px(18))
+            th = IIf(wrap, rowLines * CLng(9 * 20 * 1.27), px(18))
             Set c = RO("txtCol" & i, p(0), x, ty, cw - px(8), th, 9, InStr(opts, "b") > 0, _
                 IIf(InStr(opts, "m") > 0, CLR_MUTED_FG, CLR_FG))
             If wrap Then c.TopMargin = 0: c.BottomMargin = 0

@@ -483,7 +483,6 @@ Private Sub ShowQuestion(ByVal qid As Long)
             ' Who submitted it goes on the second line, so a long name and time aren't cut off.
             Me.lblQBy.Caption = "Written by " & IIf(Len(author) > 0, author, "someone no longer listed") & _
                 IIf(last <> 0, "." & vbCrLf & "Submitted by " & AuditWho(last), "") & "."
-            Me.lblQBy.ControlTipText = TipText(Replace(Me.lblQBy.Caption, vbCrLf, " "))
             m_qstep = Nz(rs!CurrentStepRoleID, 0)
             stepNo = StepNumber(m_qstep)
             problem = ApproveProblem(qid)
