@@ -1,6 +1,6 @@
 # Functional checks (VM 3)
 
-Run these on a Windows VM with Access, Word and Outlook (desktop, with a mail profile). Build first, as in REVIEW-TASK.md step 2. Report PASS or FAIL for each item, with what you saw, and screenshots where it helps. Make no code changes.
+Run these on a Windows VM with Access and Word. On the review VMs, leave out the email steps (Stephen, Dec 21: "No outlook tests on the vm"): checks 4, 5 and 6 (the long warning toasts are the ones about unsent emails), and the email parts of checks 8, 12 and 14. Report those as left out; they need a PC with Outlook (desktop, with a mail profile). Build first, as in REVIEW-TASK.md step 2. Report PASS or FAIL for each item, with what you saw, and screenshots where it helps. Make no code changes.
 
 1. **Upgrade.** Build a data file at commit `53aec40` (`git worktree add ..\eg-v1 53aec40`, then that folder's `access\backend\new-backend.ps1`; data version 1), then open it with this build. It should upgrade to version 4 without errors.
 2. **Upgrade while another copy is open.** Open the data file in a second copy of the app as an admin, then start the upgrade from the first copy. The upgrade should wait and say why, not fail with a raw error.
