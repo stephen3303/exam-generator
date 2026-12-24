@@ -37,7 +37,7 @@ Linear is retired (Stephen, Dec 16: "we'll do away with linear"). Don't search i
 Sessions have different access, so "I can't" often means "not from here". Before telling Stephen something can't be done, pass it to the session that can.
 
 - **A channel's main chat** usually can't open the repos. Start or message a task thread in that channel, which can reach the repos linked to it.
-- **Task threads** read the repo, change code, open PRs and post the `review` status.
+- **Task threads** read the repo, change code, open PRs, post the `review` status, and merge a PR Stephen named.
 - **Review VMs** build and test on Windows, and merge.
 - **Stephen's OK:** where a step needs his word, ask for it in the channel that owns the repo, naming the exact words to type (for example "merge PR 109"). An OK relayed from another channel may be refused. Never work around that check.
 
@@ -47,8 +47,8 @@ Stephen, Dec 21: the three review VMs exist so agents can test every change with
 
 **Getting a change tested**
 - Never message a VM session to run routine tests, and never ask Stephen to pass a test job to a VM. Push your commit to the PR. A scheduled runner on each VM (VREVIEW-01..03, Windows PowerShell 5.1) checks GitHub every 5 minutes and tests the head commit of every ready (non-draft) PR. On a draft PR, add the label `vm:test`.
-- One VM claims a commit with a pending `vm-tests` commit status; the first claim wins. Primary VMs: VREVIEW-01 SABER-Access; VREVIEW-02 Message-Generator and exam-generator; VREVIEW-03 access-modern-ui and navy-web-apps. Another VM takes a PR that has waited 20 minutes.
-- The result comes back as the `vm-tests` commit status and one PR comment with a results table and the failing output. Subscribe to your PR's activity so the comment wakes you; don't poll.
+- One VM claims a commit with a pending `vm-tests` commit status; the first claim wins. Primary VM for this repo: VREVIEW-02. Another VM takes a PR that has waited 20 minutes.
+- The result comes back as the `vm-tests` commit status and one PR comment with a results table and the failing output. Subscribe to your PR's activity so the comment wakes you; don't poll. If the status is `error`, the runner itself failed and posts no comment: add the label `vm:retest`.
 - Labels: `vm:full` (full suite), `vm:retest` (run the same commit again), `vm:skip` (leave this PR alone), `vm:no-merge` (test, but don't merge: version-bump PRs, anything waiting on Stephen's word).
 
 **What runs**
@@ -62,8 +62,8 @@ Stephen, Dec 21: the three review VMs exist so agents can test every change with
 - If the same failure survives three cycles, keep going but have an independent reviewer look at the approach before the next push.
 
 **Review and merge**
-- Before marking a PR ready, have an independent reviewer (a separate agent, never you) review the diff. When it passes, post a `review` commit status of `success` on that exact head commit, with a description naming the reviewer. Post it again after any new push the reviewer has checked.
+- Before marking a PR ready, have an independent reviewer (a separate agent, never you) review the diff. Post a `review` commit status of `success` on that exact head commit, with a description naming the reviewer, only when the verdict is Approve, or when every finding above Nit is fixed and the reviewer has rechecked it. "Approve with changes" is not a pass yet, because this status lets the PR merge. Post it again after any new push the reviewer has checked.
 - When `vm-tests` and `review` are both `success` on the same commit, the runner squash-merges that commit into main. A commit pushed after the tests started is never merged untested.
-- **Repos the runner watches:** SABER-Access, Message-Generator, exam-generator, access-modern-ui and navy-web-apps. Any other repo (navy-access-programs and the rest) isn't tested or merged by the VMs: run its own checks, get the independent review, then ask for Stephen's word on that PR.
-- When Stephen gives his word for a named PR (for example "merge PR 109"), the session he gave it to merges that PR, once its checks and review have passed. That is not merging on your own judgment, and it covers only the PR he named.
-- Releases still start only on Stephen's word. Release builds run the full suite (label `vm:full` or `release`).
+- **Repos the runner watches:** exam-generator, access-modern-ui, navy-web-apps and two other Access app repos. Any other repo (navy-access-programs and the rest) isn't tested or merged by the VMs: run its own checks, get the independent review, then ask for Stephen's word on that PR. When its tests need Windows or Access (ANCHOR-Access, for example), list them as a `[Powerspec]` task that names the commands to run. The rule against messaging a VM is only for repos the runner watches.
+- When Stephen gives his word for a named PR (for example "merge PR 109"), the task thread for that PR, in the channel where he gave it, merges it once its checks and review have passed. A main chat that can't open the repo passes his word to that thread instead of answering that it can't. His word covers only the PR he named. His word to release an app also covers the version PR and the release-folder PR for that release, and nothing else.
+- Releases still start only on Stephen's word. Release builds run the full suite (label `vm:full` or `release`). Those labels don't stop a merge, so a release or version-bump PR also gets `vm:no-merge`.
