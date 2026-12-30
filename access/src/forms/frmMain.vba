@@ -5,8 +5,9 @@ Option Explicit
 ' Its events go to the kit's modKitShell, which swaps pages from the timer
 ' (QueueNav), never while one of their own events is running. The splash
 ' opens it and stays over it while Form_Load finds the data file, signs the
-' user in and reads their roles (AppStart, modSignIn); a user who can't
-' use the app is told why and it closes.
+' user in and reads their roles (AppStartUp in modSignIn, run by
+' modDataFiles.DataFilesStart); a user who can't use the app is told why and
+' it closes.
 '
 ' Owner: the shell (build phase 1). Depends on: modDataFiles, modErrors, modSignIn; the
 ' kit's modKitShell, modKitUI.
@@ -16,12 +17,11 @@ Private Sub Form_Load()
     On Error GoTo Err_Handler
     DoCmd.Maximize
     stage = "start up"
-    If Not AppStart() Then
+    If Not DataFilesStart() Then
         DoCmd.Quit acQuitSaveNone
         Exit Sub
     End If
     stage = "open the shell"
-    DataFilesSettled                        ' the files it is linked to work: nothing to go back to
     SplashStatus "Opening the dashboard" & ChrW(8230)
     ShellLoad Me
     ShowPagesForRoles Me

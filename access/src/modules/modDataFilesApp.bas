@@ -20,17 +20,22 @@ Option Explicit
 ' this keeps people from mistakes: who can open the files' folders is decided
 ' by the share's permissions.
 '
-' The three belong together, so choosing a data file takes the Personnel file
-' kept with it (the kit's usual place, a Personnel folder beside the data
-' file's folder), and choosing a Personnel file takes the library beside it,
-' as a new copy of the app would find them. Otherwise a person could sign in
-' from one list of people and get someone else's roles from another.
+' The three belong together: roles go by the Personnel file's person numbers,
+' and references by the library's. So choosing a data file takes the
+' Personnel file and library that go with it (FilesWith): the ones this copy
+' last opened it with (KNOWN_PROP), or else, as for a new copy of the app, the
+' Personnel file in its usual place (a Personnel folder beside the data file's
+' folder) and the library beside that. When neither tells, only a Personnel
+' admin may go on, with a warning: with another site's Personnel file, people
+' would get whichever roles their number has there.
 '
-' Depends on: modDataFiles, modGlobals, modSignIn; the kit's modKitBackend,
-' modKitUtil, modPersonnel.
+' Depends on: modDataFiles, modErrors, modGlobals, modSignIn; the kit's
+' modKitBackend, modPersonnel.
 
 Private Const LIB_TABLE As String = "kit_reference"            ' modReferences.REF_TABLE
 Private Const LIB_FILE As String = "References_be.accdb"       ' modReferences.REF_FILE
+Private Const KNOWN_PROP As String = "DataFilesKnown"          ' a property of this front end: "data file|Personnel file|library" lines
+Private Const KNOWN_MAX As Long = 10
 Private Const WEB_KEY As String = "EgRolesVersion"             ' tblSettings row the web edition adds once it has a file
 
 Public Function DataFilesList() As Variant
@@ -77,10 +82,37 @@ Public Function DataFileProblem(ByVal key As String, ByVal path As String) As St
     DataFileProblem = PathProblem(path)
     If Len(DataFileProblem) > 0 Then Exit Function
     Select Case key
-        Case "data": DataFileProblem = DataProblem(path)
+        Case "data"
+            DataFileProblem = DataProblem(path)
+            If Len(DataFileProblem) = 0 Then DataFileProblem = PeopleProblem(path)
         Case "personnel": DataFileProblem = PersonnelFileProblem(path)
-        Case "library": DataFileProblem = Application.Run("ReferencesFileProblem", path)
+        Case "library": DataFileProblem = LibraryProblem(path)
     End Select
+End Function
+
+' Why the signed-in person can't use the good data file at path: nothing says
+' which Personnel file goes with it and they are no Personnel admin, or it is
+' the one used now and they have no access there. The second would come up as
+' the app starts too, but an older file would be updated by then.
+Private Function PeopleProblem(ByVal path As String) As String
+    Dim pe As String, lib As String, db As DAO.Database, rs As DAO.Recordset, ok As Boolean
+    If FilesWith(path, pe, lib) Then
+        If StrComp(pe, PersonnelPath(), vbTextCompare) <> 0 Then Exit Function
+    ElseIf Len(DataFileWho("personnel")) > 0 Then
+        PeopleProblem = "There is no Personnel file with that data file, so this copy can't tell whose roles are whose in it. " & _
+            DataFileWho("personnel")
+        Exit Function
+    End If
+    Set db = DBEngine.OpenDatabase(path, False, True)
+    Set rs = db.OpenRecordset("SELECT PersonID, IsActive FROM tblPeople", dbOpenSnapshot)
+    ok = rs.EOF                             ' a new data file has nobody yet: LoadRoles makes its first admin
+    Do While Not rs.EOF
+        If rs!PersonID = SignedInPersonID() And Nz(rs!IsActive, False) Then ok = True
+        rs.MoveNext
+    Loop
+    rs.Close
+    db.Close
+    If Not ok Then PeopleProblem = "You don't have access in that data file. Ask its " & APP_NAME & " admin to add you first."
 End Function
 
 ' KitCheckBackendPath's refusal in its own words, or "".
@@ -172,45 +204,100 @@ End Function
 ' ---------------------------------------------------------------------------
 
 Public Function DataFileNotes(ByVal key As String, ByVal path As String) As String
-    Dim v As Long, db As DAO.Database
-    If key = "data" Then
-        Set db = DBEngine.OpenDatabase(path, False, True)
-        v = Val(SettingIn(db, "SchemaVersion"))
-        db.Close
-        If v < DATA_VERSION Then
-            DataFileNotes = "It is from an older version of " & APP_NAME & " (data version " & v & "). " & APP_NAME & " will back it up and " & _
-                "update it to version " & DATA_VERSION & ". Older copies of " & APP_NAME & " can't open it after that."
-        End If
-    ElseIf key = "personnel" Then
-        If Not SamePeople(path) Then
-            DataFileNotes = "It isn't a copy of the Personnel file used now: it lists different people. Roles go by each person's " & _
-                "number in the Personnel file, so people would get each other's roles, unless the data file was set up with this one."
-        End If
+    Dim v As Long, db As DAO.Database, s As String, pe As String, lib As String, libMoves As Boolean
+    Select Case key
+        Case "data"
+            Set db = DBEngine.OpenDatabase(path, False, True)
+            v = Val(SettingIn(db, "SchemaVersion"))
+            db.Close
+            If v < DATA_VERSION Then
+                s = "It is from an older version of " & APP_NAME & " (data version " & v & "). " & APP_NAME & " will back it up and " & _
+                    "update it to version " & DATA_VERSION & ". Older copies of " & APP_NAME & " can't open it after that."
+            End If
+            If Not FilesWith(path, pe, lib) Then
+                s = s & IIf(Len(s) > 0, vbCrLf & vbCrLf, "") & "There is no Personnel file kept with it, so people still sign in from:" & _
+                    vbCrLf & PersonnelPath() & vbCrLf & "Go on only if the data file was set up with that one. Otherwise people get " & _
+                    "each other's roles."
+            End If
+        Case "personnel"
+            If Not SamePeople(path) Then
+                s = "It isn't a copy of the Personnel file used now: it lists different people. Roles go by each person's " & _
+                    "number in the Personnel file, so people would get each other's roles, unless the data file was set up with this one."
+            End If
+            libMoves = LibraryChanges(path)
+        Case "library"
+            libMoves = True
+    End Select
+    If libMoves Then
+        s = s & IIf(Len(s) > 0, vbCrLf & vbCrLf, "") & "Each copy matches the references in the shared data file to its own library as it " & _
+            "starts, so make this change on every copy that uses the data file."
     End If
+    DataFileNotes = s
 End Function
 
 Public Function DataFileFollow(ByVal key As String, ByVal path As String) As Variant
-    Dim pe As String
-    DataFileFollow = Array()
+    Dim pe As String, lib As String, s As String
     If key = "personnel" Then
-        pe = path
+        If LibraryChanges(path) Then s = "library|" & LibraryBeside(path)
     ElseIf key = "data" Then
-        pe = PersonnelBeside(path)
-        If StrComp(pe, PersonnelPath(), vbTextCompare) = 0 Then Exit Function
-        If Len(PersonnelFileProblem(pe)) > 0 Then Exit Function      ' none there: people sign in from the one used now
-    Else
+        If FilesWith(path, pe, lib) Then
+            If StrComp(pe, PersonnelPath(), vbTextCompare) <> 0 Then s = "personnel|" & pe
+            If StrComp(lib, KitBackendPath(LIB_TABLE), vbTextCompare) <> 0 Then s = s & IIf(Len(s) > 0, vbLf, "") & "library|" & lib
+        End If
+    End If
+    If Len(s) > 0 Then DataFileFollow = Split(s, vbLf) Else DataFileFollow = Array()
+End Function
+
+' The Personnel file (pe) and library (lib, "" for none) that go with the data
+' file at path (see the top of the module). False when nothing tells.
+Private Function FilesWith(ByVal path As String, ByRef pe As String, ByRef lib As String) As Boolean
+    Dim v As Variant, p() As String
+    FilesWith = True
+    If StrComp(path, KitBackendPath("tblSettings"), vbTextCompare) = 0 Then
+        pe = PersonnelPath(): lib = KitBackendPath(LIB_TABLE)
         Exit Function
     End If
-    If key = "data" Then
-        If LibraryChanges(pe) Then
-            DataFileFollow = Array("personnel|" & pe, "library|" & LibraryBeside(pe))
-        Else
-            DataFileFollow = Array("personnel|" & pe)
+    For Each v In Split(DataFilesKept(KNOWN_PROP), vbLf)
+        p = Split(v, "|")
+        If StrComp(p(0), path, vbTextCompare) = 0 Then
+            If Len(PersonnelFileProblem(p(1))) = 0 Then
+                pe = p(1): lib = p(2)
+                If Len(lib) > 0 Then
+                    If Len(LibraryProblem(lib)) > 0 Then lib = ""
+                End If
+                Exit Function
+            End If
         End If
-    ElseIf LibraryChanges(pe) Then
-        DataFileFollow = Array("library|" & LibraryBeside(pe))
+    Next
+    pe = PersonnelBeside(path)
+    If Len(PersonnelFileProblem(pe)) = 0 Then
+        lib = KitBackendPath(LIB_TABLE)
+        If LibraryChanges(pe) Then lib = LibraryBeside(pe)
+        Exit Function
     End If
+    pe = "": lib = ""
+    FilesWith = False
 End Function
+
+' The app has opened with the files linked now: remember which Personnel file
+' and library go with this data file, the newest first. It only helps a later
+' change, so a failure is logged.
+Public Sub DataFilesStarted()
+    Dim kept As String, s As String, v As Variant, n As Long, path As String
+    On Error GoTo Fail
+    path = KitBackendPath("tblSettings")
+    If Len(path) = 0 Or Len(PersonnelPath()) = 0 Then Exit Sub
+    kept = DataFilesKept(KNOWN_PROP)
+    s = path & "|" & PersonnelPath() & "|" & KitBackendPath(LIB_TABLE)
+    n = 1
+    For Each v In Split(kept, vbLf)
+        If StrComp(Split(v, "|")(0), path, vbTextCompare) <> 0 And n < KNOWN_MAX Then s = s & vbLf & v: n = n + 1
+    Next
+    If s <> kept Then DataFilesKeep KNOWN_PROP, s
+    Exit Sub
+Fail:
+    LogError "modDataFilesApp.DataFilesStarted"
+End Sub
 
 ' The kit's usual place for the Personnel file of a data file at path
 ' (PersonnelDefaultPath, which only knows the linked one).
@@ -228,7 +315,16 @@ End Function
 Private Function LibraryBeside(ByVal pe As String) As String
     Dim path As String
     path = Left$(pe, InStrRev(pe, "\")) & LIB_FILE
-    If Len(Application.Run("ReferencesFileProblem", path)) = 0 Then LibraryBeside = path
+    If Len(LibraryProblem(path)) = 0 Then LibraryBeside = path
+End Function
+
+' Why path can't be used as the library, or "" (the kit's words).
+Private Function LibraryProblem(ByVal path As String) As String
+    If HasLibrary() Then
+        LibraryProblem = Application.Run("ReferencesFileProblem", path)
+    Else
+        LibraryProblem = "This build has no Reference library."
+    End If
 End Function
 
 ' Whether using Personnel file pe means another library: the one beside it,
@@ -281,17 +377,33 @@ Public Sub DataFileUse(ByVal key As String, ByVal path As String)
         Case "data"
             UseDataFile path
         Case "personnel"
-            If StrComp(path, PersonnelPath(), vbTextCompare) = 0 Then Exit Sub
-            If Len(path) > 0 Then LinkPersonnelFile path Else RemoveLinks PersonnelPath()
+            If AllAt(path, PersonnelTables()) Then Exit Sub
+            If Len(path) = 0 Then RemoveLinks PersonnelTables() Else LinkPersonnelFile path
         Case "library"
-            If StrComp(path, KitBackendPath(LIB_TABLE), vbTextCompare) = 0 Then Exit Sub
-            If Len(path) = 0 Then RemoveLinks KitBackendPath(LIB_TABLE): Exit Sub
+            If AllAt(path, LibraryTables()) Then Exit Sub
+            If Len(path) = 0 Then RemoveLinks LibraryTables(): Exit Sub
             Application.Run "LinkReferencesFile", path
-            If StrComp(path, KitBackendPath(LIB_TABLE), vbTextCompare) <> 0 Then
-                Err.Raise 5, "modDataFilesApp", "The Reference library couldn't be linked."
-            End If
+            If Not AllAt(path, LibraryTables()) Then Err.Raise 5, "modDataFilesApp", "The Reference library couldn't be linked."
     End Select
 End Sub
+
+Private Function PersonnelTables() As Variant
+    PersonnelTables = Array(PERSON_TABLE, PERSON_APP_TABLE)
+End Function
+
+' The tables modReferences.LinkReferencesFile links.
+Private Function LibraryTables() As Variant
+    LibraryTables = Array(LIB_TABLE, LIB_TABLE & "_editor", LIB_TABLE & "_audit", LIB_TABLE & "_detail")
+End Function
+
+' True when every one of tables is linked to path (path "": none is linked).
+Private Function AllAt(ByVal path As String, ByVal tables As Variant) As Boolean
+    Dim t As Variant
+    For Each t In tables
+        If StrComp(KitBackendPath(CStr(t)), path, vbTextCompare) <> 0 Then Exit Function
+    Next
+    AllAt = True
+End Function
 
 ' Link every table of the data file to path, whichever file it is linked to
 ' now, so one left behind by a change cut short comes along.
@@ -310,16 +422,31 @@ Private Sub UseDataFile(ByVal path As String)
     Next
 End Sub
 
-' Remove the links to the file at path (never a table of this front end).
-Private Sub RemoveLinks(ByVal path As String)
-    Dim nm As Variant, db As DAO.Database
-    If Len(path) = 0 Then Exit Sub
+' Remove the links named in tables (never a table of this front end).
+Private Sub RemoveLinks(ByVal tables As Variant)
+    Dim t As Variant, db As DAO.Database
     Set db = CurrentDb
-    For Each nm In KitLinkedTables(path)
-        db.TableDefs.Delete nm
+    For Each t In tables
+        If Len(KitBackendPath(CStr(t))) > 0 Then db.TableDefs.Delete t
     Next
+End Sub
+
+' ---------------------------------------------------------------------------
+' Starting again
+' ---------------------------------------------------------------------------
+
+Public Sub DataFilesStopping()
+    AppNoteSignIn
 End Sub
 
 Public Sub DataFilesAfter(ByVal peopleChanged As Boolean)
     AppRestart "datafiles", peopleChanged
 End Sub
+
+Public Sub DataFilesSignOut()
+    PersonnelSignOut
+End Sub
+
+Public Function DataFilesStartUp() As Boolean
+    DataFilesStartUp = AppStart()
+End Function

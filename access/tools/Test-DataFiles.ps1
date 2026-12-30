@@ -11,6 +11,7 @@
 #   moved     the data file and its Personnel folder, as after a move
 #   older     the same, one data version back
 #   norole    the same, with everyone's access turned off
+#   far, lone the data file with no Personnel folder beside it
 #   newer, web, notes   data files the page must refuse
 #   others    a Personnel folder that lists other people
 # The windows a person would answer (Windows' Open window, the question and the page's
@@ -87,7 +88,23 @@ function Invoke-Change([string]$key, [string]$path, [bool]$yes) {
     $page = Get-Page
     [void][System.__ComObject].InvokeMember('ChangeFile', [Reflection.BindingFlags]::InvokeMethod, $null, $page, @($key))
     $page = $null
-    return [string]$acc.Run('DataFilesTestLog')
+    return (Read-App 'DataFilesTestLog')
+}
+# What the app's function $name returns, as text, asked again while Access is too busy to
+# answer (it may be closing and opening its main window).
+function Read-App([string]$name) {
+    for ($try = 1; ; $try++) {
+        try { return [string]$acc.Run($name) }
+        catch { if ($try -ge 20 -or $watch.Killed) { throw }; Start-Sleep -Milliseconds 300 }
+    }
+}
+# Rows in the error log of the data file at $path.
+function Get-Errors([string]$path) {
+    $db = $acc.DBEngine.OpenDatabase($path, $false, $true)
+    $rs = $db.OpenRecordset('SELECT Count(*) AS n FROM error_log')
+    $n = [int]$rs.Fields.Item('n').Value
+    $rs.Close(); $db.Close()
+    return $n
 }
 # The app has started again on the page and shows $path on card $card.
 function Wait-Restart([int]$card, [string]$path, [int]$seconds = 90) {
@@ -117,7 +134,7 @@ function Save-Screen([string]$name) {
 $acc = $null; $watch = $null; $dialogs = $null; $at = 'the copies'
 try {
     foreach ($s in 'moved', 'older', 'norole') { New-Site $s $true }
-    foreach ($s in 'newer', 'web') { New-Site $s $false }
+    foreach ($s in 'newer', 'web', 'far', 'lone') { New-Site $s $false }
     New-Item -ItemType Directory -Force (Join-Path $Work 'others') | Out-Null
     Copy-Item -LiteralPath $Personnel -Destination (Join-Path $Work 'others\Personnel') -Recurse
     $notes = Join-Path $Work 'notes.accdb'
@@ -126,7 +143,7 @@ try {
     Copy-Item -LiteralPath $FrontEnd -Destination $fe
 
     $acc = New-Object -ComObject Access.Application
-    $watch = Start-AccessWatch $acc -TimeoutSec 600
+    $watch = Start-AccessWatch $acc -TimeoutSec 900
     $acc.AutomationSecurity = 1     # let the app's VBA run
     $db = $acc.DBEngine.OpenDatabase((Get-Data 'older'))
     $rs = $db.OpenRecordset("SELECT SettingValue FROM tblSettings WHERE SettingKey='SchemaVersion'")
@@ -204,13 +221,12 @@ try {
     $said = Invoke-Change 'data' (Get-Data 'norole') $true
     $msg = Wait-For { Test-FormOpen 'dlgMessage' }
     $text = ''
-    if ($msg) { $text = [string]$acc.Run('KitMsgText'); $acc.DoCmd.Close(2, 'dlgMessage', 2) }
+    if ($msg) { $text = Read-App 'KitMsgText'; $acc.DoCmd.Close(2, 'dlgMessage', 2) }
     Test-That ($text -like '*access is turned off*') "the app says why it can't open with it ($text)"
     Test-That (Wait-Restart 1 (Get-Data 'moved')) 'and goes back to the data file it used before'
     Test-That ((Test-AllLinked (Get-Data 'moved')) -and (Get-Linked 'kit_person') -eq (Get-People 'moved')) 'with every link as it was'
-    Test-That ([string]$acc.Run('DataFilesTestLog') -like '*went back to the files it used before*') 'and says so'
+    Test-That ((Read-App 'DataFilesTestLog') -like '*went back to the files it used before*') 'and says so'
     Test-That ([bool]$acc.Forms.Item('frmMain').Controls.Item('nb_dash').Visible) 'the sidebar shows the pages again'
-    Test-That ([int]$acc.DCount('*', 'error_log') -eq $errs) 'nothing went into the error log'
 
     $at = 'an older data file'
     $said = Invoke-Change 'data' (Get-Data 'older') $true
@@ -238,11 +254,74 @@ try {
     Test-That (Wait-Restart 2 (Get-People 'moved')) 'the app starts again on it'
     Test-That ((Test-AllLinked (Get-Data 'older')) -and [int]$acc.Run('SignedInPersonID') -eq $me) 'the data file stays, and the same person is signed in from it'
 
+    $at = 'a data file with no Personnel file beside it'
+    $said = Invoke-Change 'data' (Get-Data 'far') $true
+    Test-That ($said -like "ASK: *no Personnel file kept with it*$(Get-People 'moved')*") 'an admin is asked, with the Personnel file that stays in use named'
+    Test-That (Wait-Restart 1 (Get-Data 'far')) 'the app starts again on it'
+    Test-That ((Get-Linked 'kit_person') -eq (Get-People 'moved')) 'with that Personnel file'
+    $said = Invoke-Change 'data' (Get-Data 'older') $true
+    Test-That (Wait-Restart 1 (Get-Data 'older')) 'then on the older data file again'
+    Test-That ((Get-Linked 'kit_person') -eq (Get-People 'moved')) 'with the Personnel file it was last used with, not the one beside it'
+    $said = Invoke-Change 'personnel' (Get-People 'older') $true
+    Test-That (Wait-Restart 2 (Get-People 'older')) 'which an admin can change'
+    $said = Invoke-Change 'data' (Get-Data 'far') $true
+    Test-That ($said -like "ASK: *$(Get-People 'moved')*") 'going back to the one with none beside it names the Personnel file it was used with'
+    Test-That (Wait-Restart 1 (Get-Data 'far')) 'the app starts again on it'
+    Test-That ((Get-Linked 'kit_person') -eq (Get-People 'moved') -and (Get-Linked 'kit_person_app') -eq (Get-People 'moved')) 'and people sign in from that file, not the other site''s'
+    [void]$acc.TempVars.Add('PersonID', $sme)
+    $said = Invoke-Change 'data' (Get-Data 'lone') $true
+    Test-That (($said -like 'MSG: *no Personnel file with that data file*Personnel admin*') -and (Test-AllLinked (Get-Data 'far'))) 'someone who isn''t a Personnel admin can''t go on without one'
+
+    $at = 'a person signed in with a password'
+    $said = Invoke-Change 'data' (Get-Data 'moved') $true       # as achen, whose Windows account this isn't
+    $asks = Wait-For { (Get-Linked 'kit_person') -eq (Get-People 'moved') -and (Get-Linked 'tblSettings') -eq (Get-Data 'moved') }
+    Test-That (Wait-Restart 1 (Get-Data 'moved')) 'a change that keeps the Personnel file keeps them signed in'
+    Test-That ($asks -and [int](Read-App 'SignedInPersonID') -eq $sme) 'as themselves'
+    $said = Invoke-Change 'data' $BackEnd $true
+    $asks = Wait-For { Test-FormOpen 'dlgSignIn' }
+    Test-That $asks 'one that changes it shows them the sign-in screen, not the Windows account''s owner''s session'
+    if ($asks) {
+        $user = [string]$acc.DLookup('username', 'kit_person', "person_id=$me")
+        [void]$acc.TempVars.Add('PersonID', $me)                # sign in as the owner without typing
+        [void]$acc.TempVars.Add('Username', $user)
+        [void]$acc.TempVars.Add('DialogResult', 'ok')
+        $acc.DoCmd.Close(2, 'dlgSignIn', 2)
+    }
+    Test-That (Wait-Restart 1 $BackEnd) 'and goes on once they have signed in'
+    Test-That ((Get-Linked 'kit_person') -eq (Join-Path $Personnel 'Personnel_be.accdb')) 'with the Personnel file this data file was used with'
+
+    $at = 'a change cut short'
+    # As a crash in the middle leaves it: the note says "changing", two tables are linked to
+    # the other file, and so is half of the Personnel file.
+    $db = $acc.CurrentDb()
+    foreach ($nm in 'tblExams', 'tblTopics') {
+        $td = $db.TableDefs.Item($nm)
+        $td.Connect = ";DATABASE=$(Get-Data 'moved')"
+        $td.RefreshLink()
+    }
+    $db.TableDefs.Delete('kit_person_app')
+    $td = $null; $db = $null
+    $nm = 'DataFilesBefore'
+    $note = "changing`ndata|$BackEnd`npersonnel|" + (Join-Path $Personnel 'Personnel_be.accdb')
+    if ($hasLib) { $note += "`nlibrary|" + (Join-Path $Personnel 'References_be.accdb') }
+    [void]$acc.Run('DataFilesKeep', [ref]$nm, [ref]$note)
+    $none = ''; $yes = $true
+    [void]$acc.Run('DataFilesTestPick', [ref]$none, [ref]$yes)
+    $pg = 'datafiles'; $out = $false
+    [void]$acc.Run('AppRestart', [ref]$pg, [ref]$out)
+    Test-That (Wait-For { (Read-App 'DataFilesTestLog') -like '*didn''t finish*went back*' }) 'the next start says the change didn''t finish'
+    Test-That (Wait-Restart 1 $BackEnd) 'and opens'
+    Test-That ((Test-AllLinked $BackEnd) -and (Get-Linked 'kit_person_app') -eq (Join-Path $Personnel 'Personnel_be.accdb')) 'with every table linked to the files used before'
+
     $at = 'the end'
-    $new = [int]$acc.DCount('*', 'error_log') - $errs
-    $last = ''
-    if ($new -gt 0) { $id = [int]$acc.DMax('id', 'error_log'); $last = "$($acc.DLookup('source', 'error_log', "id=$id")): $($acc.DLookup('description', 'error_log', "id=$id"))" }
-    Test-That ($new -eq 0) "nothing went into the error log $last"
+    foreach ($p in $BackEnd, (Get-Data 'moved'), (Get-Data 'older'), (Get-Data 'norole'), (Get-Data 'far')) {
+        $new = (Get-Errors $p) - $errs
+        Test-That ($new -eq 0) "nothing went into the error log of $p"
+    }
+    if ($script:fails -gt 0) {
+        $id = $acc.DMax('id', 'error_log')
+        if ($id -is [int]) { Write-Host "note  the last error logged: $($acc.DLookup('source', 'error_log', "id=$id")): $($acc.DLookup('description', 'error_log', "id=$id"))" }
+    }
 }
 catch {
     $script:fails++

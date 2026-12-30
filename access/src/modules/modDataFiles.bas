@@ -14,36 +14,53 @@ Option Explicit
 '   3. is it the right kind of file (DataFileProblem): when it isn't, the
 '      person is told why and nothing has been touched;
 '   4. a question that says what else happens (DataFileNotes, DataFileFollow);
-'   5. where every file was is written down in this front end
-'      (DataFilesBefore), then the tables are linked to the new file. When
-'      that fails they are linked back;
-'   6. the app starts again on the new files (DataFilesAfter). Its start-up
-'      calls DataFilesSettled once it is through, or DataFilesPutBack when it
-'      can't open with them (no access there, a file it can't update), so
-'      nobody is left with a copy that won't open.
+'   5. where every file was is written down in this front end (BEFORE_PROP),
+'      marked "changing", the tables are linked to the new file, and the note
+'      is marked "changed". When that fails they are linked back;
+'   6. the app starts again on the new files (DataFilesAfter).
+' Every start goes through DataFilesStart. It first undoes a change that was
+' cut short (Access or the network went away in step 5), so the app never
+' works on tables from two files. When the app then can't open with files
+' just changed (no access there, a file it can't update), it links the ones
+' before them and starts on those, so nobody is left with a copy that won't
+' open. The note goes once a start succeeds.
 '
 ' What the app provides, in modDataFilesApp:
 '   DataFilesList()           an array with one "key|title|probe table|what it
-'                             holds" for each file, the app's own first
+'                             holds" for each file, the app's own first; the
+'                             file people sign in from has the key personnel
 '   DataFileWho(key)          why the signed-in person may not change it, or ""
 '   DataFileProblem(key, path)   why path can't be used as it, or ""
 '   DataFileNotes(key, path)     what to say before it is used, or ""
 '   DataFileFollow(key, path)    the other files that change with it, an array
 '                             of "key|path" (no path: none from now on);
 '                             Array() for none
-'   DataFileUse(key, path)    link its tables to path ("" removes the links);
-'                             does nothing when they already are
+'   DataFileUse(key, path)    link all its tables to path ("" removes the
+'                             links); does nothing when they already are
 '   DataFileFacts(key)        a sentence about the linked file (its data
 '                             version), or ""
-'   DataFilesAfter(peopleChanged)   start the app again on page datafiles
-' and in its build BuildDataFilesPage, in its shell a page datafiles for the
-' form pgDataFiles, and in frmMain's Form_Load the calls in step 6.
+'   DataFilesStopping()       a change is about to be made: note who is signed
+'                             in, say
+'   DataFilesAfter(peopleChanged)   open the main window again on page
+'                             datafiles; peopleChanged: sign in again
+'   DataFilesSignOut()        the Personnel file was put back: sign in again
+'   DataFilesStartUp()        the app's own start-up; True when it may open.
+'                             It shows and logs its errors
+'   DataFilesStarted()        a start succeeded with the files linked now
+' and:
+'   - in its build, BuildDataFilesPage;
+'   - in its shell, a page datafiles for the form pgDataFiles, the page
+'     settings it goes back to, and NavTo(key);
+'   - in frmMain's Form_Load, DataFilesStart() in place of its start-up: when
+'     it is False, close the app.
 '
 ' Depends on: modDataFilesApp, modErrors, modGlobals (APP_NAME); the kit's
 ' modDarkMode, modKitBackend, modKitFiles, modKitUI, modKitUtil, modUIKit.
 
 Public Const DATAFILES_FORM As String = "pgDataFiles"
-Private Const BEFORE_PROP As String = "DataFilesBefore"     ' a property of this front end: "key|path" lines
+Private Const BEFORE_PROP As String = "DataFilesBefore"     ' a property of this front end: the state, then "key|path" lines
+Private Const STATE_CUT As String = "changing"        ' the state while tables are being linked
+Private Const STATE_DONE As String = "changed"        ' and once all of them are
 Private Const CARD_H As Long = 140              ' px, a file's card
 Private Const TOP_Y As Long = 84                ' px, the first card
 
@@ -73,7 +90,7 @@ Public Sub BuildDataFilesPage(ByVal pageW As Long, ByVal pageH As Long)
     fx = x + Sp(SP_CARD_INSET): fw = w - 2 * Sp(SP_CARD_INSET)
     PageHeader "Data files", "The shared database files this copy of " & APP_NAME & " is linked to. Change points this copy at " & _
         "another file; other people's copies stay as they are.", x
-    F.Controls("lblSubtitle").Caption = "The shared files this copy uses. Changing one here changes only this copy."
+    F.Controls("lblSubtitle").Caption = "The shared files this copy uses. After a change here, only this copy uses the new file."
     Set c = Btn("btnBack", "My settings", pageW - x - px(232), px(24), px(112), px(32), "ghost"): Anchor c, 1, 0
     c.ControlTipText = "Back to My settings"
     Set c = Btn("btnCheck", "Check again", pageW - x - px(112), px(24), px(112), px(32), "outline"): Anchor c, 1, 0
@@ -199,25 +216,28 @@ Public Function DataFileChange(ByVal key As String) As Boolean
 
     On Error GoTo Fail
     people = PathsNow()
-    SaveBefore people
+    DataFilesStopping
+    DataFilesKeep BEFORE_PROP, STATE_CUT & vbLf & people
     DataFileUse key, path
     For Each v In follow
         f = Split(v, "|")
         DataFileUse CStr(f(0)), CStr(f(1))
     Next
+    DataFilesKeep BEFORE_PROP, STATE_DONE & vbLf & people
     DataFilesAfter PeopleMoved(people)
     DataFileChange = True
     Exit Function
 Fail:
     n = Err.Number: d = Err.Description: src = Err.Source
     back = LinkBack(people)
-    If back Then SaveBefore ""
+    If back Then DataFilesKeep BEFORE_PROP, ""
     Err.Number = n: Err.Description = d: Err.Source = src
     LogError "modDataFiles.DataFileChange", key & ": " & path
     DoCmd.Hourglass False
     Tell "This copy couldn't be linked to that file (error " & n & "), and the error log has the details." & vbCrLf & vbCrLf & _
-        IIf(back, "It still uses the files it used before.", "It couldn't be linked back to all of its files either. Close " & _
-        APP_NAME & " and open it again: it tries again as it starts."), vbExclamation
+        IIf(back, "It still uses the files it used before.", "It couldn't be linked back to the files it used before either, so " & _
+        APP_NAME & " closes now. When the folders can be reached, open it again: it goes back to them as it starts."), vbExclamation
+    If Not back Then DoCmd.Quit acQuitSaveNone  ' never work on tables from two files
 End Function
 
 ' The question before a change: the file, what follows from it, and what else
@@ -235,39 +255,60 @@ Private Function ChangeQuestion(ByVal key As String, ByVal title As String, ByVa
     Next
     notes = DataFileNotes(key, path)
     If Len(notes) > 0 Then s = s & vbCrLf & vbCrLf & notes
-    ChangeQuestion = s & vbCrLf & vbCrLf & "Only this copy changes. " & APP_NAME & " then starts again with it."
+    ChangeQuestion = s & vbCrLf & vbCrLf & "Only this copy's links change. " & APP_NAME & " then starts again with it."
 End Function
 
 ' ---------------------------------------------------------------------------
 ' Starting again, and going back
 ' ---------------------------------------------------------------------------
 
-' The app has started with the files it is linked to: forget the ones before.
-' Call it from the start-up once nothing can stop the app opening.
-Public Sub DataFilesSettled()
-    If Len(BeforeText()) = 0 Then Exit Sub
-    SaveBefore ""
-    m_changed = True
-End Sub
+' Start the app (frmMain's Form_Load): put back a change that was cut short,
+' then the app's own start-up, and when that can't open the app on files just
+' changed, the ones before them and the start-up again.
+' Returns True when the app may open, False when it should close (the person
+' was told why).
+' Errors: the engine's, when this front end can't be read or written.
+Public Function DataFilesStart() As Boolean
+    If Left$(DataFilesKept(BEFORE_PROP), Len(STATE_CUT)) = STATE_CUT Then
+        If Not PutBack(True) Then Exit Function
+    End If
+    DataFilesStart = DataFilesStartUp()
+    If Not DataFilesStart Then
+        If Len(DataFilesKept(BEFORE_PROP)) = 0 Then Exit Function
+        If Not PutBack(False) Then Exit Function
+        DataFilesStart = DataFilesStartUp()
+        If Not DataFilesStart Then Exit Function
+    End If
+    If Len(DataFilesKept(BEFORE_PROP)) > 0 Then
+        DataFilesKeep BEFORE_PROP, ""
+        m_changed = True
+    End If
+    DataFilesStarted
+End Function
 
-' The app can't open with the files it is linked to. When they were just
-' changed, link the ones it used before again.
-' Returns True when it did, having said so: start up again. False when the
-' files weren't just changed, or the ones before can't be linked (said too;
-' the next start tries again).
-Public Function DataFilesPutBack() As Boolean
-    Dim s As String
-    s = BeforeText()
-    If Len(s) = 0 Then Exit Function
-    If s = PathsNow() And Len(StrayFiles()) = 0 Then SaveBefore "": Exit Function
+' Link the files used before the last change again and forget the note of
+' them. cut: the change never finished.
+' Returns True when they are linked, having said so. False when they can't be
+' (said too; the next start tries again), or, unless cut, when they are the
+' ones the start-up has just failed on, so starting again can't help.
+Private Function PutBack(ByVal cut As Boolean) As Boolean
+    Dim s As String, was As String
+    s = DataFilesKept(BEFORE_PROP)
+    s = Mid$(s, InStr(s, vbLf) + 1)
+    was = PathsNow()
     If Not LinkBack(s) Then
-        Tell APP_NAME & " couldn't open with the file just chosen, and it couldn't go back to the one before it, which may have " & _
-            "been moved. Put that file back where it was, or ask your administrator:" & vbCrLf & Split(Split(s, vbLf)(0), "|")(1), vbExclamation
+        Tell IIf(cut, "The last change of data files didn't finish", APP_NAME & " couldn't open with the file just chosen") & _
+            ", and this copy couldn't go back to the files it used before. They may have been moved, or this computer can't reach " & _
+            "them. " & APP_NAME & " closes now and tries again when you open it. The files:" & vbCrLf & _
+            Replace(Replace(s, "|", ": "), vbLf, vbCrLf), vbExclamation
         Exit Function
     End If
-    SaveBefore ""
-    Tell APP_NAME & " couldn't open with the file just chosen, so this copy went back to the files it used before.", vbInformation
-    DataFilesPutBack = True
+    DataFilesKeep BEFORE_PROP, ""
+    If s = was And Not cut Then Exit Function
+    If PeopleMoved(was) Then DataFilesSignOut
+    Tell IIf(cut, "The last change of data files didn't finish", APP_NAME & " couldn't open with the file just chosen") & _
+        ", so this copy went back to the files it used before.", vbInformation
+    PutBack = True
 End Function
 
 ' Link every file to where s ("key|path" lines) says it was. True when all of
@@ -310,21 +351,27 @@ Private Function PeopleMoved(ByVal before As String) As Boolean
     Next
 End Function
 
-' The property holding where the files were, "" when none is kept.
-Private Function BeforeText() As String
+' A text kept in this front end as property nm, "" when there is none.
+Public Function DataFilesKept(ByVal nm As String) As String
     On Error Resume Next                        ' error 3270: no such property
-    BeforeText = CurrentDb.Properties(BEFORE_PROP)
+    DataFilesKept = CurrentDb.Properties(nm)
 End Function
 
-' Keep s as where the files were; "" forgets it.
+' Keep s in this front end as property nm; "" removes it.
 ' Errors: the engine's, when this front end can't be written.
-Private Sub SaveBefore(ByVal s As String)
-    Dim db As DAO.Database
+Public Sub DataFilesKeep(ByVal nm As String, ByVal s As String)
+    Dim db As DAO.Database, pr As DAO.Property, has As Boolean
     Set db = CurrentDb
-    On Error Resume Next                        ' error 3265: there is none
-    db.Properties.Delete BEFORE_PROP
-    On Error GoTo 0
-    If Len(s) > 0 Then db.Properties.Append db.CreateProperty(BEFORE_PROP, dbMemo, s)
+    For Each pr In db.Properties
+        If pr.Name = nm Then has = True
+    Next
+    If has And Len(s) > 0 Then
+        db.Properties(nm).Value = s             ' in one step: a crash leaves the old text or the new
+    ElseIf has Then
+        db.Properties.Delete nm
+    ElseIf Len(s) > 0 Then
+        db.Properties.Append db.CreateProperty(nm, dbMemo, s)
+    End If
 End Sub
 
 ' ---------------------------------------------------------------------------

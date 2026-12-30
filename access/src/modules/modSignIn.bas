@@ -3,7 +3,8 @@ Option Explicit
 
 ' Exam Generator (Access edition) - start-up and sign-in (build phase 2).
 '
-' frmMain's Form_Load runs AppStartUp under the splash:
+' frmMain's Form_Load runs AppStartUp under the splash (through AppStart and
+' modDataFiles.DataFilesStart):
 '   1. the shared data file: KitEnsureBackend finds it next to the front end or
 '      asks for it when it has moved;
 '   2. its version (tblSettings SchemaVersion) against DATA_VERSION, so an old
@@ -27,7 +28,7 @@ Option Explicit
 '
 ' The Data files page (modDataFiles) links this copy to other files and has
 ' the app start again on them the same way (AppRestart). A start-up that then
-' fails goes back to the files used before (AppStart).
+' fails goes back to the files used before (modDataFiles.DataFilesStart).
 '
 ' The first Personnel admin to open a new data file (tblPeople still empty)
 ' becomes its Exam Generator admin, so it can be set up from the app. That
@@ -63,6 +64,7 @@ Private Const PROBE_TABLE As String = "tblSettings"
 ' kept in tblSettings so the admin is told at each start until fixed by hand.
 Private Const SET_UPGRADE_SKIPPED As String = "UpgradeSkipped"
 Private m_skipped As String                     ' the checks this run of UpgradeData left out
+Private m_askSignIn As Boolean   ' signing in again shows the sign-in screen (AppNoteSignIn)
 Private m_skipShown As Boolean   ' TellAdminSkipped has shown its notice in this session
 
 ' Whether the signed-in person may open a page, from the roles read at
@@ -86,27 +88,28 @@ Public Function PageAllowed(ByVal key As String) As Boolean
     End Select
 End Function
 
-' Start-up, run by frmMain.Form_Load: AppStartUp, and when the app can't open
-' on files the Data files page has just changed, the ones before them and
-' AppStartUp again.
-' Returns True when the app may open, False when it should close (the user
-' was told why).
+' The start-up (AppStartUp) for frmMain, which runs it through DataFilesStart
+' (modDataFiles).
+' Returns True when the app may open.
 ' Errors: none (shown and logged by HandleError, then False).
 Public Function AppStart() As Boolean
-    AppStart = TryStartUp()
-    If AppStart Then Exit Function
-    If Not DataFilesPutBack() Then Exit Function
-    PersonnelSignOut                        ' whoever signed in may have done so from the other Personnel file
-    AppStart = TryStartUp()
-End Function
-
-Private Function TryStartUp() As Boolean
     On Error GoTo Fail
-    TryStartUp = AppStartUp()
+    AppStart = AppStartUp()
     Exit Function
 Fail:
-    HandleError "modSignIn.TryStartUp", "start up"
+    HandleError "modSignIn.AppStart", "start up"
 End Function
+
+' The files behind the app are about to change (modDataFiles): note whether
+' the person signed in is this Windows account's own. If they have to sign in
+' again after it, the owner is signed in by Windows as when the app opens;
+' anyone else gets the sign-in screen, never the owner's session.
+' Errors: none (the sign-in screen, when the Personnel file can't be read).
+Public Sub AppNoteSignIn()
+    m_askSignIn = True
+    On Error Resume Next
+    m_askSignIn = (SignedInPersonID() <> PersonnelWindowsPersonId())
+End Sub
 
 ' The files behind the app have just changed (modDataFiles): drop what this
 ' session remembers of the old ones and open the main window again on page
@@ -136,7 +139,7 @@ End Sub
 '   (TempVars), make the first admin of a new data file (LoadRoles) and
 '   update the help table (KitHelpSync).
 Public Function AppStartUp() As Boolean
-    Dim problem As String
+    Dim problem As String, askNow As Boolean
     If Not DataLinked() Then AppStartUp = True: Exit Function
     If Not TableExists(PROBE_TABLE) Then
         KitMsgBox "This copy of " & APP_NAME & " has lost its link to the data file, so it can't open. " & _
@@ -151,7 +154,12 @@ Public Function AppStartUp() As Boolean
         Exit Function
     End If
     If SignedInPersonID() = 0 Then          ' a palette switch reopens the shell already signed in
-        If Not KitPersonnelStart(PROBE_TABLE, APP_CODE) Then Exit Function
+        If m_askSignIn Then askNow = (PersonnelStatus(PROBE_TABLE) = PERSONNEL_READY)
+        If askNow Then
+            If Not KitPersonnelSignOut(APP_CODE) Then Exit Function
+        ElseIf Not KitPersonnelStart(PROBE_TABLE, APP_CODE) Then
+            Exit Function
+        End If
     End If
     SplashStatus "Loading your roles" & ChrW(8230)
     problem = LoadRoles()
@@ -216,7 +224,8 @@ End Sub
 
 ' Show the sidebar pages the signed-in person can use and hide the rest
 ' (PageAllowed). Pages everyone has are listed too: a start-up that failed
-' and went on (AppStart) has hidden every page (HideShellPages).
+' and went on with other files (DataFilesStart) has hidden every page
+' (HideShellPages).
 '   frm   the shell, frmMain
 ' Errors: the kit's (ShellShowItem).
 Public Sub ShowPagesForRoles(frm As Form)

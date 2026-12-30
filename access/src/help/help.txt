@@ -427,9 +427,10 @@ The shared database files this copy of Exam Generator is linked to. Open it with
 
 # Change a file
 Click **Change** on its card and pick the file. The app checks it first, then says what will change and asks. After **Yes** it starts again on that file and comes back to this page.
-- The change is for this copy only, on this computer. Other people's copies keep their links.
+- Only this copy uses the new file, on this computer. Other people's copies keep their links.
 - Anyone can choose another data file. Only a Personnel admin can choose another Personnel file or Reference library, because those decide who people are and which publications everyone's questions cite.
-- A data file brings along the Personnel file kept with it (in the **Personnel** folder beside the data file's own folder), and the Reference library beside that. The question before the change names them.
+- A data file brings along the Personnel file and Reference library that go with it: the ones this copy last used it with, or else the Personnel file in the **Personnel** folder beside the data file's own folder, and the library beside that. The question before the change names them. When there is no Personnel file with it, only a Personnel admin can go on.
+- A Reference library should be the same for everyone who uses the data file, because each copy matches the data file's references to its own library as it starts. Change it on every copy.
 - You need a role in the data file you pick. If the app can't open with it, it goes back to the files it used before.
 
 # When a file is refused

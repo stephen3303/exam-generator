@@ -171,7 +171,7 @@ Public Sub Build_pgMySettings()
     Dim c As Control, x As Long, y As Long, w As Long, fw As Long
     NewForm "", 0, PAGE_W, PAGE_H
     Ev F, "OnLoad"
-    PageHeader "My settings", "Your notices, your colors, signing out, and the data files this copy uses. They change only your own settings.", PAGE_PAD
+    PageHeader "My settings", "Your notices, your colors, signing out, and the data files this copy uses. The switches and colors change only your own settings.", PAGE_PAD
     x = PAGE_PAD: y = px(84): w = px(480): fw = w - px(32)
     Card "Notices", "Notices", x, y, w, px(248)
     Toggle "tgDash", "", x + px(20), y + px(52), px(36), px(20), "DashChanged"
