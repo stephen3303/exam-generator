@@ -18,7 +18,8 @@ Option Explicit
 '              number, so it could name another publication in another
 '              library (a data file moved to another network, a library made
 '              again). The two together tell: when the stamp differs, the row
-'              is matched again by its number and title.
+'              is matched again by its number and title. With no LibRefID,
+'              a stamp marks a row held back for the admin (HoldRow).
 '   RefTitle, RefNumber, Revision, IsActive
 '              the entry's title, number, edition and change, and whether it
 '              is active, as last read (SyncReferences), so questions,
@@ -40,7 +41,8 @@ Option Explicit
 ' Such a row is linked only when its title is the entry's; any other stays as
 ' it is, "Not in library", so no question reads as citing another document,
 ' until the admin puts it in the library (LinkToEntry, from the References
-' tab's More). The admin is told at sign-in (TellAdminUnlinked). A number
+' tab's More). It is marked (HoldRow), so it still waits once the others that
+' shared its number have been put under numbers of their own. The admin is told at sign-in (TellAdminUnlinked). A number
 ' that only says there is none ("N/A", RealNumber) counts as no number.
 '
 ' The question bank's References tab shows the library's active entries, the
@@ -87,7 +89,7 @@ Public Sub TellAdminUnlinked()
     On Error GoTo Fail
     If m_unlinkedShown Or Not IsExamAdmin() Then Exit Sub
     If Not ReferencesReady() Then Exit Sub
-    Set rs = CurrentDb.OpenRecordset("SELECT RefID FROM tblSourceRefs WHERE LibRefID Is Null AND IsActive ORDER BY RefTitle", dbOpenSnapshot)
+    Set rs = CurrentDb.OpenRecordset("SELECT RefID FROM tblSourceRefs WHERE LibRefID Is Null AND LibStamp Is Not Null ORDER BY RefTitle", dbOpenSnapshot)
     Do While Not rs.EOF
         n = n + 1
         If n <= 5 Then s = s & vbCrLf & "- " & RefText(rs!RefID)
@@ -207,7 +209,10 @@ End Sub
 Private Sub LinkOldRef(ByVal refId As Long, ByVal editor As Boolean)
     Dim libId As Long, ws As DAO.Workspace, inTrans As Boolean, r As Object
     On Error GoTo Fail
-    If Not CanLink(refId, editor, libId, r) Then Exit Sub
+    If Not CanLink(refId, editor, libId, r) Then
+        If r("hold") Then HoldRow refId
+        Exit Sub
+    End If
     ' The entry and the link to it go in together: a retired reference is
     ' never left active in the library by a move that stopped half way.
     Set ws = DBEngine.Workspaces(0)
@@ -234,20 +239,35 @@ End Sub
 ' in the library while this person can't retire it there, or sharing its
 ' number with a reference that has another title.
 '   libId   returns the library's entry for it, 0 when it has to be added
-'   r       returns its title, number, rev and isOn
+'   r       returns its title, number, rev and isOn, and hold: True when it
+'           shares its number and isn't marked as held yet
 Private Function CanLink(ByVal refId As Long, ByVal editor As Boolean, ByRef libId As Long, ByRef r As Object) As Boolean
-    Dim rs As DAO.Recordset
+    Dim rs As DAO.Recordset, held As Boolean
     Set r = CreateObject("Scripting.Dictionary")
-    Set rs = CurrentDb.OpenRecordset("SELECT RefTitle, RefNumber, Revision, IsActive FROM tblSourceRefs WHERE RefID=" & refId & _
+    r("hold") = False
+    Set rs = CurrentDb.OpenRecordset("SELECT RefTitle, RefNumber, Revision, IsActive, LibStamp FROM tblSourceRefs WHERE RefID=" & refId & _
         " AND LibRefID Is Null", dbOpenSnapshot)
     If rs.EOF Then rs.Close: Exit Function
     r("title") = Nz(rs!RefTitle, ""): r("number") = Nz(rs!RefNumber, ""): r("rev") = Nz(rs!Revision, "")
     r("isOn") = CBool(Nz(rs!IsActive, False))
+    held = Not IsNull(rs!LibStamp)
     rs.Close
     libId = RefMatch(r("number"), r("title"), r("rev"))
     If libId = 0 Then CanLink = r("isOn") Or editor: Exit Function
-    CanLink = Not SharesNumber(refId, r("number"), r("title"), libId)
+    ' One held back stays so until its title is the entry's: the rows it
+    ' shared its number with may have other numbers by now.
+    If held Then
+        CanLink = (RefTitleKey(Nz(DLookup("ref_title", REF_TABLE, "ref_id=" & libId), "")) = RefTitleKey(r("title")))
+        Exit Function
+    End If
+    r("hold") = SharesNumber(refId, r("number"), r("title"), libId)
+    CanLink = Not r("hold")
 End Function
+
+' Mark row refId as held back for the admin.
+Private Sub HoldRow(ByVal refId As Long)
+    KitExecute "UPDATE tblSourceRefs SET LibStamp=Now() WHERE RefID=" & refId & " AND LibRefID Is Null AND LibStamp Is Null"
+End Sub
 
 ' True when row refId's number is entry libId's but its title isn't, and
 ' another row here has that number under a different title: which of them the
@@ -376,10 +396,11 @@ End Function
 
 ' Why library entry libId can't be cited, for the user; "" when it can.
 Public Function RetiredText(ByVal libId As Long) As String
-    Dim d As Object
-    Set d = RefDetail(libId)
-    If d Is Nothing Then Exit Function
-    If d("retired") Then RetiredText = RefLabel(libId) & " can't be cited, because it is retired in the Reference library. " & d("state")
+    Dim st As String, newer As Long
+    st = Nz(DLookup("ref_status", REF_TABLE, "ref_id=" & libId), REF_ACTIVE)
+    If st = REF_ACTIVE Then Exit Function
+    If st = REF_SUPERSEDED Then newer = Nz(DLookup("superseded_by", REF_TABLE, "ref_id=" & libId), 0)
+    RetiredText = RefLabel(libId) & " is " & st & IIf(newer <> 0, " by " & RefLabel(newer), "") & " in the Reference library, so it can't be cited."
 End Function
 
 ' The RefID for a publication given by its fields (a question file's, the
@@ -565,12 +586,13 @@ End Function
 
 ' What the References tab shows about the row with this key, as a
 ' Scripting.Dictionary: title, number, rev, state (a sentence, "" when it is
-' active), retired, marking and hasDoc (the library has a document linked).
-' Nothing when there is no such row. Errors: the engine's.
+' active), marking, hasDoc (the library has a document linked), held (a row
+' waiting for the admin to put it in the library) and off (a row turned off
+' before the library). Nothing when there is no such row. Errors: the engine's.
 Public Function RefDetail(ByVal key As Long) As Object
     Dim rs As DAO.Recordset, d As Object
     Set d = CreateObject("Scripting.Dictionary")
-    d("marking") = "": d("hasDoc") = False: d("state") = "": d("retired") = False
+    d("marking") = "": d("hasDoc") = False: d("state") = "": d("held") = False: d("off") = False
     ' An entry's key while the library can't be reached: the row last read.
     If key > 0 And Not ReferencesReady() Then key = -Nz(DMin("RefID", "tblSourceRefs", "LibRefID=" & key), 0)
     If key > 0 Then
@@ -580,7 +602,6 @@ Public Function RefDetail(ByVal key As Long) As Object
         d("rev") = RevisionText(Nz(rs!ref_edition, ""), Nz(rs!ref_revision, ""))
         d("marking") = Nz(rs!ref_marking, "")
         d("hasDoc") = (Len(Nz(rs!doc_link, "")) > 0)
-        d("retired") = (Nz(rs!ref_status, REF_ACTIVE) <> REF_ACTIVE)
         If Nz(rs!ref_status, REF_ACTIVE) = REF_SUPERSEDED Then
             d("state") = "Superseded" & IIf(IsNull(rs!superseded_by), "", " by " & RefCiteText(Nz(rs!superseded_by, 0))) & "."
         ElseIf Nz(rs!ref_status, REF_ACTIVE) <> REF_ACTIVE Then
@@ -590,10 +611,14 @@ Public Function RefDetail(ByVal key As Long) As Object
         Set rs = CurrentDb.OpenRecordset("SELECT * FROM tblSourceRefs WHERE RefID=" & -key, dbOpenSnapshot)
         If rs.EOF Then rs.Close: Exit Function
         d("title") = Nz(rs!RefTitle, ""): d("number") = Nz(rs!RefNumber, ""): d("rev") = Nz(rs!Revision, "")
+        d("off") = Not CBool(Nz(rs!IsActive, False))
+        d("held") = IsNull(rs!LibRefID) And Not IsNull(rs!LibStamp)
         If Not ReferencesReady() Then
             d("state") = "As last read from the library."
+        ElseIf d("held") Then
+            d("state") = "Another publication has its number. The admin can put it in the library (More)."
         ElseIf Nz(rs!IsActive, False) Then
-            d("state") = "Not in the shared library yet: another publication has its number. The admin can put it there (More)."
+            d("state") = "Not in the shared library yet. The next sign-in tries again."
         Else
             d("state") = "Turned off. A Library editor's next sign-in moves it to the library as retired."
         End If

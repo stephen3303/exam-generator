@@ -1096,6 +1096,19 @@ Private Sub CheckRows(sheets As Object, ByVal fileName As String, probs As Colle
             Next
         End If
     Next
+    ' Two new ones with one number would become one publication in the library.
+    Set seen = CreateObject("Scripting.Dictionary")
+    For Each k In refs.Keys
+        If refs(k)("used") And refs(k)("bankId") = 0 And refs(k)("libId") = 0 Then
+            key = PublicationKey(refs(k))
+            If Not seen.Exists(key) Then
+                seen.Add key, k
+            ElseIf RefTitleKey(refs(seen(key))("title")) <> RefTitleKey(refs(k)("title")) Then
+                probs.Add SH_R & " row " & refs(k)("row") & ": reference " & k & " has the same number as reference " & seen(key) & _
+                    " but another title. The library keeps one publication for a number: give each its own."
+            End If
+        End If
+    Next
     For Each k In refs.Keys
         If refs(k)("used") And (refs(k)("bankId") <> 0 Or refs(k)("libId") <> 0) Then
             If RefTitleKey(BankRefField(refs(k), "title")) <> RefTitleKey(refs(k)("title")) Then
@@ -1380,8 +1393,9 @@ End Function
 ' Errors: the engine's.
 Public Function BankImportSummary() As String
     Dim qn As Variant, k As Variant, nNew As Long, nSkip As Long, topics As Object, s As String, skipped As String
-    Dim matched As Long, added As Long, refs As Object, warns As Collection, t As Variant, i As Long
+    Dim matched As Long, added As Long, refs As Object, warns As Collection, t As Variant, i As Long, counted As Object
     If m_plan Is Nothing Then Exit Function
+    Set counted = CreateObject("Scripting.Dictionary")
     Set topics = CreateObject("Scripting.Dictionary")
     For Each qn In m_plan("Qs")
         If Len(qn("skip")) = 0 Then
@@ -1397,7 +1411,10 @@ Public Function BankImportSummary() As String
     Set refs = m_plan("Refs")
     For Each k In refs.Keys
         If refs(k)("used") Then
-            If refs(k)("bankId") <> 0 Or refs(k)("libId") <> 0 Then matched = matched + 1 Else added = added + 1
+            If Not counted.Exists(PublicationKey(refs(k))) Then
+                counted.Add PublicationKey(refs(k)), True
+                If refs(k)("bankId") <> 0 Or refs(k)("libId") <> 0 Then matched = matched + 1 Else added = added + 1
+            End If
         End If
     Next
     If nNew = 0 Then

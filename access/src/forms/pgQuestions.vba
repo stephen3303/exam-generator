@@ -668,7 +668,7 @@ Private Sub RefActions(ByVal atPointer As Boolean)
     If m_rid > 0 And ReferencesReady() Then canEdit = RefIsEditor()
     a(0) = IIf(d("hasDoc"), "", "~") & "open|Open document|E8A7"
     a(1) = IIf(canEdit, "", "~") & "edit|Change in the library...|E70F"
-    If m_rid < 0 And ReferencesReady() Then a(1) = IIf(IsExamAdmin(), "", "~") & "put|Put it in the library...|E710"
+    If d("held") And ReferencesReady() Then a(1) = IIf(IsExamAdmin(), "", "~") & "put|Put it in the library...|E710"
     a(2) = IIf(DCount("*", "tblQuestionRefs", "RefID IN (" & RefIdsSql(m_rid) & ")") > 0, "", "~") & "citing|Show citing questions|E8A5"
     a(3) = "-"
     a(4) = "lib|Open the Reference library|E736"
@@ -682,7 +682,7 @@ Private Sub RefActions(ByVal atPointer As Boolean)
     End Select
 End Sub
 
-' Put the shown row, one from before the library, in the library: the admin
+' Put the shown row, one held back (modRefLibrary), in the library: the admin
 ' adds the publication there under its right number, or names the one it is,
 ' and the questions citing the row cite that from then on.
 Private Sub PutInLibrary()
@@ -696,6 +696,11 @@ Private Sub PutInLibrary()
     If RefTitleKey(e("title")) <> RefTitleKey(d("title")) Then
         If KitMsgBox("Questions citing" & vbCrLf & RefText(-m_rid) & vbCrLf & vbCrLf & "will then cite" & vbCrLf & RefLabel(id) & vbCrLf & _
             vbCrLf & "Is it the same publication?", vbYesNo + vbQuestion + vbDefaultButton2, MSG_TITLE) <> vbYes Then Exit Sub
+    End If
+    If d("off") And Len(RetiredText(id)) = 0 Then
+        If KitMsgBox("This reference had been turned off, but the library has " & RefLabel(id) & " as active, so it could be cited " & _
+            "again. A Library editor can retire it there afterwards." & vbCrLf & vbCrLf & "Go on?", _
+            vbYesNo + vbQuestion + vbDefaultButton2, MSG_TITLE) <> vbYes Then Exit Sub
     End If
     LinkToEntry -m_rid, id
     m_rid = id

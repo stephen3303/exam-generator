@@ -272,6 +272,7 @@ Private Sub CheckAfterSme(ByVal cites As String)
     Check DCount("*", "tblSourceRefs", "LibRefID Is Null") = 2, "every reference in use is linked to the library but one"
     Check IsNull(DLookup("LibRefID", "tblSourceRefs", "RefTitle='Line Handling Notes (demo)'")), _
         "the one with another publication's number isn't taken for that publication"
+    Check DCount("*", "tblSourceRefs", "LibRefID Is Null AND LibStamp Is Not Null") = 1, "and it is marked for the admin"
     Check DCount("*", REF_TABLE, "ref_title Like 'Local Instruction*' AND ref_number Is Null") = 2, "two numbered N/A are two publications, with no number"
     Check IsNull(DLookup("LibRefID", "tblSourceRefs", "RefNumber='OLDNOTE 2'")), "the one turned off waits for a Library editor"
     Check LibOf("OLDNOTE 2") = 0, "it isn't in the library as active meanwhile"
@@ -326,6 +327,25 @@ Private Sub CheckLists()
     LinkToEntry row, RefAdd("LHN 1", "Line Handling Notes (demo)", "", Null, "", "", "", APP_CODE)
     Check DCount("*", "tblSourceRefs", "LibRefID Is Null") = 0 And RefText(row) = "Line Handling Notes (demo) (LHN 1)", _
         "and the admin can put it in the library under its own number"
+    CheckHeld
+End Sub
+
+' Two old references with the number of a third publication: putting one in
+' the library doesn't link the other to that publication.
+Private Sub CheckHeld()
+    Dim a As Long, b As Long, general As Long
+    general = RefAdd("TWIN 1", "General Manual (demo)", "", Null, "", "", "", APP_CODE)
+    CurrentDb.Execute "INSERT INTO tblSourceRefs (RefTitle, RefNumber, IsActive) VALUES ('Chapter One (demo)', 'TWIN 1', True)", dbFailOnError
+    CurrentDb.Execute "INSERT INTO tblSourceRefs (RefTitle, RefNumber, IsActive) VALUES ('Chapter Two (demo)', 'TWIN 1', False)", dbFailOnError
+    a = DLookup("RefID", "tblSourceRefs", "RefTitle='Chapter One (demo)'"): b = DLookup("RefID", "tblSourceRefs", "RefTitle='Chapter Two (demo)'")
+    SyncReferences
+    Check RefDetail(-a)("held") And RefDetail(-b)("held"), "two references with one number wait for the admin"
+    LinkToEntry a, RefAdd("TWIN 101", "Chapter One (demo)", "", Null, "", "", "", APP_CODE)
+    SyncReferences
+    Check RefText(b) = "Chapter Two (demo) (TWIN 1)" And RefDetail(-b)("held") And DCount("*", "tblSourceRefs", "LibRefID=" & general) = 0, _
+        "putting one in the library leaves the other as it was"
+    LinkToEntry b, RefAdd("TWIN 102", "Chapter Two (demo)", "", Null, "", "", "", APP_CODE)
+    Check RefText(b) = "Chapter Two (demo) (TWIN 102)" And DCount("*", "tblSourceRefs", "LibRefID Is Null") = 0, "until it is put there too"
 End Sub
 
 Private Sub CheckLibraryChanges()
