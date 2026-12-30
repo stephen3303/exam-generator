@@ -80,7 +80,8 @@ Private Const POINT_EPS As Double = 0.001       ' points compared to a thousandt
 Private Const NEW_VERSION_RACE As String = "Someone else started a new version of this question at the same moment. " & _
     "Go back to the question bank and open theirs."
 
-' tblStatuses, read once on first use (it doesn't change while the app runs):
+' tblStatuses, read once on first use (it doesn't change while the app runs on
+' one data file; ForgetStatuses when another is linked):
 ' question status ids by name, and every status's name by "#" & id.
 Private m_statusIds As Collection
 Private m_statusNames As Collection
@@ -126,6 +127,13 @@ Private Sub LoadStatuses()
     rs.Close
     Set m_statusNames = names
     Set m_statusIds = ids
+End Sub
+
+' Read the statuses again on the next use: another data file is linked
+' (modSignIn.AppRestart), whose ids can differ.
+Public Sub ForgetStatuses()
+    Set m_statusIds = Nothing
+    Set m_statusNames = Nothing
 End Sub
 
 ' A question type's id.

@@ -26,7 +26,7 @@ Click **Help** in the sidebar, or press **F1**, to open help for the page you ar
 Press **Ctrl+K** and start typing the name of a page. Press **Enter** to go to the first match, or use the **Up** and **Down** arrows to choose another. **Esc** closes it.
 
 # Other things in the sidebar
-- **My settings** holds your notice switches, your colors (**Appearance**), **Sign out** and **Change my password**.
+- **My settings** holds your notice switches, your colors (**Appearance**), **Sign out**, **Change my password** and **Data files**.
 - The **arrow** at the top folds the sidebar to icons, to give the page more room. Click it again to open it. Point at an icon to see its name.
 
 === dash | Dashboard
@@ -413,6 +413,30 @@ Click **Sign out** to let someone else sign in on this copy without closing it. 
 
 # Change my password
 Click **Change my password**, beside **Sign out**, to change the app password you sign in with after Sign out. It asks for your current one first, if you have one, then the new one twice. Passwords need 8 or more characters.
+
+# Data files
+Click **Data files** to see which shared database files this copy uses, and to point it at another one. See **Data files** in this help.
+
+=== settings.files | Data files
+The shared database files this copy of Exam Generator is linked to. Open it with **Data files** on **My settings**. Each card names a file, shows its full path (select it to copy it) and says whether it opens now. **Check again** looks once more.
+
+# The files
+- **Exam Generator data file**: the questions, exams, approvals, roles, settings and this help.
+- **Personnel file**: the people who can sign in, shared with the other apps.
+- **Reference library**: the publications questions cite, shared with the other apps. It is listed when your version of Exam Generator uses it.
+
+# Change a file
+Click **Change** on its card and pick the file. The app checks it first, then says what will change and asks. After **Yes** it starts again on that file and comes back to this page.
+- The change is for this copy only, on this computer. Other people's copies keep their links.
+- Anyone can choose another data file. Only a Personnel admin can choose another Personnel file or Reference library, because those decide who people are and which publications everyone's questions cite.
+- A data file brings along the Personnel file kept with it (in the **Personnel** folder beside the data file's own folder), and the Reference library beside that. The question before the change names them.
+- You need a role in the data file you pick. If the app can't open with it, it goes back to the files it used before.
+
+# When a file is refused
+The app says why, and nothing changes: the file is another app's, it can only be read from this computer, it was made for a newer version of Exam Generator, or the web edition has taken it over. A data file from an older version is allowed. The app then backs it up and updates it, and older copies of Exam Generator can't open it any more.
+
+# When a file has moved
+If the data file or the Personnel file isn't where it was, Exam Generator asks for it as it starts. To move the data file for everyone, close Exam Generator on every computer, move the file (don't leave a copy behind), and let each copy ask for it at its next start.
 
 === directory | Personnel
 One shared Personnel file holds everyone who can use the Navy apps built on

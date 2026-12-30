@@ -25,6 +25,10 @@ Option Explicit
 ' signing in reopens frmMain, whose AppStartUp skips step 3 and reads the
 ' new person's roles.
 '
+' The Data files page (modDataFiles) links this copy to other files and has
+' the app start again on them the same way (AppRestart). A start-up that then
+' fails goes back to the files used before (AppStart).
+'
 ' The first Personnel admin to open a new data file (tblPeople still empty)
 ' becomes its Exam Generator admin, so it can be set up from the app. That
 ' happens once: tblSettings AdminBootstrapped records it, and a data file
@@ -45,7 +49,7 @@ Option Explicit
 ' the plain reason, not as a fault.
 '
 ' Owner: start-up and sign-in (build phase 2). Depends on: modAdmin,
-' modErrors, modGlobals; the kit's modKitBackend, modKitHelp, modKitLocks,
+' modDataFiles, modErrors, modGlobals, modQuestions; the kit's modKitBackend, modKitHelp, modKitLocks,
 ' modKitShell, modKitUI, modKitUtil, modPersonnel, modPersonnelUI.
 
 Public Const DATA_VERSION As Long = 4            ' the tblSettings SchemaVersion this copy reads
@@ -65,7 +69,7 @@ Private m_skipShown As Boolean   ' TellAdminSkipped has shown its notice in this
 ' sign-in (TempVars): admin pages for the admin, the rest by role. It only
 ' decides what the sidebar shows and where Ctrl+K may go; every write checks
 ' the right again in the data file.
-'   key   a sidebar key, or settings or qedit (keys only PageForm knows)
+'   key   a sidebar key, or settings, datafiles or qedit (keys only PageForm knows)
 '         (qedit: anyone, since anyone may write a question in any topic; a
 '         question opens read only unless they may change it:
 '         QuestionWriteProblem)
@@ -74,7 +78,7 @@ Private m_skipShown As Boolean   ' TellAdminSkipped has shown its notice in this
 Public Function PageAllowed(ByVal key As String) As Boolean
     If Not DataLinked() Then PageAllowed = True: Exit Function
     Select Case key
-        Case "dash", "exams", "questions", "stats", "settings": PageAllowed = True
+        Case "dash", "exams", "questions", "stats", "settings", "datafiles": PageAllowed = True
         Case "review": PageAllowed = HasRole("SME")
         Case "qedit": PageAllowed = True
         Case "approvals": PageAllowed = HasRole("SME") Or HasRole("DH") Or HasRole("XO") Or HasRole("SM")  ' SMEs review their topics' questions
@@ -82,12 +86,52 @@ Public Function PageAllowed(ByVal key As String) As Boolean
     End Select
 End Function
 
-' Start-up, run by frmMain.Form_Load under the splash: the data file and its
+' Start-up, run by frmMain.Form_Load: AppStartUp, and when the app can't open
+' on files the Data files page has just changed, the ones before them and
+' AppStartUp again.
+' Returns True when the app may open, False when it should close (the user
+' was told why).
+' Errors: none (shown and logged by HandleError, then False).
+Public Function AppStart() As Boolean
+    AppStart = TryStartUp()
+    If AppStart Then Exit Function
+    If Not DataFilesPutBack() Then Exit Function
+    PersonnelSignOut                        ' whoever signed in may have done so from the other Personnel file
+    AppStart = TryStartUp()
+End Function
+
+Private Function TryStartUp() As Boolean
+    On Error GoTo Fail
+    TryStartUp = AppStartUp()
+    Exit Function
+Fail:
+    HandleError "modSignIn.TryStartUp", "start up"
+End Function
+
+' The files behind the app have just changed (modDataFiles): drop what this
+' session remembers of the old ones and open the main window again on page
+' pg, whose start-up checks the data file, reads the person's roles and
+' brings the help up to date, as when the app opens.
+'   signOut   the Personnel file changed too, so sign in again from it
+' Errors: Access's.
+' Side effects: clears the roles, the pages' hand-off TempVars and, with
+'   signOut, the session.
+Public Sub AppRestart(ByVal pg As String, ByVal signOut As Boolean)
+    ClearRoles
+    DropHandOffs
+    ForgetStatuses
+    m_skipShown = False
+    If signOut Then PersonnelSignOut
+    If IsFormOpen("dlgToast") Then DoCmd.Close acForm, "dlgToast", acSaveNo
+    If IsFormOpen("frmMain") Then Forms("frmMain").Reopen pg
+End Sub
+
+' Start-up, run by AppStart under the splash: the data file and its
 ' version, sign-in, the person's roles and the help (see the top of the
 ' module).
 ' Returns True when the app may open, False when it should close (the user
 ' cancelled, or can't use it and was told why).
-' Errors: the kit's and the engine's pass up to frmMain's handler.
+' Errors: the kit's and the engine's pass up to AppStart.
 ' Side effects: may relink the data file (KitEnsureBackend), sign the user in
 '   (TempVars), make the first admin of a new data file (LoadRoles) and
 '   update the help table (KitHelpSync).
@@ -170,12 +214,14 @@ Fail:
     LogError "modSignIn.HideShellPages"
 End Sub
 
-' Hide the sidebar pages the signed-in person can't use (PageAllowed).
+' Show the sidebar pages the signed-in person can use and hide the rest
+' (PageAllowed). Pages everyone has are listed too: a start-up that failed
+' and went on (AppStart) has hidden every page (HideShellPages).
 '   frm   the shell, frmMain
 ' Errors: the kit's (ShellShowItem).
 Public Sub ShowPagesForRoles(frm As Form)
     Dim k As Variant
-    For Each k In Array("review", "approvals", "topics", "templates", "people", "rules", "helptopics", "logs")
+    For Each k In Array("dash", "review", "approvals", "exams", "questions", "stats", "topics", "templates", "people", "rules", "helptopics", "logs")
         ShellShowItem frm, CStr(k), PageAllowed(CStr(k))
     Next
 End Sub
@@ -191,7 +237,6 @@ End Sub
 '   new person's roles (AppStartUp); a person without a role is told why and
 '   the app closes, as at start-up.
 Public Function AppSignOut()
-    Dim v As Variant
     On Error GoTo Err_Handler
     If Not DataLinked() Then Exit Function
     If IsFormOpen("frmMain") Then
@@ -199,13 +244,7 @@ Public Function AppSignOut()
     End If
     If Not OwnerPasswordReady() Then Exit Function
     ClearRoles
-    ' The pages' hand-offs name the last person's items: drop them.
-    On Error Resume Next                    ' one that was never set
-    For Each v In Array("BankQuestionID", "EditQuestionID", "EditMode", "ExamsExamID", _
-            "ApprovalsExamID", "ApprovalsQuestionID", "ReviewTaskID")
-        TempVars.Remove v
-    Next
-    On Error GoTo Err_Handler
+    DropHandOffs
     If Not KitPersonnelSignOut(APP_CODE) Then
         DoCmd.Quit acQuitSaveNone
         Exit Function
@@ -218,6 +257,16 @@ Public Function AppSignOut()
 Err_Handler:
     HandleError "modSignIn.AppSignOut"
 End Function
+
+' The pages' hand-offs name the last person's (or data file's) items: drop them.
+Private Sub DropHandOffs()
+    Dim v As Variant
+    On Error Resume Next                    ' one that was never set
+    For Each v In Array("BankQuestionID", "EditQuestionID", "EditMode", "ExamsExamID", _
+            "ApprovalsExamID", "ApprovalsQuestionID", "ReviewTaskID")
+        TempVars.Remove v
+    Next
+End Sub
 
 ' The sign-in screen lets whoever runs this Windows account choose its
 ' owner's first app password (the kit's PersonnelCanSetFirstPassword), which
