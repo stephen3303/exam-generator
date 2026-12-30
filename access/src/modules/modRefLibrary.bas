@@ -196,23 +196,26 @@ End Sub
 ' CanLink says which are left for now. One that fails is logged and tried
 ' again next time.
 Private Sub LinkOldRefs()
-    Dim rs As DAO.Recordset, editor As Boolean, matches As Object
+    Dim rs As DAO.Recordset, editor As Boolean, matches As Object, ok As Boolean
     Set rs = CurrentDb.OpenRecordset("SELECT RefID FROM tblSourceRefs WHERE LibRefID Is Null ORDER BY IsActive, RefID", _
         dbOpenSnapshot)                         ' True is -1, so it sorts first
     If rs.EOF Then rs.Close: Exit Sub
     editor = RefIsEditor()
     ' First mark the ones to hold back, while every row still reads as it was
-    ' typed: linking a row gives it the library's title and number.
+    ' typed: linking a row gives it the library's title and number. When that
+    ' can't be told for one of them, none is linked until the next time.
     Set matches = CreateObject("Scripting.Dictionary")
+    ok = True
     Do While Not rs.EOF
-        MatchOldRef rs!RefID, matches
+        If Not MatchOldRef(rs!RefID, matches) Then ok = False
         rs.MoveNext
     Loop
     rs.MoveFirst
     Do While Not rs.EOF
-        HoldShared rs!RefID, matches
+        If Not HoldShared(rs!RefID, matches) Then ok = False
         rs.MoveNext
     Loop
+    If Not ok Then rs.Close: Exit Sub
     rs.MoveFirst
     Do While Not rs.EOF
         LinkOldRef rs!RefID, editor
@@ -222,32 +225,35 @@ Private Sub LinkOldRefs()
 End Sub
 
 ' Note in matches (RefID -> ref_id) the library's entry row refId matches.
-Private Sub MatchOldRef(ByVal refId As Long, ByVal matches As Object)
+' Returns False, having logged it, when that couldn't be read.
+Private Function MatchOldRef(ByVal refId As Long, ByVal matches As Object) As Boolean
     Dim r As Object
     On Error GoTo Fail
     Set r = OldRow(refId)
-    If r Is Nothing Then Exit Sub
-    matches.Add CStr(refId), RefMatch(r("number"), r("title"), r("rev"))
-    Exit Sub
+    If Not r Is Nothing Then matches.Add CStr(refId), RefMatch(r("number"), r("title"), r("rev"))
+    MatchOldRef = True
+    Exit Function
 Fail:
     LogError "modRefLibrary.MatchOldRef", "reference " & refId
-End Sub
+End Function
 
 ' Hold row refId back when another row with a different title matches the
-' same entry (SharesEntry).
-Private Sub HoldShared(ByVal refId As Long, ByVal matches As Object)
+' same entry (SharesEntry). Returns False, having logged it, when it failed.
+Private Function HoldShared(ByVal refId As Long, ByVal matches As Object) As Boolean
     Dim r As Object
     On Error GoTo Fail
-    If Not matches.Exists(CStr(refId)) Then Exit Sub
-    If matches(CStr(refId)) = 0 Then Exit Sub
+    HoldShared = True
+    If Not matches.Exists(CStr(refId)) Then Exit Function
+    If matches(CStr(refId)) = 0 Then Exit Function
     Set r = OldRow(refId)
-    If r Is Nothing Then Exit Sub
-    If r("held") Then Exit Sub
+    If r Is Nothing Then Exit Function
+    If r("held") Then Exit Function
     If SharesEntry(refId, r, matches(CStr(refId)), matches) Then HoldRow refId
-    Exit Sub
+    Exit Function
 Fail:
+    HoldShared = False
     LogError "modRefLibrary.HoldShared", "reference " & refId
-End Sub
+End Function
 
 Private Sub LinkOldRef(ByVal refId As Long, ByVal editor As Boolean)
     Dim libId As Long, ws As DAO.Workspace, inTrans As Boolean, r As Object, hold As Boolean
@@ -264,7 +270,11 @@ Private Sub LinkOldRef(ByVal refId As Long, ByVal editor As Boolean)
     ' Copies of the app signing in together take turns on this row, and the
     ' one that waited looks again, so a reference isn't added twice.
     KitExecute "UPDATE tblSettings SET SettingValue=SettingValue WHERE SettingKey='SchemaVersion'"
-    If Not CanLink(refId, editor, libId, r, hold) Then ws.Rollback: Exit Sub
+    If Not CanLink(refId, editor, libId, r, hold) Then
+        ws.Rollback: inTrans = False
+        If hold Then HoldRow refId
+        Exit Sub
+    End If
     If libId = 0 Then
         libId = AddToLibrary(r("title"), r("number"), r("rev"))
         If Not r("isOn") Then RetireInLibrary libId

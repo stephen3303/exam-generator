@@ -446,6 +446,7 @@ Private Sub CheckExcel(ByVal workDir As String)
         rs.MoveNext
     Loop
     rs.Close
+    CheckLongParagraph workDir & "\bank3.xlsx", topicIds
     problem = ExportBank(path, topicIds, n)
     Check Len(problem) = 0 And n > 0, "the bank exports to Excel: " & n & " questions " & problem
     If Len(problem) > 0 Then Exit Sub
@@ -477,6 +478,19 @@ Private Sub CheckExcel(ByVal workDir As String)
     Check DCount("*", REF_TABLE) = nLib + 1 And LibOf("HMC-5") <> 0, "the publication the library didn't have was added to it, once"
     Check DCount("*", "tblSourceRefs", "LibRefID Is Null") = 0, "every reference is linked"
     If nQ = n Then Check DCount("*", "tblQuestionRefs", "QuestionID>" & maxQ) = wanted, "the imported questions cite the same publications"
+End Sub
+
+' A question citing two rows of one publication with long paragraphs: the
+' export keeps both whole, and import says they are too long.
+Private Sub CheckLongParagraph(ByVal path As String, ByVal topicIds As String)
+    Dim rid As Long, was As String, problem As String, n As Long
+    rid = DMax("RefID", "tblSourceRefs", "LibRefID=" & LibOf("DCTM-100"))
+    was = DLookup("Paragraph", "tblQuestionRefs", "RefID=" & rid)
+    CurrentDb.Execute "UPDATE tblQuestionRefs SET Paragraph='" & String$(100, "x") & "' WHERE RefID=" & rid, dbFailOnError
+    problem = ExportBank(path, topicIds, n)
+    If Len(problem) = 0 Then problem = CheckBankFile(path)
+    Check InStr(problem, "Paragraph can be at most") > 0, "two long paragraphs of one publication export whole, and import says so: " & Left$(problem, 300)
+    CurrentDb.Execute "UPDATE tblQuestionRefs SET Paragraph=" & Q(was) & " WHERE RefID=" & rid, dbFailOnError
 End Sub
 
 ' The same workbook with one new number on its first two references, once with

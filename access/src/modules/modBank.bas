@@ -212,7 +212,8 @@ Public Function ExportBank(ByVal path As String, ByVal topicIds As String, ByRef
 
     ' The references they cite, and the citations. Two that are one
     ' publication in the shared library are written once (RefCanonSql); a
-    ' question citing both gets one citation with both paragraphs.
+    ' question citing both gets one citation with both paragraphs, whole even
+    ' when they are longer together than one may be: import then says so.
     Set rs = db.OpenRecordset("SELECT r.RefID, r.RefTitle, r.RefNumber, r.Revision FROM tblSourceRefs AS r " & _
         "WHERE r.RefID IN (SELECT cr.rid FROM (" & RefCanonSql() & ") AS cr INNER JOIN tblQuestionRefs AS qr ON cr.RefID=qr.RefID " & _
         "WHERE qr.QuestionID IN (SELECT q.QuestionID FROM tblQuestions AS q WHERE " & where & ")) ORDER BY r.RefTitle, r.RefNumber", dbOpenSnapshot)
@@ -237,8 +238,7 @@ Public Function ExportBank(ByVal path As String, ByVal topicIds As String, ByRef
     prevCite = ""
     Do While Not rs.EOF
         If prevCite = rs!QuestionID & "|" & rs!rid Then
-            cd(i, 3) = Left$(Nz(cd(i, 3), "") & IIf(Len(Nz(cd(i, 3), "")) > 0 And Not IsNull(rs!Paragraph), "; ", "") & _
-                Nz(rs!Paragraph, ""), MAX_PARAGRAPH)
+            cd(i, 3) = Nz(cd(i, 3), "") & IIf(Len(Nz(cd(i, 3), "")) > 0 And Not IsNull(rs!Paragraph), "; ", "") & Nz(rs!Paragraph, "")
         Else
             i = i + 1
             cd(i, 1) = CStr(keys(CLng(rs!QuestionID)))
@@ -1479,7 +1479,7 @@ End Sub
 Public Function ImportCheckedBank(ByRef skippedNow As Long, ByRef problem As String) As Long
     Dim ws As DAO.Workspace, db As DAO.Database, rs As DAO.Recordset, inTrans As Boolean, plan As Object
     Dim qn As Variant, p As Variant, o As Variant, g As Variant, refs As Object, k As Variant, bank As Object
-    Dim qid As Long, partIds As Object, n As Long, pos As Long, pid As Long, fileName As String, key As String
+    Dim qid As Long, partIds As Object, n As Long, pos As Long, pid As Long, fileName As String, key As String, both As String
     Dim num As Long, desc As String, src As String
     skippedNow = 0
     problem = ""
@@ -1573,8 +1573,16 @@ Public Function ImportCheckedBank(ByRef skippedNow As Long, ByRef problem As Str
                         db.Execute "INSERT INTO tblQuestionRefs (QuestionID, RefID, Paragraph) VALUES (" & qid & ", " & _
                             refs(o("ref"))("bankId") & ", " & IIf(IsNull(o("para")), "Null", Q(o("para"))) & ")", dbFailOnError
                     ElseIf Not IsNull(o("para")) Then
-                        db.Execute "UPDATE tblQuestionRefs SET Paragraph=Left(IIf(Paragraph Is Null,'',Paragraph & '; ') & " & _
-                            Q(o("para")) & "," & MAX_PARAGRAPH & ") WHERE " & key, dbFailOnError
+                        both = Nz(DLookup("Paragraph", "tblQuestionRefs", key), "")
+                        both = both & IIf(Len(both) > 0, "; ", "") & o("para")
+                        If Len(both) > MAX_PARAGRAPH Then
+                            problem = "Question " & qn("id") & " cites " & RefText(refs(o("ref"))("bankId")) & " twice, and its two paragraphs " & _
+                                "are longer together than " & MAX_PARAGRAPH & " characters, so nothing was imported. Cite it once in the file."
+                            ws.Rollback: inTrans = False
+                            ImportCheckedBank = 0: skippedNow = 0
+                            Exit Function
+                        End If
+                        db.Execute "UPDATE tblQuestionRefs SET Paragraph=" & Q(both) & " WHERE " & key, dbFailOnError
                     End If
                 Next
                 AddAudit ITEM_QUESTION, qid, 1, AU_IMPORTED, , "From " & fileName & ", question " & qn("id") & " (Questions row " & qn("row") & ")"
