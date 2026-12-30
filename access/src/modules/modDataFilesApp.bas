@@ -163,10 +163,10 @@ Private Function PersonIn(ByVal pe As String, ByRef admin As Boolean, ByRef why 
         crit = own
     Else
         crit = "p.username=" & Q(DLookup("username", PERSON_TABLE, "person_id=" & SignedInPersonID()))
-        Set rs = db.OpenRecordset("SELECT p.password_hash FROM " & PERSON_TABLE & " AS p WHERE p.is_active AND " & own & _
+        Set rs = db.OpenRecordset("SELECT p.is_active, p.password_hash FROM " & PERSON_TABLE & " AS p WHERE " & own & _
             " ORDER BY p.windows_sid DESC", dbOpenSnapshot)     ' the account's own SID before one with none saved
         If Not rs.EOF Then
-            If Len(Nz(rs!password_hash, "")) = 0 Then why = OwnerPasswordText()
+            If rs!is_active And Len(Nz(rs!password_hash, "")) = 0 Then why = OwnerPasswordText()
         End If
         rs.Close
     End If

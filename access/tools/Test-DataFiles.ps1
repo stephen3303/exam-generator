@@ -7,7 +7,8 @@
 # FrontEnd is built with -BackEnd on that data file, which seed-demo.ps1 filled on this
 # computer, so the app signs this Windows account in by itself as the demo's owner (a
 # Personnel admin). Personnel is the folder holding Personnel_be.accdb and its key.
-# Everything it changes is a copy under -Work (made again each time):
+# The app first opens on BackEnd itself, which its start-up may add help topics to. All
+# else it changes is a copy under -Work (made again each time):
 #   moved     the data file and its Personnel folder, as after a move
 #   older     the same, one data version back; its Personnel file has no app password for the owner
 #   norole    the same, with everyone's access turned off

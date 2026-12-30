@@ -28,11 +28,16 @@ End Function
 ' Property prop of control ctl on the page shown, as text; of the main window
 ' itself with inShell True.
 Public Function DfTestRead(ByVal ctl As String, ByVal prop As String, ByVal inShell As Boolean) As String
-    Dim F As Form
+    Dim F As Form, c As Object
     On Error GoTo Fail
     Set F = Forms("frmMain")
     If Not inShell Then Set F = F.Controls("sfPage").Form
-    DfTestRead = Nz(F.Controls(ctl).Properties(prop).Value, "")
+    Set c = F.Controls(ctl)
+    If prop = "Value" Then              ' not in a control's Properties while its form is open (error 2455)
+        DfTestRead = Nz(c.Value, "")
+    Else
+        DfTestRead = Nz(c.Properties(prop).Value, "")
+    End If
     Exit Function
 Fail:
     DfTestRead = "error " & Err.Number & ": " & Err.Description
