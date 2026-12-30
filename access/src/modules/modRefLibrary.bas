@@ -196,16 +196,21 @@ End Sub
 ' CanLink says which are left for now. One that fails is logged and tried
 ' again next time.
 Private Sub LinkOldRefs()
-    Dim rs As DAO.Recordset, editor As Boolean, libId As Long, r As Object
+    Dim rs As DAO.Recordset, editor As Boolean, matches As Object
     Set rs = CurrentDb.OpenRecordset("SELECT RefID FROM tblSourceRefs WHERE LibRefID Is Null ORDER BY IsActive, RefID", _
         dbOpenSnapshot)                         ' True is -1, so it sorts first
     If rs.EOF Then rs.Close: Exit Sub
     editor = RefIsEditor()
     ' First mark the ones to hold back, while every row still reads as it was
     ' typed: linking a row gives it the library's title and number.
+    Set matches = CreateObject("Scripting.Dictionary")
     Do While Not rs.EOF
-        CanLink rs!RefID, editor, libId, r
-        If r("hold") Then HoldRow rs!RefID
+        MatchOldRef rs!RefID, matches
+        rs.MoveNext
+    Loop
+    rs.MoveFirst
+    Do While Not rs.EOF
+        HoldShared rs!RefID, matches
         rs.MoveNext
     Loop
     rs.MoveFirst
@@ -216,11 +221,39 @@ Private Sub LinkOldRefs()
     rs.Close
 End Sub
 
-Private Sub LinkOldRef(ByVal refId As Long, ByVal editor As Boolean)
-    Dim libId As Long, ws As DAO.Workspace, inTrans As Boolean, r As Object
+' Note in matches (RefID -> ref_id) the library's entry row refId matches.
+Private Sub MatchOldRef(ByVal refId As Long, ByVal matches As Object)
+    Dim r As Object
     On Error GoTo Fail
-    If Not CanLink(refId, editor, libId, r) Then
-        If r("hold") Then HoldRow refId
+    Set r = OldRow(refId)
+    If r Is Nothing Then Exit Sub
+    matches.Add CStr(refId), RefMatch(r("number"), r("title"), r("rev"))
+    Exit Sub
+Fail:
+    LogError "modRefLibrary.MatchOldRef", "reference " & refId
+End Sub
+
+' Hold row refId back when another row with a different title matches the
+' same entry (SharesEntry).
+Private Sub HoldShared(ByVal refId As Long, ByVal matches As Object)
+    Dim r As Object
+    On Error GoTo Fail
+    If Not matches.Exists(CStr(refId)) Then Exit Sub
+    If matches(CStr(refId)) = 0 Then Exit Sub
+    Set r = OldRow(refId)
+    If r Is Nothing Then Exit Sub
+    If r("held") Then Exit Sub
+    If SharesEntry(refId, r, matches(CStr(refId)), matches) Then HoldRow refId
+    Exit Sub
+Fail:
+    LogError "modRefLibrary.HoldShared", "reference " & refId
+End Sub
+
+Private Sub LinkOldRef(ByVal refId As Long, ByVal editor As Boolean)
+    Dim libId As Long, ws As DAO.Workspace, inTrans As Boolean, r As Object, hold As Boolean
+    On Error GoTo Fail
+    If Not CanLink(refId, editor, libId, r, hold) Then
+        If hold Then HoldRow refId
         Exit Sub
     End If
     ' The entry and the link to it go in together: a retired reference is
@@ -231,7 +264,7 @@ Private Sub LinkOldRef(ByVal refId As Long, ByVal editor As Boolean)
     ' Copies of the app signing in together take turns on this row, and the
     ' one that waited looks again, so a reference isn't added twice.
     KitExecute "UPDATE tblSettings SET SettingValue=SettingValue WHERE SettingKey='SchemaVersion'"
-    If Not CanLink(refId, editor, libId, r) Then ws.Rollback: Exit Sub
+    If Not CanLink(refId, editor, libId, r, hold) Then ws.Rollback: Exit Sub
     If libId = 0 Then
         libId = AddToLibrary(r("title"), r("number"), r("rev"))
         If Not r("isOn") Then RetireInLibrary libId
@@ -244,34 +277,43 @@ Fail:
     LogError "modRefLibrary.LinkOldRef", "reference " & refId
 End Sub
 
-' Whether row refId may be linked now: it isn't yet, and it isn't one of the
-' two kinds left as they are (see the top of the module): turned off and not
-' in the library while this person can't retire it there, or sharing its
-' number with a reference that has another title.
-'   libId   returns the library's entry for it, 0 when it has to be added
-'   r       returns its title, number, rev and isOn, and hold: True when it
-'           shares its number and isn't marked as held yet
-Private Function CanLink(ByVal refId As Long, ByVal editor As Boolean, ByRef libId As Long, ByRef r As Object) As Boolean
-    Dim rs As DAO.Recordset, held As Boolean
-    Set r = CreateObject("Scripting.Dictionary")
-    r("hold") = False
+' Row refId as a Scripting.Dictionary: title, number, rev, isOn and held
+' (marked by HoldRow). Nothing when it is linked, or gone.
+Private Function OldRow(ByVal refId As Long) As Object
+    Dim rs As DAO.Recordset, r As Object
     Set rs = CurrentDb.OpenRecordset("SELECT RefTitle, RefNumber, Revision, IsActive, LibStamp FROM tblSourceRefs WHERE RefID=" & refId & _
         " AND LibRefID Is Null", dbOpenSnapshot)
     If rs.EOF Then rs.Close: Exit Function
+    Set r = CreateObject("Scripting.Dictionary")
     r("title") = Nz(rs!RefTitle, ""): r("number") = Nz(rs!RefNumber, ""): r("rev") = Nz(rs!Revision, "")
     r("isOn") = CBool(Nz(rs!IsActive, False))
-    held = Not IsNull(rs!LibStamp)
+    r("held") = Not IsNull(rs!LibStamp)
     rs.Close
+    Set OldRow = r
+End Function
+
+' Whether row refId may be linked now: it isn't yet, and it isn't one of the
+' two kinds left as they are (see the top of the module): turned off and not
+' in the library while this person can't retire it there, or sharing its
+' entry with a reference that has another title.
+'   libId   returns the library's entry for it, 0 when it has to be added
+'   r       returns the row (OldRow), Nothing when it is linked already
+'   hold    returns True when it shares its entry and isn't marked yet
+Private Function CanLink(ByVal refId As Long, ByVal editor As Boolean, ByRef libId As Long, ByRef r As Object, _
+        ByRef hold As Boolean) As Boolean
+    hold = False
+    Set r = OldRow(refId)
+    If r Is Nothing Then Exit Function
     libId = RefMatch(r("number"), r("title"), r("rev"))
     If libId = 0 Then CanLink = r("isOn") Or editor: Exit Function
     ' One held back stays so until its title is the entry's: the rows it
-    ' shared its number with may have other numbers by now.
-    If held Then
+    ' shared the entry with may have other numbers by now.
+    If r("held") Then
         CanLink = (RefTitleKey(Nz(DLookup("ref_title", REF_TABLE, "ref_id=" & libId), "")) = RefTitleKey(r("title")))
         Exit Function
     End If
-    r("hold") = SharesNumber(refId, r("number"), r("rev"), r("title"), libId)
-    CanLink = Not r("hold")
+    hold = SharesEntry(refId, r, libId, Nothing)
+    CanLink = Not hold
 End Function
 
 ' Mark row refId as held back for the admin.
@@ -279,19 +321,30 @@ Private Sub HoldRow(ByVal refId As Long)
     KitExecute "UPDATE tblSourceRefs SET LibStamp=Now() WHERE RefID=" & refId & " AND LibRefID Is Null AND LibStamp Is Null"
 End Sub
 
-' True when row refId's number is entry libId's but its title isn't, and
-' another row here has that number under a different title: which of them the
-' entry is can't be told.
-Private Function SharesNumber(ByVal refId As Long, ByVal number As String, ByVal rev As String, ByVal title As String, _
-        ByVal libId As Long) As Boolean
+' True when row refId matches entry libId by its number but its title isn't
+' the entry's, and another row here with a different title is linked to that
+' entry, matches it too, or has the same number: which of them the entry is
+' can't be told.
+'   r         the row (OldRow)
+'   matches   the entries the rows not linked yet match (MatchOldRef), or
+'             Nothing once those have been held
+Private Function SharesEntry(ByVal refId As Long, ByVal r As Object, ByVal libId As Long, ByVal matches As Object) As Boolean
     Dim rs As DAO.Recordset, tk As String
-    tk = RefTitleKey(title)
-    If Len(RealNumber(number)) = 0 Then Exit Function
+    tk = RefTitleKey(r("title"))
+    If Len(RealNumber(r("number"))) = 0 Then Exit Function          ' matched by its title
     If RefTitleKey(Nz(DLookup("ref_title", REF_TABLE, "ref_id=" & libId), "")) = tk Then Exit Function
-    Set rs = CurrentDb.OpenRecordset("SELECT RefTitle, RefNumber, Revision FROM tblSourceRefs WHERE RefID<>" & refId & _
-        " AND RefNumber Is Not Null", dbOpenSnapshot)
-    Do While Not rs.EOF And Not SharesNumber
-        SharesNumber = (RefTitleKey(Nz(rs!RefTitle, "")) <> tk And SameNumber(number, rev, Nz(rs!RefNumber, ""), Nz(rs!Revision, "")))
+    Set rs = CurrentDb.OpenRecordset("SELECT RefID, RefTitle, RefNumber, Revision, LibRefID FROM tblSourceRefs WHERE RefID<>" & refId, _
+        dbOpenSnapshot)
+    Do While Not rs.EOF And Not SharesEntry
+        If RefTitleKey(Nz(rs!RefTitle, "")) <> tk Then
+            If Nz(rs!LibRefID, 0) = libId Then
+                SharesEntry = True
+            ElseIf SameNumber(r("number"), r("rev"), Nz(rs!RefNumber, ""), Nz(rs!Revision, "")) Then
+                SharesEntry = True
+            ElseIf Not matches Is Nothing Then
+                If matches.Exists(CStr(rs!RefID)) Then SharesEntry = (matches(CStr(rs!RefID)) = libId)
+            End If
+        End If
         rs.MoveNext
     Loop
     rs.Close

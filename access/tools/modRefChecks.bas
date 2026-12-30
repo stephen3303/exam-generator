@@ -346,15 +346,46 @@ Private Sub CheckHeld()
         "putting one in the library leaves the other as it was"
     LinkToEntry b, RefAdd("TWIN 102", "Chapter Two (demo)", "", Null, "", "", "", APP_CODE)
     Check RefText(b) = "Chapter Two (demo) (TWIN 102)" And DCount("*", "tblSourceRefs", "LibRefID Is Null") = 0, "until it is put there too"
-    ' The same with the edition letter joined to the number here, and apart in
-    ' the library: the one with the library's title is it, the other waits.
-    general = RefAdd("TWINED 1", "Shipboard Manual (demo)", "", Null, "", "", "", APP_CODE, , "", "D")
-    CurrentDb.Execute "INSERT INTO tblSourceRefs (RefTitle, RefNumber, IsActive) VALUES ('Shipboard Manual (demo)', 'TWINED 1D', True)", dbFailOnError
-    CurrentDb.Execute "INSERT INTO tblSourceRefs (RefTitle, RefNumber, IsActive) VALUES ('Shipboard Manual, Chapter 6 (demo)', 'TWINED 1D', True)", dbFailOnError
-    b = DLookup("RefID", "tblSourceRefs", "RefTitle='Shipboard Manual, Chapter 6 (demo)'")
+    ' The edition letter joined to the number in one place and apart in another,
+    ' or left out, whichever row comes first.
+    CheckShared "1", "SORM|SHR 1|D", "SORM|SHR 1D||linked", "Chapter 6|SHR 1D||held"
+    CheckShared "2", "SORM|SHR 2|D", "Chapter 6|SHR 2||held", "SORM|SHR 2D||linked"
+    CheckShared "3", "SORM|SHR 3|D", "Chapter 6|SHR 3D||held", "Chapter 7|SHR 3|C|held"
+    CheckShared "4", "", "SORM|SHR 4|D|linked", "Chapter 6|SHR 4D||held"
+    CheckShared "5", "SORM|SHR 5D|", "SORM|SHR 5|D|linked", "Chapter 6|SHR 5|D|held"
+    CheckShared "6", "SORM|SHR 6|D", "SORM||D|linked", "Chapter 6|SHR 6D||held"
+End Sub
+
+' Old rows, "title|number|revision|linked or held", beside a library entry
+' "title|number|edition" ("" for none): each must end as its last word says.
+' The rows are deleted afterwards (nothing cites them).
+Private Sub CheckShared(ByVal nm As String, ByVal entry As String, ParamArray rows() As Variant)
+    Dim e() As String, p() As String, v As Variant, ids As String, id As Long, ok As Boolean, n As Long, d As Object
+    If Len(entry) > 0 Then
+        e = Split(entry, "|")
+        RefAdd e(1), e(0) & " " & nm & " (demo)", "", Null, "", "", "", APP_CODE, , "", e(2)
+    End If
+    For Each v In rows
+        p = Split(v, "|")
+        CurrentDb.Execute "INSERT INTO tblSourceRefs (RefTitle, RefNumber, Revision, IsActive) VALUES (" & Q(p(0) & " " & nm & " (demo)") & ", " & _
+            IIf(Len(p(1)) > 0, Q(p(1)), "Null") & ", " & IIf(Len(p(2)) > 0, Q(p(2)), "Null") & ", True)", dbFailOnError
+        ids = ids & IIf(Len(ids) > 0, ",", "") & DMax("RefID", "tblSourceRefs")
+    Next
     SyncReferences
-    Check DCount("*", "tblSourceRefs", "LibRefID=" & general) = 1 And RefDetail(-b)("held"), "a number with its edition letter joined is held back too"
-    LinkToEntry b, RefAdd("TWINED 1-6", "Shipboard Manual, Chapter 6 (demo)", "", Null, "", "", "", APP_CODE)
+    ok = True
+    For Each v In rows
+        p = Split(v, "|")
+        id = CLng(Split(ids, ",")(n))
+        n = n + 1
+        If p(3) = "held" Then
+            Set d = RefDetail(-id)
+            If Not d("held") Or d("title") <> p(0) & " " & nm & " (demo)" Then ok = False
+        ElseIf IsNull(DLookup("LibRefID", "tblSourceRefs", "RefID=" & id)) Then
+            ok = False
+        End If
+    Next
+    Check ok, "shared numbers, case " & nm & ": " & Join(rows, "; ") & IIf(Len(entry) > 0, " beside " & entry, "")
+    CurrentDb.Execute "DELETE FROM tblSourceRefs WHERE RefID IN (" & ids & ")", dbFailOnError
 End Sub
 
 Private Sub CheckLibraryChanges()

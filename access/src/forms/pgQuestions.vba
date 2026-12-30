@@ -690,8 +690,8 @@ Private Sub PutInLibrary()
     Set d = RefDetail(m_rid)
     If d Is Nothing Then Exit Sub
     If d("off") Then
-        If KitMsgBox("This reference had been turned off. In the library it will be active, so it can be cited again, until a Library " & _
-            "editor retires it there." & vbCrLf & vbCrLf & "Go on?", vbYesNo + vbQuestion + vbDefaultButton2, MSG_TITLE) <> vbYes Then Exit Sub
+        If KitMsgBox("This reference had been turned off. From now on it goes by the library: if it is active there, it can be cited " & _
+            "again, until a Library editor retires it." & vbCrLf & vbCrLf & "Go on?", vbYesNo + vbQuestion + vbDefaultButton2, MSG_TITLE) <> vbYes Then Exit Sub
     End If
     id = KitRefAdd(d("title"))
     If id = 0 Then Exit Sub

@@ -1097,16 +1097,19 @@ Private Sub CheckRows(sheets As Object, ByVal fileName As String, probs As Colle
         End If
     Next
     ' Two new ones with one number would become one publication in the library.
-    Set seen = CreateObject("Scripting.Dictionary")
     For Each k In refs.Keys
         If refs(k)("used") And refs(k)("bankId") = 0 And refs(k)("libId") = 0 Then
-            key = PublicationKey(refs, k)
-            If Not seen.Exists(key) Then
-                seen.Add key, k
-            ElseIf RefTitleKey(refs(seen(key))("title")) <> RefTitleKey(refs(k)("title")) Then
-                probs.Add SH_R & " row " & refs(k)("row") & ": reference " & k & " has the same number as reference " & seen(key) & _
-                    " but another title. The library keeps one publication for a number: give each its own."
-            End If
+            For Each g In refs.Keys
+                If g = k Then Exit For
+                If refs(g)("used") And refs(g)("bankId") = 0 And refs(g)("libId") = 0 Then
+                    If SameNumber(refs(g)("number"), refs(g)("rev"), refs(k)("number"), refs(k)("rev")) And _
+                       RefTitleKey(refs(g)("title")) <> RefTitleKey(refs(k)("title")) Then
+                        probs.Add SH_R & " row " & refs(k)("row") & ": reference " & k & " has the same number as reference " & g & _
+                            " but another title. The library keeps one publication for a number: give each its own."
+                        Exit For
+                    End If
+                End If
+            Next
         End If
     Next
     For Each k In refs.Keys
