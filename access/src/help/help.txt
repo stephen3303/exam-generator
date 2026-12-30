@@ -182,11 +182,11 @@ The **References** tab shows the shared Reference library, the one list of publi
 - **Open document** opens the file or web address the library has for it.
 - **Open the Reference library** (also **Reference library** in the sidebar) opens the library itself. Library editors and Personnel admins change or retire a publication there, and every question citing it shows the change.
 - A retired publication (superseded or cancelled) can't be cited again. Questions citing it keep it, and it stays on this tab with its status.
-- **Not in library** marks a reference from before the shared library that had been turned off. It moves there, as retired, the next time a Library editor or Personnel admin signs in.
+- **Not in library** marks a reference from before the shared library. One that had been turned off moves there, as retired, the next time a Library editor or Personnel admin signs in. One whose number another publication has too waits for the admin: **More** > **Put it in the library** adds it under its right number, or picks the publication it is.
 - **Show in the question list** shows only the questions citing it. **Show all questions** goes back to all of them.
 If the tab says the shared library is not connected, it lists the references as they were last read. Open **Reference library** in the sidebar: it says what is wrong, and a Personnel admin can set the library up there.
 
-Each addition, correction, turn off or on and deletion is kept in the audit record with who made it and when; a correction keeps the old title, number and revision too.
+The library keeps its own history of each publication, with who changed it and when. The audit record here shows when a reference was first cited, or matched to the library and how it read before.
 
 === questions.history | A question's history
 Every version of one question, newest first: who wrote, changed, submitted, approved, rejected and retired it, when, at which approval step, and any comments. The rows are never changed or deleted. A draft that was deleted no longer shows here, but its rows stay in the audit record.

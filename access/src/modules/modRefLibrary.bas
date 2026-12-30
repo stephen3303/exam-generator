@@ -35,6 +35,13 @@ Option Explicit
 ' when a Library editor or Personnel admin signs in, since only they may
 ' retire it there; until then it stays a row with no LibRefID. No citation
 ' is changed by the move.
+' The library knows a publication by its number, but the old list let two
+' references with different titles share one ("NSTM", chapter by chapter).
+' Such a row is linked only when its title is the entry's; any other stays as
+' it is, "Not in library", so no question reads as citing another document,
+' until the admin puts it in the library (LinkToEntry, from the References
+' tab's More). The admin is told at sign-in (TellAdminUnlinked). A number
+' that only says there is none ("N/A", RealNumber) counts as no number.
 '
 ' The question bank's References tab shows the library's active entries, the
 ' retired ones questions still cite, and any row not in the library yet. Its
@@ -50,6 +57,7 @@ Public Const AU_ADDED As String = "Added"               ' a reference first cite
 Public Const AU_LINKED As String = "Linked"             ' an old reference matched to the library's entry
 
 Private Const NOT_IN_LIBRARY As String = "Not in library"
+Private m_unlinkedShown As Boolean      ' TellAdminUnlinked has shown its notice in this session
 ' What an entry added for an old or imported reference says: Exam Generator
 ' never kept a classification, and the library's default is UNCLASSIFIED.
 Private Const MARKING_NOTE As String = "Added by Exam Generator, which didn't record its classification. Check it."
@@ -69,6 +77,33 @@ Public Sub StartReferences()
     Exit Sub
 Fail:
     LogError "modRefLibrary.StartReferences"
+End Sub
+
+' Tell the admin at sign-in which references in use couldn't be linked to
+' the library, because their number is another publication's too. Once a
+' session, until the admin has put them in the library. A failure is logged.
+Public Sub TellAdminUnlinked()
+    Dim rs As DAO.Recordset, n As Long, s As String
+    On Error GoTo Fail
+    If m_unlinkedShown Or Not IsExamAdmin() Then Exit Sub
+    If Not ReferencesReady() Then Exit Sub
+    Set rs = CurrentDb.OpenRecordset("SELECT RefID FROM tblSourceRefs WHERE LibRefID Is Null AND IsActive ORDER BY RefTitle", dbOpenSnapshot)
+    Do While Not rs.EOF
+        n = n + 1
+        If n <= 5 Then s = s & vbCrLf & "- " & RefText(rs!RefID)
+        rs.MoveNext
+    Loop
+    rs.Close
+    If n = 0 Then Exit Sub
+    m_unlinkedShown = True
+    CloseSplash
+    KitMsgBox IIf(n = 1, "1 reference isn't", n & " references aren't") & " in the shared Reference library yet, because another " & _
+        "publication has the same number:" & vbCrLf & s & IIf(n > 5, vbCrLf & "and " & n - 5 & " more", "") & vbCrLf & vbCrLf & _
+        "Questions still cite them as they were. In the Question bank's References tab, pick each one marked Not in library, then " & _
+        "More, Put it in the library.", vbInformation, "Reference library"
+    Exit Sub
+Fail:
+    LogError "modRefLibrary.TellAdminUnlinked"
 End Sub
 
 ' The sidebar's Reference library (and the References tab's link): the
@@ -120,15 +155,15 @@ End Sub
 ' stamp differs), is unlinked, so LinkOldRefs matches it again.
 Private Sub RefreshLinkedRefs()
     Dim rs As DAO.Recordset, t As String, n As String, v As String, isOn As Boolean
-    Set rs = CurrentDb.OpenRecordset("SELECT s.RefID, s.LibStamp, s.RefTitle, s.RefNumber, s.Revision, s.IsActive, " & _
+    Set rs = CurrentDb.OpenRecordset("SELECT s.RefID, s.LibRefID, s.LibStamp, s.RefTitle, s.RefNumber, s.Revision, s.IsActive, " & _
         "e.ref_id, e.ref_title, e.ref_number, e.ref_revision, e.ref_edition, e.ref_status, e.created_at " & _
         "FROM tblSourceRefs AS s LEFT JOIN (" & EntrySql() & ") AS e ON s.LibRefID=e.ref_id " & _
         "WHERE s.LibRefID Is Not Null", dbOpenSnapshot)
     Do While Not rs.EOF
         If IsNull(rs!ref_id) Then
-            Unlink rs!RefID
+            Unlink rs!RefID, rs!LibRefID, rs!LibStamp
         ElseIf StampText(rs!LibStamp) <> StampText(rs!created_at) Then
-            Unlink rs!RefID
+            Unlink rs!RefID, rs!LibRefID, rs!LibStamp
         Else
             t = Nz(rs!ref_title, ""): n = Nz(rs!ref_number, "")
             v = RevisionText(Nz(rs!ref_edition, ""), Nz(rs!ref_revision, ""))
@@ -143,49 +178,120 @@ Private Sub RefreshLinkedRefs()
     rs.Close
 End Sub
 
-Private Sub Unlink(ByVal refId As Long)
-    KitExecute "UPDATE tblSourceRefs SET LibRefID=Null, LibStamp=Null WHERE RefID=" & refId
+' Unlink row refId from entry libId, looking again first: another copy of the
+' app may have added the entry a moment ago, and this one not seen it yet.
+Private Sub Unlink(ByVal refId As Long, ByVal libId As Long, ByVal stamp As Variant)
+    DBEngine.Idle dbRefreshCache
+    If DCount("*", REF_TABLE, "ref_id=" & libId) > 0 Then
+        If StampText(DLookup("created_at", REF_TABLE, "ref_id=" & libId)) = StampText(stamp) Then Exit Sub
+    End If
+    KitExecute "UPDATE tblSourceRefs SET LibRefID=Null, LibStamp=Null WHERE RefID=" & refId & " AND LibRefID=" & libId
 End Sub
 
 ' Match every row not linked yet to the library's entry for the same
 ' publication, adding the ones it doesn't have, the references in use first.
-' One turned off here that the library doesn't have is added, and retired
-' there, only by a Library editor or Personnel admin (see the top of the
-' module). One that fails is logged and tried again next time.
+' CanLink says which are left for now. One that fails is logged and tried
+' again next time.
 Private Sub LinkOldRefs()
     Dim rs As DAO.Recordset, editor As Boolean
-    Set rs = CurrentDb.OpenRecordset("SELECT RefID, RefTitle, RefNumber, Revision, IsActive FROM tblSourceRefs " & _
-        "WHERE LibRefID Is Null ORDER BY IsActive, RefID", dbOpenSnapshot)        ' True is -1, so it sorts first
+    Set rs = CurrentDb.OpenRecordset("SELECT RefID FROM tblSourceRefs WHERE LibRefID Is Null ORDER BY IsActive, RefID", _
+        dbOpenSnapshot)                         ' True is -1, so it sorts first
     If Not rs.EOF Then editor = RefIsEditor()
     Do While Not rs.EOF
-        LinkOldRef rs!RefID, Nz(rs!RefTitle, ""), Nz(rs!RefNumber, ""), Nz(rs!Revision, ""), CBool(Nz(rs!IsActive, False)), editor
+        LinkOldRef rs!RefID, editor
         rs.MoveNext
     Loop
     rs.Close
 End Sub
 
-Private Sub LinkOldRef(ByVal refId As Long, ByVal title As String, ByVal number As String, ByVal rev As String, _
-        ByVal isOn As Boolean, ByVal editor As Boolean)
-    Dim libId As Long, ws As DAO.Workspace, inTrans As Boolean, was As String
+Private Sub LinkOldRef(ByVal refId As Long, ByVal editor As Boolean)
+    Dim libId As Long, ws As DAO.Workspace, inTrans As Boolean, r As Object
     On Error GoTo Fail
-    libId = RefMatch(number, title, rev)
-    If libId = 0 And Not isOn And Not editor Then Exit Sub
+    If Not CanLink(refId, editor, libId, r) Then Exit Sub
     ' The entry and the link to it go in together: a retired reference is
     ' never left active in the library by a move that stopped half way.
     Set ws = DBEngine.Workspaces(0)
+    DBEngine.Idle dbRefreshCache
     ws.BeginTrans: inTrans = True
+    ' Copies of the app signing in together take turns on this row, and the
+    ' one that waited looks again, so a reference isn't added twice.
+    KitExecute "UPDATE tblSettings SET SettingValue=SettingValue WHERE SettingKey='SchemaVersion'"
+    If Not CanLink(refId, editor, libId, r) Then ws.Rollback: Exit Sub
     If libId = 0 Then
-        libId = AddToLibrary(title, number, rev)
-        If Not isOn Then RetireInLibrary libId
+        libId = AddToLibrary(r("title"), r("number"), r("rev"))
+        If Not r("isOn") Then RetireInLibrary libId
     End If
-    was = RefText(refId)
-    KitExecute "UPDATE tblSourceRefs SET LibRefID=" & libId & ", " & EntrySetSql(libId) & " WHERE RefID=" & refId
-    AddAudit ITEM_REFERENCE, refId, Null, AU_LINKED, , "Was: " & was & "; in the shared Reference library: " & RefText(refId)
+    WriteLink refId, libId
     ws.CommitTrans: inTrans = False
     Exit Sub
 Fail:
     If inTrans Then RollbackKeepingError ws
     LogError "modRefLibrary.LinkOldRef", "reference " & refId
+End Sub
+
+' Whether row refId may be linked now: it isn't yet, and it isn't one of the
+' two kinds left as they are (see the top of the module): turned off and not
+' in the library while this person can't retire it there, or sharing its
+' number with a reference that has another title.
+'   libId   returns the library's entry for it, 0 when it has to be added
+'   r       returns its title, number, rev and isOn
+Private Function CanLink(ByVal refId As Long, ByVal editor As Boolean, ByRef libId As Long, ByRef r As Object) As Boolean
+    Dim rs As DAO.Recordset
+    Set r = CreateObject("Scripting.Dictionary")
+    Set rs = CurrentDb.OpenRecordset("SELECT RefTitle, RefNumber, Revision, IsActive FROM tblSourceRefs WHERE RefID=" & refId & _
+        " AND LibRefID Is Null", dbOpenSnapshot)
+    If rs.EOF Then rs.Close: Exit Function
+    r("title") = Nz(rs!RefTitle, ""): r("number") = Nz(rs!RefNumber, ""): r("rev") = Nz(rs!Revision, "")
+    r("isOn") = CBool(Nz(rs!IsActive, False))
+    rs.Close
+    libId = RefMatch(r("number"), r("title"), r("rev"))
+    If libId = 0 Then CanLink = r("isOn") Or editor: Exit Function
+    CanLink = Not SharesNumber(refId, r("number"), r("title"), libId)
+End Function
+
+' True when row refId's number is entry libId's but its title isn't, and
+' another row here has that number under a different title: which of them the
+' entry is can't be told.
+Private Function SharesNumber(ByVal refId As Long, ByVal number As String, ByVal title As String, ByVal libId As Long) As Boolean
+    Dim rs As DAO.Recordset, nk As String, tk As String
+    nk = RefKey(RealNumber(number)): tk = RefTitleKey(title)
+    If Len(nk) = 0 Then Exit Function
+    If RefTitleKey(Nz(DLookup("ref_title", REF_TABLE, "ref_id=" & libId), "")) = tk Then Exit Function
+    Set rs = CurrentDb.OpenRecordset("SELECT RefTitle, RefNumber FROM tblSourceRefs WHERE RefID<>" & refId & " AND RefNumber Is Not Null", _
+        dbOpenSnapshot)
+    Do While Not rs.EOF And Not SharesNumber
+        SharesNumber = (RefKey(RealNumber(rs!RefNumber)) = nk And RefTitleKey(Nz(rs!RefTitle, "")) <> tk)
+        rs.MoveNext
+    Loop
+    rs.Close
+End Function
+
+' Link row refId to entry libId, with a Linked audit row that keeps how it
+' read before. Runs in the caller's transaction.
+Private Sub WriteLink(ByVal refId As Long, ByVal libId As Long)
+    Dim was As String
+    was = RefText(refId)
+    KitExecute "UPDATE tblSourceRefs SET LibRefID=" & libId & ", " & EntrySetSql(libId) & " WHERE RefID=" & refId & " AND LibRefID Is Null"
+    AddAudit ITEM_REFERENCE, refId, Null, AU_LINKED, , "Was: " & was & "; in the shared Reference library: " & RefText(refId)
+End Sub
+
+' The admin says which of the library's entries a row not linked yet is (the
+' References tab's Put it in the library). Every question citing the row then
+' cites that entry.
+' Errors: ERR_NOT_ALLOWED unless the signed-in person is an active admin now;
+'   5 when the library has no such entry; others pass up through RaiseAgain.
+Public Sub LinkToEntry(ByVal refId As Long, ByVal libId As Long)
+    Dim ws As DAO.Workspace, inTrans As Boolean
+    RequireExamAdmin
+    On Error GoTo Fail
+    Set ws = DBEngine.Workspaces(0)
+    ws.BeginTrans: inTrans = True
+    If DCount("*", "tblSourceRefs", "RefID=" & refId & " AND LibRefID Is Null") > 0 Then WriteLink refId, libId
+    ws.CommitTrans: inTrans = False
+    Exit Sub
+Fail:
+    If inTrans Then RollbackKeepingError ws
+    RaiseAgain "modRefLibrary.LinkToEntry", "reference " & refId
 End Sub
 
 ' ---------------------------------------------------------------------------
@@ -204,6 +310,7 @@ End Sub
 ' Errors: the engine's.
 Public Function RefMatch(ByVal number As String, ByVal title As String, Optional ByVal rev As String = "") As Long
     Dim rs As DAO.Recordset, nk As String, joined As String, tk As String, k As String, kEd As String
+    number = RealNumber(number)
     RefMatch = RefFindSame(number, title)
     If RefMatch <> 0 Then Exit Function
     nk = RefKey(number): tk = RefTitleKey(title)
@@ -225,6 +332,14 @@ Public Function RefMatch(ByVal number As String, ByVal title As String, Optional
     rs.Close
 End Function
 
+' A reference's number, "" when what was typed only says it has none.
+Public Function RealNumber(ByVal number As String) As String
+    Select Case RefKey(number)
+        Case "", "N/A", "NA", "NONE", "NIL", "TBD", "TBA", "UNKNOWN", "UNK", "?", "/"
+        Case Else: RealNumber = Trim$(number)
+    End Select
+End Function
+
 ' Edition letters, which a publication's number carries joined to it (the
 ' kit's RefNumberOf): D, or AB. Not a number: "SSP-1" edition 1 isn't SSP-11.
 Private Function IsLetterEdition(ByVal s As String) As Boolean
@@ -235,12 +350,14 @@ End Function
 ' The RefID a citation of library entry libId uses: its row, made now the
 ' first time it is cited here, with an Added audit row.
 ' Errors: ERR_NOT_ALLOWED unless the signed-in person may write questions
-'   now; 5 when the library has no such entry; others pass up through
-'   RaiseAgain after the rollback.
+'   now; 5, with the reason for the user, when the library has no such entry
+'   or it is retired there; others pass up through RaiseAgain after the
+'   rollback.
 Public Function LocalRefFor(ByVal libId As Long) As Long
     Dim ws As DAO.Workspace, inTrans As Boolean, id As Long, setSql As String
     RequireQuestionWriter 0
     On Error GoTo Fail
+    If Nz(DLookup("ref_status", REF_TABLE, "ref_id=" & libId), REF_ACTIVE) <> REF_ACTIVE Then Err.Raise 5, "modRefLibrary", RetiredText(libId)
     LocalRefFor = Nz(DMin("RefID", "tblSourceRefs", "LibRefID=" & libId), 0)
     If LocalRefFor <> 0 Then Exit Function
     setSql = EntrySetSql(libId)
@@ -255,6 +372,14 @@ Public Function LocalRefFor(ByVal libId As Long) As Long
 Fail:
     If inTrans Then RollbackKeepingError ws
     RaiseAgain "modRefLibrary.LocalRefFor", "library entry " & libId
+End Function
+
+' Why library entry libId can't be cited, for the user; "" when it can.
+Public Function RetiredText(ByVal libId As Long) As String
+    Dim d As Object
+    Set d = RefDetail(libId)
+    If d Is Nothing Then Exit Function
+    If d("retired") Then RetiredText = RefLabel(libId) & " can't be cited, because it is retired in the Reference library. " & d("state")
 End Function
 
 ' The RefID for a publication given by its fields (a question file's, the
@@ -281,7 +406,7 @@ Private Function AddToLibrary(ByVal title As String, ByVal number As String, ByV
     SplitRevision rev, ed, chg
     notes = MARKING_NOTE
     If Len(ed) > 30 Or Len(chg) > 30 Then notes = notes & vbCrLf & "Revision: " & rev
-    AddToLibrary = RefAdd(number, title, Left$(chg, 30), Null, "", "", notes, APP_CODE, , "", Left$(ed, 30))
+    AddToLibrary = RefAdd(RealNumber(number), title, Left$(chg, 30), Null, "", "", notes, APP_CODE, , "", Left$(ed, 30))
 End Function
 
 ' Mark entry libId cancelled, keeping everything else it has. Library
@@ -440,12 +565,14 @@ End Function
 
 ' What the References tab shows about the row with this key, as a
 ' Scripting.Dictionary: title, number, rev, state (a sentence, "" when it is
-' active), marking and hasDoc (the library has a document linked). Nothing
-' when there is no such row. Errors: the engine's.
+' active), retired, marking and hasDoc (the library has a document linked).
+' Nothing when there is no such row. Errors: the engine's.
 Public Function RefDetail(ByVal key As Long) As Object
     Dim rs As DAO.Recordset, d As Object
     Set d = CreateObject("Scripting.Dictionary")
-    d("marking") = "": d("hasDoc") = False: d("state") = ""
+    d("marking") = "": d("hasDoc") = False: d("state") = "": d("retired") = False
+    ' An entry's key while the library can't be reached: the row last read.
+    If key > 0 And Not ReferencesReady() Then key = -Nz(DMin("RefID", "tblSourceRefs", "LibRefID=" & key), 0)
     If key > 0 Then
         Set rs = CurrentDb.OpenRecordset("SELECT e.* FROM (" & EntrySql() & ") AS e WHERE e.ref_id=" & key, dbOpenSnapshot)
         If rs.EOF Then rs.Close: Exit Function
@@ -453,6 +580,7 @@ Public Function RefDetail(ByVal key As Long) As Object
         d("rev") = RevisionText(Nz(rs!ref_edition, ""), Nz(rs!ref_revision, ""))
         d("marking") = Nz(rs!ref_marking, "")
         d("hasDoc") = (Len(Nz(rs!doc_link, "")) > 0)
+        d("retired") = (Nz(rs!ref_status, REF_ACTIVE) <> REF_ACTIVE)
         If Nz(rs!ref_status, REF_ACTIVE) = REF_SUPERSEDED Then
             d("state") = "Superseded" & IIf(IsNull(rs!superseded_by), "", " by " & RefCiteText(Nz(rs!superseded_by, 0))) & "."
         ElseIf Nz(rs!ref_status, REF_ACTIVE) <> REF_ACTIVE Then
@@ -465,7 +593,7 @@ Public Function RefDetail(ByVal key As Long) As Object
         If Not ReferencesReady() Then
             d("state") = "As last read from the library."
         ElseIf Nz(rs!IsActive, False) Then
-            d("state") = "Not in the shared library yet."
+            d("state") = "Not in the shared library yet: another publication has its number. The admin can put it there (More)."
         Else
             d("state") = "Turned off. A Library editor's next sign-in moves it to the library as retired."
         End If

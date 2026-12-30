@@ -658,15 +658,17 @@ End Function
 
 ' The shown reference's actions (More, or a right-click on its row): open
 ' its document, change it in the library (Library editors and Personnel
-' admins), its questions, and the library's window.
+' admins) or put it there (the admin, a row not in it yet), its questions,
+' and the library's window.
 Private Sub RefActions(ByVal atPointer As Boolean)
     Dim a(4) As String, k As String, d As Object, canEdit As Boolean
     If m_rid = 0 Then Exit Sub
     Set d = RefDetail(m_rid)
     If d Is Nothing Then Exit Sub
-    If m_rid > 0 Then canEdit = RefIsEditor()
+    If m_rid > 0 And ReferencesReady() Then canEdit = RefIsEditor()
     a(0) = IIf(d("hasDoc"), "", "~") & "open|Open document|E8A7"
     a(1) = IIf(canEdit, "", "~") & "edit|Change in the library...|E70F"
+    If m_rid < 0 And ReferencesReady() Then a(1) = IIf(IsExamAdmin(), "", "~") & "put|Put it in the library...|E710"
     a(2) = IIf(DCount("*", "tblQuestionRefs", "RefID IN (" & RefIdsSql(m_rid) & ")") > 0, "", "~") & "citing|Show citing questions|E8A5"
     a(3) = "-"
     a(4) = "lib|Open the Reference library|E736"
@@ -674,9 +676,30 @@ Private Sub RefActions(ByVal atPointer As Boolean)
     Select Case k
         Case "open": KitRefOpen m_rid
         Case "edit": If RunDialog(REF_FORM, CStr(m_rid)) Then AfterLibraryChange
+        Case "put": PutInLibrary
         Case "citing": ShowCiting m_rid, 0
         Case "lib": OpenReferenceLibrary
     End Select
+End Sub
+
+' Put the shown row, one from before the library, in the library: the admin
+' adds the publication there under its right number, or names the one it is,
+' and the questions citing the row cite that from then on.
+Private Sub PutInLibrary()
+    Dim id As Long, d As Object, e As Object
+    Set d = RefDetail(m_rid)
+    If d Is Nothing Then Exit Sub
+    id = KitRefAdd(d("title"))
+    If id = 0 Then Exit Sub
+    Set e = RefDetail(id)
+    If e Is Nothing Then Exit Sub
+    If RefTitleKey(e("title")) <> RefTitleKey(d("title")) Then
+        If KitMsgBox("Questions citing" & vbCrLf & RefText(-m_rid) & vbCrLf & vbCrLf & "will then cite" & vbCrLf & RefLabel(id) & vbCrLf & _
+            vbCrLf & "Is it the same publication?", vbYesNo + vbQuestion + vbDefaultButton2, MSG_TITLE) <> vbYes Then Exit Sub
+    End If
+    LinkToEntry -m_rid, id
+    m_rid = id
+    AfterLibraryChange
 End Sub
 
 ' The Questions tab showing only the questions citing reference rid, with

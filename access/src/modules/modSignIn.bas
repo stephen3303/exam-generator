@@ -124,6 +124,7 @@ Public Function AppStartUp() As Boolean
     SplashStatus "Opening the Reference library" & ChrW(8230)
     StartReferences                         ' logs its own failures and never stops the app
     TellAdminSkipped
+    TellAdminUnlinked
     AppStartUp = True
 End Function
 

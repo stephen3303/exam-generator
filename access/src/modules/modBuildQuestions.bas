@@ -114,8 +114,9 @@ End Function
 ' questions (funnels on each column), and the picked question on the right
 ' with Edit, History and More. References: the shared Reference library's
 ' publications with how many questions cite each, and the picked one on the
-' right (it is changed in the library, not here) with the questions citing it. The two tabs' controls are listed in the hidden
-' labels grpQ and grpR (GroupSince), which the page shows and hides.
+' right (it is changed in the library, not here) with the questions citing it.
+' The two tabs' controls are listed in the hidden labels grpQ and grpR
+' (GroupSince), which the page shows and hides.
 Public Sub Build_pgQuestions()
     Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, btnY As Long, before As Object, d As Object
     NewForm "", 0, PAGE_W, PAGE_H

@@ -1098,7 +1098,11 @@ Private Sub CheckRows(sheets As Object, ByVal fileName As String, probs As Colle
     Next
     For Each k In refs.Keys
         If refs(k)("used") And (refs(k)("bankId") <> 0 Or refs(k)("libId") <> 0) Then
-            rev = BankRefRevision(refs(k))
+            If RefTitleKey(BankRefField(refs(k), "title")) <> RefTitleKey(refs(k)("title")) Then
+                warns.Add "Reference " & k & " (" & ClipText(refs(k)("title"), 60) & ") has the number of a publication the library " & _
+                    "calls " & ClipText(BankRefField(refs(k), "title"), 60) & ", and is cited as that."
+            End If
+            rev = BankRefField(refs(k), "rev")
             If LCase$(RevisionAsKept(rev)) <> LCase$(RevisionAsKept(refs(k)("rev"))) Then
                 warns.Add "Reference " & k & " (" & ClipText(refs(k)("title"), 60) & ") is cited as the library has it, revision " & _
                     IIf(Len(rev) > 0, rev, "(none)") & "; the file says " & IIf(Len(refs(k)("rev")) > 0, refs(k)("rev"), "(none)") & "."
@@ -1542,8 +1546,16 @@ Public Function ImportCheckedBank(ByRef skippedNow As Long, ByRef problem As Str
                 rs.Close
                 Set rs = Nothing
                 For Each o In qn("cites")
-                    db.Execute "INSERT INTO tblQuestionRefs (QuestionID, RefID, Paragraph) VALUES (" & qid & ", " & _
-                        refs(o("ref"))("bankId") & ", " & IIf(IsNull(o("para")), "Null", Q(o("para"))) & ")", dbFailOnError
+                    ' Two of the file's references can turn out to be one
+                    ' publication once added: one citation, both paragraphs.
+                    key = "QuestionID=" & qid & " AND RefID=" & refs(o("ref"))("bankId")
+                    If DCount("*", "tblQuestionRefs", key) = 0 Then
+                        db.Execute "INSERT INTO tblQuestionRefs (QuestionID, RefID, Paragraph) VALUES (" & qid & ", " & _
+                            refs(o("ref"))("bankId") & ", " & IIf(IsNull(o("para")), "Null", Q(o("para"))) & ")", dbFailOnError
+                    ElseIf Not IsNull(o("para")) Then
+                        db.Execute "UPDATE tblQuestionRefs SET Paragraph=Left(IIf(Paragraph Is Null,'',Paragraph & '; ') & " & _
+                            Q(o("para")) & "," & MAX_PARAGRAPH & ") WHERE " & key, dbFailOnError
+                    End If
                 Next
                 AddAudit ITEM_QUESTION, qid, 1, AU_IMPORTED, , "From " & fileName & ", question " & qn("id") & " (Questions row " & qn("row") & ")"
                 ImportCheckedBank = ImportCheckedBank + 1
@@ -1599,12 +1611,16 @@ End Function
 ' library (0: none, or the library can't be used), bankId the RefID its
 ' citations use (0: not cited here yet).
 Private Sub FindBankRef(ByVal r As Object)
-    r("libId") = 0: r("bankId") = 0
+    ' The very reference questions here cite comes first: another publication
+    ' may share its number (modRefLibrary).
+    r("libId") = 0
+    r("bankId") = Nz(DMin("RefID", "tblSourceRefs", "RefTitle=" & Q(r("title")) & " AND Nz(RefNumber,'')=" & Q(r("number"))), 0)
+    If r("bankId") <> 0 Then
+        If ReferencesReady() Then r("libId") = Nz(DLookup("LibRefID", "tblSourceRefs", "RefID=" & r("bankId")), 0)
+        Exit Sub
+    End If
     If ReferencesReady() Then r("libId") = RefMatch(r("number"), r("title"), r("rev"))
     If r("libId") <> 0 Then r("bankId") = Nz(DMin("RefID", "tblSourceRefs", "LibRefID=" & r("libId")), 0)
-    If r("bankId") = 0 And r("libId") = 0 Then
-        r("bankId") = Nz(DMin("RefID", "tblSourceRefs", "RefTitle=" & Q(r("title")) & " AND Nz(RefNumber,'')=" & Q(r("number"))), 0)
-    End If
 End Sub
 
 ' True when a reference FindBankRef found can't be cited by a new question:
@@ -1617,20 +1633,23 @@ Private Function BankRefRetired(ByVal r As Object) As Boolean
     End If
 End Function
 
-' The revision a reference FindBankRef found has now.
-Private Function BankRefRevision(ByVal r As Object) As String
+' A field ("title", "rev") of a reference FindBankRef found, as it is now.
+Private Function BankRefField(ByVal r As Object, ByVal fld As String) As String
     Dim d As Object
     If r("libId") <> 0 Then Set d = RefDetail(r("libId")) Else Set d = RefDetail(-r("bankId"))
-    If Not d Is Nothing Then BankRefRevision = d("rev")
+    If Not d Is Nothing Then BankRefField = d(fld)
 End Function
 
 ' What makes two of a file's references the same publication: the library's
-' entry, else the number, else the title, compared as the library does.
+' entry, else the reference cited here, else the number, else the title,
+' compared as the library does.
 Private Function PublicationKey(ByVal r As Object) As String
     If r("libId") <> 0 Then
         PublicationKey = "L" & r("libId")
-    ElseIf Len(RefKey(r("number"))) > 0 Then
-        PublicationKey = "N" & RefKey(r("number"))
+    ElseIf r("bankId") <> 0 Then
+        PublicationKey = "B" & r("bankId")
+    ElseIf Len(RefKey(RealNumber(r("number")))) > 0 Then
+        PublicationKey = "N" & RefKey(RealNumber(r("number")))
     Else
         PublicationKey = "T" & RefTitleKey(r("title"))
     End If

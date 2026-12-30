@@ -9,8 +9,8 @@ Option Explicit
 '   1. The copy is taken back to data version 4, when the references were
 '      Exam Generator's own list, with some old rows: one in use the library
 '      doesn't have, one turned off, one that is a second copy of a
-'      publication typed another way, and one with no number. Questions cite
-'      them.
+'      publication typed another way, one with no number, two numbered N/A,
+'      and one with another publication's number. Questions cite some of them.
 '   2. The app's own upgrade runs, with no library there yet: the lists still
 '      work from the last text read.
 '   3. The library comes back. An SME signs in, then the owner (a Personnel
@@ -49,7 +49,7 @@ Public Function RefChecksRun(ByVal bePath As String, ByVal personnelFile As Stri
     Check Len(DataVersionProblem()) = 0, "the data file upgrades to version " & DATA_VERSION
     Check Nz(DLookup("SettingValue", "tblSettings", "SettingKey='SchemaVersion'"), "") = CStr(DATA_VERSION), "the version is recorded"
     Check Len(Dir$(bePath & ".v4.bak")) > 0, "a backup of the data file was kept"
-    Check DCount("*", "tblSourceRefs", "LibRefID Is Null") = 11, "the upgrade kept all 11 references"
+    Check DCount("*", "tblSourceRefs", "LibRefID Is Null") = 14, "the upgrade kept all 14 references"
     Check CitesText() = cites, "the upgrade changed no citation"
     Check DCount("*", "help_topic", "topic_key='questions'") = 0, "help text nobody edited makes way for the new text"
     Check DCount("*", "help_topic", "topic_key='logs'") = 1, "help text the admin edited stays"
@@ -58,8 +58,8 @@ Public Function RefChecksRun(ByVal bePath As String, ByVal personnelFile As Stri
     ActAs sme
     StartReferences
     Check Not ReferencesReady(), "no library is linked while there is none"
-    Check RowsOf(BankRefsSql("")) = 11 And BankRefsCount() = 11, "the References tab lists the references as last read"
-    Check RowsOf(LocalPickSql()) = 10, "the cite dialog lists the ones in use"
+    Check RowsOf(BankRefsSql("")) = 14 And BankRefsCount() = 14, "the References tab lists the references as last read"
+    Check RowsOf(LocalPickSql()) = 13, "the cite dialog lists the ones in use"
     Check RefDetail(-IdOf("OLDNOTE 1"))("title") = "Old Firefighting Notice (demo)", "a reference shows its details without the library"
     Check AddRefusal("New Without Library (demo)") = 5, "a reference can't be added without the library"
 
@@ -118,8 +118,11 @@ Private Sub MakeVersion4(ByVal bePath As String)
     db.Execute "CREATE UNIQUE INDEX uxRefTitleNumber ON tblSourceRefs (RefTitle, RefNumber)", dbFailOnError
     AddOld db, "Old Firefighting Notice (demo)", "OLDNOTE 1", "3", True
     AddOld db, "Withdrawn Valve Guide (demo)", "OLDNOTE 2", "A", False
-    AddOld db, "DC Training Manual, typed again (demo)", "dctm 100", "B", True
+    AddOld db, "Damage Control Training Manual (demo)", "dctm 100", "B", True
     AddOld db, "Bridge Standing Orders (demo)", "", "", True
+    AddOld db, "Local Instruction One (demo)", "N/A", "", True
+    AddOld db, "Local Instruction Two (demo)", "n/a", "", True
+    AddOld db, "Line Handling Notes (demo)", "SH-3", "1", True          ' the Seamanship Handbook's number
     ' Questions citing them: one cites both copies of the same manual.
     Cite db, "DCTM-100", 0, "dctm 100", "9.9"
     Cite db, "DCTM-100", 1, "OLDNOTE 2", "1.1"
@@ -238,11 +241,19 @@ Private Function CitingCount(ByVal ids As String) As Long
 End Function
 
 ' The number of the error AddReference stops with, 0 when it doesn't.
-Private Function AddRefusal(ByVal title As String) As Long
+Private Function AddRefusal(ByVal title As String, Optional ByVal number As String = "") As Long
     Dim id As Long
     On Error Resume Next
-    id = AddReference(title, "", "")
+    id = AddReference(title, number, "")
     AddRefusal = Err.Number
+End Function
+
+' The same for citing library entry libId.
+Private Function CiteRefusal(ByVal libId As Long) As Long
+    Dim id As Long
+    On Error Resume Next
+    id = LocalRefFor(libId)
+    CiteRefusal = Err.Number
 End Function
 
 Private Function LastError() As String
@@ -258,13 +269,16 @@ End Function
 ' ---------------------------------------------------------------------------
 
 Private Sub CheckAfterSme(ByVal cites As String)
-    Check DCount("*", "tblSourceRefs", "LibRefID Is Null") = 1, "every reference in use is linked to the library"
+    Check DCount("*", "tblSourceRefs", "LibRefID Is Null") = 2, "every reference in use is linked to the library but one"
+    Check IsNull(DLookup("LibRefID", "tblSourceRefs", "RefTitle='Line Handling Notes (demo)'")), _
+        "the one with another publication's number isn't taken for that publication"
+    Check DCount("*", REF_TABLE, "ref_title Like 'Local Instruction*' AND ref_number Is Null") = 2, "two numbered N/A are two publications, with no number"
     Check IsNull(DLookup("LibRefID", "tblSourceRefs", "RefNumber='OLDNOTE 2'")), "the one turned off waits for a Library editor"
     Check LibOf("OLDNOTE 2") = 0, "it isn't in the library as active meanwhile"
     Check LibOf("OLDNOTE 1") <> 0, "a reference the library didn't have was added to it"
     Check RefEdition(LibOf("OLDNOTE 1")) = "Rev 3", "its revision 3 became edition Rev 3"
     Check InStr(Nz(DLookup("ref_notes", REF_TABLE, "ref_number='OLDNOTE 1'"), ""), "Check it") > 0, "its notes ask for its classification to be checked"
-    Check DCount("*", REF_TABLE) = 9, "the library has 9 publications: 7 it had and 2 moved in, none twice"
+    Check DCount("*", REF_TABLE) = 11, "the library has 11 publications: 7 it had and 4 moved in, none twice"
     Check DCount("*", "tblSourceRefs", "LibRefID=" & LibOf("DCTM-100")) = 2, "the manual typed two ways is one publication"
     Check DCount("*", "tblSourceRefs", "RefNumber='DCTM-100'") = 2, "both rows read as the library has it"
     Check CitesText() = cites, "no citation changed"
@@ -274,13 +288,14 @@ End Sub
 
 Private Sub CheckAfterOwner(ByVal cites As String)
     Dim nAudit As Long, nLib As Long, nLibAudit As Long
-    Check DCount("*", "tblSourceRefs", "LibRefID Is Null") = 0, "a Personnel admin's sign-in moves the last one"
+    Check DCount("*", "tblSourceRefs", "LibRefID Is Null") = 1, "a Personnel admin's sign-in moves the one turned off"
     Check Nz(DLookup("ref_status", REF_TABLE, "ref_number='OLDNOTE 2'"), "") = REF_CANCELLED, "it is cancelled in the library"
+    Check RefEdition(LibOf("OLDNOTE 2")) = "A", "with its edition kept"
     Check Not CBool(DLookup("IsActive", "tblSourceRefs", "RefNumber='OLDNOTE 2'")), "and off here"
     Check Nz(BankRef("OLDNOTE 2", "state"), "") = "Cancelled" And Nz(BankRef("OLDNOTE 2", "cited"), 0) = 1, _
         "the References tab keeps it, as a question cites it"
     Check CitesText() = cites, "still no citation changed"
-    Check DCount("*", "tblAuditTrail", "ActionType='" & AU_LINKED & "'") = 11, "the audit trail has a Linked row for each"
+    Check DCount("*", "tblAuditTrail", "ActionType='" & AU_LINKED & "'") = 13, "the audit trail has a Linked row for each"
     nAudit = DCount("*", "tblAuditTrail"): nLib = DCount("*", REF_TABLE): nLibAudit = DCount("*", REF_AUDIT_TABLE)
     StartReferences
     Check DCount("*", "tblAuditTrail") = nAudit And DCount("*", REF_TABLE) = nLib And DCount("*", REF_AUDIT_TABLE) = nLibAudit, _
@@ -288,22 +303,29 @@ Private Sub CheckAfterOwner(ByVal cites As String)
 End Sub
 
 Private Sub CheckLists()
-    Dim ids As String
+    Dim ids As String, row As Long
     ids = "SELECT RefID FROM tblSourceRefs WHERE LibRefID=" & LibOf("DCTM-100")
-    Check BankRefsCount() = 10 And RowsOf(BankRefsSql("")) = 10, "the References tab lists the library's 9 active publications and the cancelled one"
+    Check BankRefsCount() = 13 And RowsOf(BankRefsSql("")) = 13, _
+        "the References tab lists the library's 11 active publications, the cancelled one and the one not in it"
     Check Nz(BankRef("DCTM-100", "cited"), 0) = CitingCount(ids), "a question citing both copies of the manual counts once"
     Check RowsOf("SELECT QuestionID FROM tblQuestions WHERE QuestionID IN (SELECT x.QuestionID FROM tblQuestionRefs AS x WHERE x.RefID IN (" & _
         RefIdsSql(LibOf("DCTM-100")) & ")) AND StatusID<>" & QStatusID(QS_RETIRED)) = CitingCount(ids), "and they list under it"
     Check RowsOf(BankRefsSql("oldnote")) = 2, "search finds a publication by its number"
     Check RowsOf(BankRefsSql("Bridge Standing")) = 1, "and by its title"
     Check RowsOf(BankRefsSql("50% *?[#'")) = 0, "and takes any character"
-    Check RowsOf(RefPickSql()) = 9, "the cite dialog lists the active publications"
+    Check RowsOf(RefPickSql()) = 11, "the cite dialog lists the active publications"
     Check RefDetail(LibOf("OLDNOTE 2"))("state") = "Cancelled: it can't be cited again.", "a cancelled publication says so"
     Check RefDetail(LibOf("NFH-20"))("rev") = "Rev 3", "a publication shows its revision"
     Check RefMatch("nfh 20", "", "") = LibOf("NFH-20"), "a number matches however it is typed"
     Check RefMatch("", "NFH-20") = LibOf("NFH-20"), "a number typed as the title matches"
     Check RefMatch("DCTM-100B", "", "") = LibOf("DCTM-100"), "a number with its edition letter matches"
     Check RefMatch("NFH-203", "", "") = 0, "a longer number doesn't"
+    ' The admin puts the one with another publication's number in the library.
+    row = DLookup("RefID", "tblSourceRefs", "RefTitle='Line Handling Notes (demo)'")
+    Check RefText(row) = "Line Handling Notes (demo) (SH-3) rev 1", "the reference left alone reads as it did"
+    LinkToEntry row, RefAdd("LHN 1", "Line Handling Notes (demo)", "", Null, "", "", "", APP_CODE)
+    Check DCount("*", "tblSourceRefs", "LibRefID Is Null") = 0 And RefText(row) = "Line Handling Notes (demo) (LHN 1)", _
+        "and the admin can put it in the library under its own number"
 End Sub
 
 Private Sub CheckLibraryChanges()
@@ -316,6 +338,7 @@ Private Sub CheckLibraryChanges()
     SyncReferences
     Check Not CBool(DLookup("IsActive", "tblSourceRefs", "RefID=" & rid)), "a publication superseded in the library is off here"
     Check Nz(BankRef("EPB-7", "state"), "") = "Superseded" And Left$(RefDetail(id)("state"), 14) = "Superseded by ", "and the References tab says so"
+    Check CiteRefusal(id) = 5 And AddRefusal("Engineering Plant Basics, new title (demo)", "EPB-7") = 5, "and it can't be cited again, picked or typed"
     RefUpdate id, "EPB-7", "Engineering Plant Basics, new title (demo)", "CH-2", Null, "", "CUI", "", REF_ACTIVE, 0, RefVersion(id), APP_CODE
     SyncReferences
     Check CBool(DLookup("IsActive", "tblSourceRefs", "RefID=" & rid)), "and on again once it is active"

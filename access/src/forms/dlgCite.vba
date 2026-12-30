@@ -75,13 +75,16 @@ End Sub
 ' Add a publication to the library and pick it (the one already there when
 ' it is the same publication).
 Private Sub btnAddLib_Click()
-    Dim id As Long
+    Dim id As Long, retired As String
     On Error GoTo Err_Handler
     id = KitRefAdd()                        ' says why, or offers to set it up, when the library can't be used
+    TempVars("DialogResult") = ""           ' the add window's OK isn't this one's
     ShowSource                              ' it may have been set up just now
     If id = 0 Then Exit Sub
-    Me.txtRefKey = id
+    retired = RetiredText(id)               ' already there, but superseded or cancelled
+    Me.txtRefKey = IIf(Len(retired) > 0, Null, id)
     KitPickShow Me.txtRef
+    If Len(retired) > 0 Then KitMsgBox retired, vbInformation, MSG_TITLE: Exit Sub
     Me.txtPara.SetFocus
     Exit Sub
 Err_Handler:
@@ -119,7 +122,7 @@ Private Sub btnOK_Click()
     DoCmd.Close acForm, Me.Name, acSaveNo
     Exit Sub
 Err_Handler:
-    If Err.Number = 5 Then KitMsgBox Err.Description, vbExclamation, MSG_TITLE: Exit Sub    ' the entry has gone from the library
+    If Err.Number = 5 Then KitMsgBox Err.Description, vbExclamation, MSG_TITLE: Exit Sub    ' the entry was retired, or has gone from the library
     HandleError "dlgCite.btnOK_Click", key
 End Sub
 
