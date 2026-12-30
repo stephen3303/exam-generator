@@ -6,7 +6,9 @@
 #
 # Build the front end with build.ps1 -BackEnd on a data file seed-demo.ps1 filled on this
 # computer: the app then signs this Windows account in by itself, as the demo's owner.
-# Nothing is typed or saved, so the data file's questions and topics are not changed.
+# Use only a data file just seeded: nothing is typed or saved here, but opening the app
+# runs its own start-up work, which on a data file in use can move a waiting question on
+# and send emails. A fresh seed leaves it nothing to move.
 # It opens the list and saves a picture of the screen, topic-list.png, in -Out. The
 # picture is for people to look at: a session with no screen has none, which is noted
 # and is not a failure.
@@ -69,18 +71,23 @@ try {
     $acc.OpenCurrentDatabase($FrontEnd)
     # The splash opens frmMain, which signs this account in; then the splash closes.
     Wait-App { $f = Get-OpenForms; ($f -contains 'frmMain') -and ($f -notcontains 'frmSplash') } 'the app opening'
-    $key = 'qedit'
-    [void]$acc.Run('NavTo', [ref]$key)
-    Wait-App { $acc.Forms.Item('frmMain').Controls.Item('sfPage').Form.Name -eq 'pgQuestionEdit' } 'the question editor opening'
+    # Asked again until it shows: the Dashboard may still be loading and refuse a call.
+    Wait-App {
+        if ($acc.Forms.Item('frmMain').Controls.Item('sfPage').Form.Name -eq 'pgQuestionEdit') { return $true }
+        $key = 'qedit'
+        [void]$acc.Run('NavTo', [ref]$key)
+        Start-Sleep -Milliseconds 750
+        return $false
+    } 'the question editor opening'
     $page = $acc.Forms.Item('frmMain').Controls.Item('sfPage').Form
     $box = $page.Controls.Item('cboTopic')
     if ($box.Locked) { throw 'The Topic box is locked on a new question' }
 
     # What the list should hold, in order, from the data file itself.
     $db = $acc.CurrentDb()
-    $rs = $db.OpenRecordset('SELECT TopicID FROM tblTopics WHERE IsActive ORDER BY TopicName')
+    $rs = $db.OpenRecordset('SELECT TopicID, TopicName FROM tblTopics WHERE IsActive ORDER BY TopicName')
     $want = @()
-    while (-not $rs.EOF) { $want += [string]$rs.Fields.Item('TopicID').Value; $rs.MoveNext() }
+    while (-not $rs.EOF) { $want += "$($rs.Fields.Item('TopicID').Value) $($rs.Fields.Item('TopicName').Value)"; $rs.MoveNext() }
     $rs.Close()
     $rs = $db.OpenRecordset('SELECT Count(*) AS n FROM tblTopics WHERE Not IsActive')
     $off = [int]$rs.Fields.Item('n').Value
@@ -90,9 +97,9 @@ try {
     $acc.Forms.Item('frmMain').Controls.Item('sfPage').SetFocus()
     $box.SetFocus()
     $have = @()
-    for ($i = 0; $i -lt $box.ListCount; $i++) { $have += [string]$box.ItemData($i) }
-    if (($have -join ',') -ne ($want -join ',')) {
-        throw "The Topic list holds topics $($have -join ','), not the topics in use, $($want -join ',')"
+    for ($i = 0; $i -lt $box.ListCount; $i++) { $have += "$($box.ItemData($i)) $($box.Column(1, $i))" }
+    if (($have -join '; ') -ne ($want -join '; ')) {
+        throw "The Topic list holds: $($have -join '; '). The topics in use are: $($want -join '; ')"
     }
     $box.Dropdown()
     try {

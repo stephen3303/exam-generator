@@ -69,7 +69,9 @@ End Sub
 ' saved, dropped or kept, as the user says.
 Public Function CanLeave() As Boolean
     On Error GoTo Err_Handler
-    If m_readOnly Or Not IsDirty() Then CanLeave = True: Exit Function
+    If m_readOnly Then CanLeave = True: Exit Function
+    If Not CommitTyping() Then Exit Function
+    If Not IsDirty() Then CanLeave = True: Exit Function
     Select Case KitMsgBox("Save your changes to " & Called() & " before you go?" & vbCrLf & vbCrLf & _
             "Yes saves it as a draft. No drops the changes.", vbYesNoCancel + vbQuestion, MSG_TITLE)
         Case vbYes: CanLeave = SaveNow(False)
@@ -192,7 +194,7 @@ End Sub
 ' has just added is in the list.
 Private Sub cboTopic_Enter()
     On Error GoTo Err_Handler
-    ListTopics
+    If DataLinked() Then ListTopics
     Exit Sub
 Err_Handler:
     HandleError "pgQuestionEdit.cboTopic_Enter", m_id
@@ -211,8 +213,7 @@ End Sub
 Private Sub cboTopic_NotInList(NewData As String, Response As Integer)
     On Error GoTo Err_Handler
     Response = acDataErrContinue
-    KitMsgBox "No topic in use is called """ & NewData & """. Pick one from the list. The admin adds topics on the Topics page.", _
-        vbInformation, MSG_TITLE
+    SayNotInList "cboTopic", NewData
     Me.cboTopic.Undo
     Exit Sub
 Err_Handler:
@@ -772,6 +773,7 @@ End Sub
 ' nothing for it.
 Private Sub ListTopics()
     Me.cboTopic.RowSource = TopicPickSql(Nz(Me.cboTopic, 0)) & " ORDER BY TopicName"
+    Me.cboTopic.Requery                     ' the same SQL again: read the topics anew all the same
 End Sub
 
 ' Undo: load the question again as it was saved (or as it is approved,
@@ -798,6 +800,7 @@ Private Sub SaveClicked()
             IIf(m_status = QS_APPROVED, " To change it, use More > Edit as new version.", ""), vbInformation, MSG_TITLE
         Exit Sub
     End If
+    If Not CommitTyping() Then Exit Sub
     If m_id <> 0 And Not IsDirty() Then KitToast "Nothing to save.", "info": Exit Sub
     wasNew = (m_baseId <> 0)
     oldVer = m_ver - 1
@@ -815,7 +818,7 @@ End Sub
 Private Function SaveNow(ByVal forSubmit As Boolean) As Boolean
     Dim problems As String, typeName As String, newId As Long, problem As String, last As Long
     If m_readOnly Then Exit Function
-    CommitTyping
+    If Not CommitTyping() Then Exit Function
     typeName = TypeOfKey(SegmentValue(Me, "segType"))
     problems = QuestionProblems(Me.cboTopic, typeName, Me.cboDiff, Me.txtPoints, Me.cboMark, Me.txtText, forSubmit)
     If Len(problems) > 0 Then
@@ -849,23 +852,47 @@ Private Function SaveNow(ByVal forSubmit As Boolean) As Boolean
     SaveNow = True
 End Function
 
-' Ctrl+S keeps the focus in the box being typed in, whose value isn't
-' updated yet: take what is typed. In a list box that is the row whose text
-' it is, since typing the start of a name fills in the rest.
-Private Sub CommitTyping()
-    Dim c As Control, i As Long
+' Ctrl+S, and leaving by the sidebar, keep the focus in the box being typed
+' in, whose value isn't updated yet: take what is typed. In a list box that
+' is the row whose text it is, since typing the start of a name fills in the
+' rest. False when it is no row of the list (the user was told, and the box
+' is back to its pick).
+Private Function CommitTyping() As Boolean
+    Dim c As Control, i As Long, t As String, rowText As String
+    CommitTyping = True
     On Error Resume Next                    ' no control has the focus
     Set c = Me.ActiveControl
-    If c Is Nothing Then Exit Sub
-    If c.ControlType = acTextBox And Not c.Locked Then
-        If Nz(c.Text, "") <> Nz(c.Value, "") Then c.Value = IIf(Len(c.Text) = 0, Null, c.Text)
-    ElseIf c.ControlType = acComboBox And Not c.Locked Then
-        For i = 0 To c.ListCount - 1
-            If StrComp(c.Column(1, i), c.Text, vbTextCompare) = 0 Then
-                If Nz(c.Value, 0) <> CLng(c.ItemData(i)) Then c.Value = CLng(c.ItemData(i))
-                Exit For
-            End If
-        Next
+    If c Is Nothing Then Exit Function
+    If c.ControlType <> acTextBox And c.ControlType <> acComboBox Then Exit Function
+    If c.Locked Then Exit Function
+    Err.Clear
+    t = c.Text
+    If Err.Number <> 0 Then Exit Function   ' 2185: it hasn't the focus after all, so nothing is being typed
+    If c.ControlType = acTextBox Then
+        If t <> Nz(c.Value, "") Then c.Value = IIf(Len(t) = 0, Null, t)
+        Exit Function
+    End If
+    If Len(t) = 0 Then c.Value = Null: Exit Function
+    For i = 0 To c.ListCount - 1
+        rowText = ""                        ' read outside the If: an error in its test would run its body
+        rowText = Nz(c.Column(1, i), "")
+        If StrComp(rowText, t, vbTextCompare) = 0 Then
+            If Nz(c.Value, 0) <> CLng(c.ItemData(i)) Then c.Value = CLng(c.ItemData(i))
+            Exit Function
+        End If
+    Next
+    CommitTyping = False
+    SayNotInList c.Name, t
+    c.Undo
+End Function
+
+' Typed text that is no row of list box nm.
+Private Sub SayNotInList(ByVal nm As String, ByVal typed As String)
+    If nm = "cboTopic" Then
+        KitMsgBox "No topic in use is called """ & typed & """. Pick one from the list. The admin adds topics on the Topics page.", _
+            vbInformation, MSG_TITLE
+    Else
+        KitMsgBox """" & typed & """ isn't in the list. Pick one from it.", vbInformation, MSG_TITLE
     End If
 End Sub
 
