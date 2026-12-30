@@ -276,12 +276,15 @@ Public Function CanWriteQuestion(ByVal qid As Long) As Boolean
     CanWriteQuestion = (Len(QuestionWriteProblem(qid)) = 0)
 End Function
 
-' The editor's topic picker's rows (PickBox): every active topic, since
-' anyone may write a question in any topic. A topic the admin has just added
-' is listed at once, SMEs or not. The seed's topic list check runs this
-' same query.
-Public Function TopicPickSql() As String
-    TopicPickSql = "SELECT TopicID, TopicName FROM tblTopics WHERE IsActive"
+' The editor's Topic list's rows, for the caller to order: every active
+' topic, since anyone may write a question in any topic. A topic the admin
+' has just added is listed at once, SMEs or not. The seed's topic list check
+' runs this same query.
+'   keepId  a topic to list even when it is turned off, marked (off): the
+'           open question's own; 0 for none
+Public Function TopicPickSql(Optional ByVal keepId As Long = 0) As String
+    TopicPickSql = "SELECT TopicID, TopicName & IIf(IsActive,'',' (off)') AS TopicLabel FROM tblTopics WHERE IsActive" & _
+        IIf(keepId <> 0, " OR TopicID=" & keepId, "")
 End Function
 
 ' The step a question starts at when person pid submits it (SubmitQuestion):

@@ -8,7 +8,8 @@
 #              compiles, and Access shows no dialog
 #   seed       makes a new data file, seeds it with the demo data (no Word
 #              documents), checks the seed's own checks passed and its Error log
-#              is empty, then builds a front end linked to it
+#              is empty, then builds a front end linked to it, opens it and checks
+#              a new question's Topic list (tools\Test-TopicList.ps1)
 #   seed-docs  the same with the Word documents made (exam documents, page
 #              markings), so Word must be installed
 #   release    builds the locked .accde users get (build.ps1 -Release), which
@@ -98,6 +99,9 @@ switch ($Name) {
         }
         $l = Invoke-Step 'build' 'build.ps1' @('-OutDir', (Join-Path $Out 'fe'), '-BackEnd', $be)
         Expect $l 'Built:' 'the build did not finish'
+        # A picture of the open list is left in <Out>\topic-list.png.
+        $l = Invoke-Step 'topic-list' 'tools\Test-TopicList.ps1' @('-FrontEnd', (Join-Path $Out 'fe\ExamGenerator.accdb'), '-Out', $Out)
+        Expect $l 'Topic list: PASS' 'the Topic list check did not pass'
     }
 }
 Write-Host "PASS: $Name"

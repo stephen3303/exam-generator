@@ -254,9 +254,9 @@ Public Sub Build_pgQuestionEdit()
     ' The question's own fields.
     x = PAGE_PAD: y = FIELD_Y
     FieldLbl "capTopic", "TOPIC", x, y, px(260)
-    Set c = PickBox("txtTopic", "", TopicPickSql(), x, y + px(18), px(260), px(30), _
-        "Type part of a topic's name")
-    Ev c, "OnKeyDown"
+    Set c = Cbo("cboTopic", "", TopicPickSql() & " ORDER BY TopicName", x, y + px(18), px(260), px(30), 2, "0;" & px(260))
+    c.ControlTipText = "Open the list, or type the start of a topic's name"
+    Ev c, "OnEnter", "AfterUpdate", "OnNotInList"
     x = x + px(271)
     FieldLbl "capType", "TYPE", x, y, px(330)
     Segmented "segType", "", x, y + px(18), px(330), "mc|Multiple choice;tf|True/false;sa|Short answer", px(30), "TypeChanged"
