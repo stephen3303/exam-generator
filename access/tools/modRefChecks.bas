@@ -346,6 +346,15 @@ Private Sub CheckHeld()
         "putting one in the library leaves the other as it was"
     LinkToEntry b, RefAdd("TWIN 102", "Chapter Two (demo)", "", Null, "", "", "", APP_CODE)
     Check RefText(b) = "Chapter Two (demo) (TWIN 102)" And DCount("*", "tblSourceRefs", "LibRefID Is Null") = 0, "until it is put there too"
+    ' The same with the edition letter joined to the number here, and apart in
+    ' the library: the one with the library's title is it, the other waits.
+    general = RefAdd("TWINED 1", "Shipboard Manual (demo)", "", Null, "", "", "", APP_CODE, , "", "D")
+    CurrentDb.Execute "INSERT INTO tblSourceRefs (RefTitle, RefNumber, IsActive) VALUES ('Shipboard Manual (demo)', 'TWINED 1D', True)", dbFailOnError
+    CurrentDb.Execute "INSERT INTO tblSourceRefs (RefTitle, RefNumber, IsActive) VALUES ('Shipboard Manual, Chapter 6 (demo)', 'TWINED 1D', True)", dbFailOnError
+    b = DLookup("RefID", "tblSourceRefs", "RefTitle='Shipboard Manual, Chapter 6 (demo)'")
+    SyncReferences
+    Check DCount("*", "tblSourceRefs", "LibRefID=" & general) = 1 And RefDetail(-b)("held"), "a number with its edition letter joined is held back too"
+    LinkToEntry b, RefAdd("TWINED 1-6", "Shipboard Manual, Chapter 6 (demo)", "", Null, "", "", "", APP_CODE)
 End Sub
 
 Private Sub CheckLibraryChanges()
@@ -429,10 +438,31 @@ Private Sub CheckExcel(ByVal workDir As String)
     If Len(problem) > 0 Then Exit Sub
     Check InStr(BankImportSummary(), "already in the Reference library, 1 new, added to it.") > 0, _
         "the summary says which references are new: " & Mid$(BankImportSummary(), InStr(BankImportSummary() & "References:", "References:"), 100)
+    CheckSameNumber path, workDir & "\bank2.xlsx"
+    problem = CheckBankFile(path)               ' again: only the last file checked can be imported
     maxQ = DMax("QuestionID", "tblQuestions"): nBefore = DCount("*", "tblQuestions"): nLib = DCount("*", REF_TABLE)
     nQ = ImportCheckedBank(skipped, problem)
     Check nQ > 0 And Len(problem) = 0 And DCount("*", "tblQuestions") = nBefore + nQ, "the questions import: " & nQ & " " & problem
     Check DCount("*", REF_TABLE) = nLib + 1 And LibOf("HMC-5") <> 0, "the publication the library didn't have was added to it, once"
     Check DCount("*", "tblSourceRefs", "LibRefID Is Null") = 0, "every reference is linked"
     If nQ = n Then Check DCount("*", "tblQuestionRefs", "QuestionID>" & maxQ) = wanted, "the imported questions cite the same publications"
+End Sub
+
+' The same workbook with one new number on its first two references, once with
+' the edition letter joined to it: refused.
+Private Sub CheckSameNumber(ByVal path As String, ByVal copyPath As String)
+    Dim xl As Object, wb As Object, problem As String
+    Set xl = CreateObject("Excel.Application")
+    xl.DisplayAlerts = False
+    Set wb = xl.Workbooks.Open(path)
+    With wb.Worksheets("References")
+        .Cells(2, 3).Value = "SAME 1D"
+        .Cells(3, 3).Value = "SAME 1": .Cells(3, 4).Value = "D"
+    End With
+    wb.SaveAs copyPath
+    wb.Close False
+    xl.Quit
+    Set wb = Nothing: Set xl = Nothing
+    problem = CheckBankFile(copyPath)
+    Check InStr(problem, "has the same number as reference") > 0, "a file with one number for two new references is refused: " & Left$(problem, 300)
 End Sub

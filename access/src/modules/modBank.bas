@@ -1065,7 +1065,7 @@ Private Sub CheckRows(sheets As Object, ByVal fileName As String, probs As Colle
                     probs.Add s & "it cites reference " & o("ref") & " (" & ClipText(refs(o("ref"))("title"), 60) & _
                         "), which isn't in the bank, and the shared Reference library can't be reached to look for it or add it."
                 End If
-                key = PublicationKey(refs(o("ref")))
+                key = PublicationKey(refs, o("ref"))
                 If same.Exists(key) Then
                     probs.Add s & "its references " & same(key) & " and " & o("ref") & " are the same publication in the Reference " & _
                         "library. Cite it once."
@@ -1100,7 +1100,7 @@ Private Sub CheckRows(sheets As Object, ByVal fileName As String, probs As Colle
     Set seen = CreateObject("Scripting.Dictionary")
     For Each k In refs.Keys
         If refs(k)("used") And refs(k)("bankId") = 0 And refs(k)("libId") = 0 Then
-            key = PublicationKey(refs(k))
+            key = PublicationKey(refs, k)
             If Not seen.Exists(key) Then
                 seen.Add key, k
             ElseIf RefTitleKey(refs(seen(key))("title")) <> RefTitleKey(refs(k)("title")) Then
@@ -1411,8 +1411,8 @@ Public Function BankImportSummary() As String
     Set refs = m_plan("Refs")
     For Each k In refs.Keys
         If refs(k)("used") Then
-            If Not counted.Exists(PublicationKey(refs(k))) Then
-                counted.Add PublicationKey(refs(k)), True
+            If Not counted.Exists(PublicationKey(refs, k)) Then
+                counted.Add PublicationKey(refs, k), True
                 If refs(k)("bankId") <> 0 Or refs(k)("libId") <> 0 Then matched = matched + 1 Else added = added + 1
             End If
         End If
@@ -1657,19 +1657,24 @@ Private Function BankRefField(ByVal r As Object, ByVal fld As String) As String
     If Not d Is Nothing Then BankRefField = d(fld)
 End Function
 
-' What makes two of a file's references the same publication: the library's
-' entry, else the reference cited here, else the number, else the title,
-' compared as the library does.
-Private Function PublicationKey(ByVal r As Object) As String
-    If r("libId") <> 0 Then
-        PublicationKey = "L" & r("libId")
-    ElseIf r("bankId") <> 0 Then
-        PublicationKey = "B" & r("bankId")
-    ElseIf Len(RefKey(RealNumber(r("number")))) > 0 Then
-        PublicationKey = "N" & RefKey(RealNumber(r("number")))
-    Else
-        PublicationKey = "T" & RefTitleKey(r("title"))
-    End If
+' What tells reference k of the file's from another publication: the
+' library's entry, else the reference cited here, else the first of the
+' file's new references that is the same publication by the library's rule
+' (the number, or the title when there is none).
+Private Function PublicationKey(ByVal refs As Object, ByVal k As String) As String
+    Dim r As Object, j As Variant
+    Set r = refs(k)
+    If r("libId") <> 0 Then PublicationKey = "L" & r("libId"): Exit Function
+    If r("bankId") <> 0 Then PublicationKey = "B" & r("bankId"): Exit Function
+    For Each j In refs.Keys
+        If j = k Then Exit For
+        If refs(j)("libId") = 0 And refs(j)("bankId") = 0 Then
+            If SameNumber(refs(j)("number"), refs(j)("rev"), r("number"), r("rev")) Then PublicationKey = "F" & j: Exit Function
+            If Len(RealNumber(refs(j)("number"))) = 0 And Len(RealNumber(r("number"))) = 0 And _
+               RefTitleKey(refs(j)("title")) = RefTitleKey(r("title")) Then PublicationKey = "F" & j: Exit Function
+        End If
+    Next
+    PublicationKey = "F" & k
 End Function
 
 ' Give a reference the file cites its RefID, adding it to the shared library

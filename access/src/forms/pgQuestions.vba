@@ -689,6 +689,10 @@ Private Sub PutInLibrary()
     Dim id As Long, d As Object, e As Object
     Set d = RefDetail(m_rid)
     If d Is Nothing Then Exit Sub
+    If d("off") Then
+        If KitMsgBox("This reference had been turned off. In the library it will be active, so it can be cited again, until a Library " & _
+            "editor retires it there." & vbCrLf & vbCrLf & "Go on?", vbYesNo + vbQuestion + vbDefaultButton2, MSG_TITLE) <> vbYes Then Exit Sub
+    End If
     id = KitRefAdd(d("title"))
     If id = 0 Then Exit Sub
     Set e = RefDetail(id)
@@ -696,11 +700,6 @@ Private Sub PutInLibrary()
     If RefTitleKey(e("title")) <> RefTitleKey(d("title")) Then
         If KitMsgBox("Questions citing" & vbCrLf & RefText(-m_rid) & vbCrLf & vbCrLf & "will then cite" & vbCrLf & RefLabel(id) & vbCrLf & _
             vbCrLf & "Is it the same publication?", vbYesNo + vbQuestion + vbDefaultButton2, MSG_TITLE) <> vbYes Then Exit Sub
-    End If
-    If d("off") And Len(RetiredText(id)) = 0 Then
-        If KitMsgBox("This reference had been turned off, but the library has " & RefLabel(id) & " as active, so it could be cited " & _
-            "again. A Library editor can retire it there afterwards." & vbCrLf & vbCrLf & "Go on?", _
-            vbYesNo + vbQuestion + vbDefaultButton2, MSG_TITLE) <> vbYes Then Exit Sub
     End If
     LinkToEntry -m_rid, id
     m_rid = id

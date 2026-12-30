@@ -215,7 +215,7 @@ Commas, quotes, line breaks, numbers like 0800 and text starting with = come bac
 - Each question comes in as a new **Draft** in its topic, with you as its author, and goes through the SMEs and the approval chain like any other. It can't be drawn for an exam until it is approved.
 - A question already in its topic, with the same text, parts and options (ignoring spaces and capitals), is skipped, and so is a second copy in the same file.
 - A topic turned off, or a reference retired in the Reference library, takes no new questions. A question in one is a problem unless it would be skipped anyway.
-- A reference that is already in the shared Reference library (the same number, however it is typed) is that one, with the library's title and revision; any other is added to the library.
+- A reference that is already in the shared Reference library (the same number, however it is typed) is that one, with the library's title and revision; any other is added to the library. Two new references with one number and different titles are a problem: the library keeps one publication for a number.
 - The **Question ID** numbers in the file only link its sheets; the bank gives each imported question its own number.
 - Each imported question, each new reference and the import itself are kept in the audit record.
 

@@ -42,8 +42,9 @@ Option Explicit
 ' it is, "Not in library", so no question reads as citing another document,
 ' until the admin puts it in the library (LinkToEntry, from the References
 ' tab's More). It is marked (HoldRow), so it still waits once the others that
-' shared its number have been put under numbers of their own. The admin is told at sign-in (TellAdminUnlinked). A number
-' that only says there is none ("N/A", RealNumber) counts as no number.
+' shared its number have been put under numbers of their own. The admin is
+' told at sign-in (TellAdminUnlinked). A number that only says there is none
+' ("N/A", RealNumber) counts as no number.
 '
 ' The question bank's References tab shows the library's active entries, the
 ' retired ones questions still cite, and any row not in the library yet. Its
@@ -81,7 +82,7 @@ Fail:
     LogError "modRefLibrary.StartReferences"
 End Sub
 
-' Tell the admin at sign-in which references in use couldn't be linked to
+' Tell the admin at sign-in which references couldn't be linked to
 ' the library, because their number is another publication's too. Once a
 ' session, until the admin has put them in the library. A failure is logged.
 Public Sub TellAdminUnlinked()
@@ -99,8 +100,8 @@ Public Sub TellAdminUnlinked()
     If n = 0 Then Exit Sub
     m_unlinkedShown = True
     CloseSplash
-    KitMsgBox IIf(n = 1, "1 reference isn't", n & " references aren't") & " in the shared Reference library yet, because another " & _
-        "publication has the same number:" & vbCrLf & s & IIf(n > 5, vbCrLf & "and " & n - 5 & " more", "") & vbCrLf & vbCrLf & _
+    KitMsgBox IIf(n = 1, "1 reference isn't", n & " references aren't") & " in the shared Reference library yet, because the " & _
+        "number is, or was, another publication's too:" & vbCrLf & s & IIf(n > 5, vbCrLf & "and " & n - 5 & " more", "") & vbCrLf & vbCrLf & _
         "Questions still cite them as they were. In the Question bank's References tab, pick each one marked Not in library, then " & _
         "More, Put it in the library.", vbInformation, "Reference library"
     Exit Sub
@@ -195,10 +196,19 @@ End Sub
 ' CanLink says which are left for now. One that fails is logged and tried
 ' again next time.
 Private Sub LinkOldRefs()
-    Dim rs As DAO.Recordset, editor As Boolean
+    Dim rs As DAO.Recordset, editor As Boolean, libId As Long, r As Object
     Set rs = CurrentDb.OpenRecordset("SELECT RefID FROM tblSourceRefs WHERE LibRefID Is Null ORDER BY IsActive, RefID", _
         dbOpenSnapshot)                         ' True is -1, so it sorts first
-    If Not rs.EOF Then editor = RefIsEditor()
+    If rs.EOF Then rs.Close: Exit Sub
+    editor = RefIsEditor()
+    ' First mark the ones to hold back, while every row still reads as it was
+    ' typed: linking a row gives it the library's title and number.
+    Do While Not rs.EOF
+        CanLink rs!RefID, editor, libId, r
+        If r("hold") Then HoldRow rs!RefID
+        rs.MoveNext
+    Loop
+    rs.MoveFirst
     Do While Not rs.EOF
         LinkOldRef rs!RefID, editor
         rs.MoveNext
@@ -260,7 +270,7 @@ Private Function CanLink(ByVal refId As Long, ByVal editor As Boolean, ByRef lib
         CanLink = (RefTitleKey(Nz(DLookup("ref_title", REF_TABLE, "ref_id=" & libId), "")) = RefTitleKey(r("title")))
         Exit Function
     End If
-    r("hold") = SharesNumber(refId, r("number"), r("title"), libId)
+    r("hold") = SharesNumber(refId, r("number"), r("rev"), r("title"), libId)
     CanLink = Not r("hold")
 End Function
 
@@ -272,15 +282,16 @@ End Sub
 ' True when row refId's number is entry libId's but its title isn't, and
 ' another row here has that number under a different title: which of them the
 ' entry is can't be told.
-Private Function SharesNumber(ByVal refId As Long, ByVal number As String, ByVal title As String, ByVal libId As Long) As Boolean
-    Dim rs As DAO.Recordset, nk As String, tk As String
-    nk = RefKey(RealNumber(number)): tk = RefTitleKey(title)
-    If Len(nk) = 0 Then Exit Function
+Private Function SharesNumber(ByVal refId As Long, ByVal number As String, ByVal rev As String, ByVal title As String, _
+        ByVal libId As Long) As Boolean
+    Dim rs As DAO.Recordset, tk As String
+    tk = RefTitleKey(title)
+    If Len(RealNumber(number)) = 0 Then Exit Function
     If RefTitleKey(Nz(DLookup("ref_title", REF_TABLE, "ref_id=" & libId), "")) = tk Then Exit Function
-    Set rs = CurrentDb.OpenRecordset("SELECT RefTitle, RefNumber FROM tblSourceRefs WHERE RefID<>" & refId & " AND RefNumber Is Not Null", _
-        dbOpenSnapshot)
+    Set rs = CurrentDb.OpenRecordset("SELECT RefTitle, RefNumber, Revision FROM tblSourceRefs WHERE RefID<>" & refId & _
+        " AND RefNumber Is Not Null", dbOpenSnapshot)
     Do While Not rs.EOF And Not SharesNumber
-        SharesNumber = (RefKey(RealNumber(rs!RefNumber)) = nk And RefTitleKey(Nz(rs!RefTitle, "")) <> tk)
+        SharesNumber = (RefTitleKey(Nz(rs!RefTitle, "")) <> tk And SameNumber(number, rev, Nz(rs!RefNumber, ""), Nz(rs!Revision, "")))
         rs.MoveNext
     Loop
     rs.Close
@@ -334,13 +345,13 @@ Public Function RefMatch(ByVal number As String, ByVal title As String, Optional
     RefMatch = RefFindSame(number, title)
     If RefMatch <> 0 Then Exit Function
     nk = RefKey(number): tk = RefTitleKey(title)
-    If Len(nk) > 0 And IsLetterEdition(rev) Then joined = nk & UCase$(Trim$(rev))
+    If Len(nk) > 0 And Len(LetterEdition(rev)) > 0 Then joined = nk & LetterEdition(rev)
     Set rs = CurrentDb.OpenRecordset("SELECT e.* FROM (" & EntrySql() & ") AS e ORDER BY IIf(e.ref_status='" & REF_ACTIVE & _
         "',0,1), e.ref_id", dbOpenSnapshot)
     Do While Not rs.EOF And RefMatch = 0
         k = RefKey(Nz(rs!ref_number, ""))
         kEd = ""
-        If Len(k) > 0 And IsLetterEdition(Nz(rs!ref_edition, "")) Then kEd = k & UCase$(Trim$(rs!ref_edition))
+        If Len(k) > 0 And Len(LetterEdition(Nz(rs!ref_edition, ""))) > 0 Then kEd = k & LetterEdition(rs!ref_edition)
         If Len(nk) > 0 Then
             If Len(kEd) > 0 And kEd = nk Then RefMatch = rs!ref_id
             If Len(joined) > 0 And k = joined Then RefMatch = rs!ref_id
@@ -350,6 +361,17 @@ Public Function RefMatch(ByVal number As String, ByVal title As String, Optional
         rs.MoveNext
     Loop
     rs.Close
+End Function
+
+' True when two references have one number, however each is typed, with its
+' edition letter joined to it ("OPNAVINST 3120.32D") or apart (D as the
+' revision). False when either has none.
+Public Function SameNumber(ByVal numberA As String, ByVal revA As String, ByVal numberB As String, ByVal revB As String) As Boolean
+    Dim a As String, b As String, aEd As String, bEd As String
+    a = RefKey(RealNumber(numberA)): b = RefKey(RealNumber(numberB))
+    If Len(a) = 0 Or Len(b) = 0 Then Exit Function
+    aEd = a & LetterEdition(revA): bEd = b & LetterEdition(revB)
+    SameNumber = (a = b Or a = bEd Or aEd = b)
 End Function
 
 ' A reference's number, "" when what was typed only says it has none.
@@ -362,9 +384,11 @@ End Function
 
 ' Edition letters, which a publication's number carries joined to it (the
 ' kit's RefNumberOf): D, or AB. Not a number: "SSP-1" edition 1 isn't SSP-11.
-Private Function IsLetterEdition(ByVal s As String) As Boolean
-    s = Trim$(s)
-    IsLetterEdition = (s Like "[A-Za-z]" Or s Like "[A-Za-z][A-Za-z]")
+' "" when revision rev has none; "D, CH-1" has D.
+Private Function LetterEdition(ByVal rev As String) As String
+    Dim ed As String, chg As String
+    SplitRevision rev, ed, chg
+    If ed Like "[A-Za-z]" Or ed Like "[A-Za-z][A-Za-z]" Then LetterEdition = UCase$(ed)
 End Function
 
 ' The RefID a citation of library entry libId uses: its row, made now the
@@ -616,7 +640,7 @@ Public Function RefDetail(ByVal key As Long) As Object
         If Not ReferencesReady() Then
             d("state") = "As last read from the library."
         ElseIf d("held") Then
-            d("state") = "Another publication has its number. The admin can put it in the library (More)."
+            d("state") = "Its number is, or was, another publication's too. The admin can put it in the library (More)."
         ElseIf Nz(rs!IsActive, False) Then
             d("state") = "Not in the shared library yet. The next sign-in tries again."
         Else
