@@ -126,7 +126,10 @@ Private Sub CreateTables(db As DAO.Database)
     ExecDdl db, "CREATE TABLE tblQuestionParts (PartID AUTOINCREMENT PRIMARY KEY, QuestionID LONG NOT NULL, PartLabel TEXT(5) NOT NULL, PartText MEMO NOT NULL, " & _
       "Points DOUBLE NOT NULL, ClassLevelID LONG NOT NULL, ReferenceAnswer MEMO, SortOrder INTEGER)"
     ExecDdl db, "CREATE TABLE tblMCOptions (OptionID AUTOINCREMENT PRIMARY KEY, QuestionID LONG, PartID LONG, OptionLabel TEXT(2), OptionText MEMO NOT NULL, IsCorrect YESNO, SortOrder INTEGER)"
-    ExecDdl db, "CREATE TABLE tblSourceRefs (RefID AUTOINCREMENT PRIMARY KEY, RefTitle TEXT(200) NOT NULL, RefNumber TEXT(100), Revision TEXT(50), IsActive YESNO)"
+    ' tblSourceRefs links each publication cited to its entry in the shared
+    ' Reference library (LibRefID, LibStamp; modRefLibrary in the front end).
+    ExecDdl db, "CREATE TABLE tblSourceRefs (RefID AUTOINCREMENT PRIMARY KEY, RefTitle TEXT(255) NOT NULL, RefNumber TEXT(100), Revision TEXT(80), IsActive YESNO, " & _
+      "LibRefID LONG, LibStamp DATETIME)"
     ExecDdl db, "CREATE TABLE tblQuestionRefs (QuestionID LONG NOT NULL, RefID LONG NOT NULL, Paragraph TEXT(100), CONSTRAINT pkQuestionRefs PRIMARY KEY (QuestionID, RefID))"
 
     ' ---- Exams ----
@@ -172,13 +175,12 @@ Private Sub CreateIndexes(db As DAO.Database)
     ExecDdl db, "CREATE INDEX ixExamApproved ON tblExams (FinalApprovedOn)"
     ExecDdl db, "CREATE INDEX ixErrorLogged ON error_log (logged_at)"
     ' Names and codes the app keeps unique: the data file refuses a second one
-    ' even when two people add it at the same moment. RefNumber may be empty;
-    ' the app treats an empty number as one value, the index lets Nulls repeat.
+    ' even when two people add it at the same moment.
     ExecDdl db, "CREATE UNIQUE INDEX uxLevelName ON tblDifficultyLevels (LevelName)"
     ExecDdl db, "CREATE UNIQUE INDEX uxMarking ON tblClassLevels (Marking)"
     ExecDdl db, "CREATE UNIQUE INDEX uxPortionMark ON tblClassLevels (PortionMark)"
     ExecDdl db, "CREATE UNIQUE INDEX uxRoleCode ON tblRoles (RoleCode)"
-    ExecDdl db, "CREATE UNIQUE INDEX uxRefTitleNumber ON tblSourceRefs (RefTitle, RefNumber)"
+    ExecDdl db, "CREATE INDEX ixRefLib ON tblSourceRefs (LibRefID)"
 End Sub
 
 ' Relationship nm: ct.fk refers to pt.pk, enforced, deleting the children
@@ -265,5 +267,5 @@ Private Sub SeedData(db As DAO.Database)
     ExecDdl db, "INSERT INTO tblSettings VALUES ('OverlapMaxPct','30','Max % of an exam''s questions that may appear in the lookback window')"
     ExecDdl db, "INSERT INTO tblSettings VALUES ('OverlapWindowExams','10','Number of most recent exams checked for overlap')"
     ExecDdl db, "INSERT INTO tblSettings VALUES ('DefaultQuestionCount','4','Default questions per topic in a template')"
-    ExecDdl db, "INSERT INTO tblSettings VALUES ('SchemaVersion','4','Back-end schema version')"
+    ExecDdl db, "INSERT INTO tblSettings VALUES ('SchemaVersion','5','Back-end schema version')"
 End Sub

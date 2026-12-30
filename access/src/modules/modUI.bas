@@ -11,7 +11,8 @@ Option Explicit
 ' (questions: Draft, In Review, Approved, Rejected, Retired; exams: SME Review,
 ' In Review, Approved, Rejected); the plan's words (Returned, Invalid) are
 ' mapped too. Review tasks: Open, Done, Closed. Admin lists: Active, Off,
-' Short (a topic short of approved questions). The approvals queue's kinds:
+' Short (a topic short of approved questions). References: Active, Superseded,
+' Cancelled, Not in library. The approvals queue's kinds:
 ' New, New version. The Dashboard's kinds: Review, Approve, Sent back. A new exam's topics: Ready, Short, No SME, Repeats; and
 ' the questions drawn: Replaced, Swapped, Swapped, given lately, Given lately. Matching ignores case
 ' (Option Compare Database).
@@ -53,9 +54,9 @@ Public Function StatusVariant(ByVal status As Variant) As String
     Select Case Nz(status, "")
         Case "Approved", "Done", "Active", "Correct", "Ready", "Signed off": StatusVariant = "success"
         Case "In review", "SME review", "Open", "New", "Swapped", "Review", "Approve": StatusVariant = "info"
-        Case "Returned", "Rejected", "Sent back", "Short", "Repeats", "Given lately", "Swapped, given lately", "Replaced": StatusVariant = "warning"
+        Case "Returned", "Rejected", "Sent back", "Short", "Repeats", "Given lately", "Swapped, given lately", "Replaced", "Not in library", "Superseded": StatusVariant = "warning"
         Case "Invalid", "No SME": StatusVariant = "destructive"
-        Case "Draft", "Closed", "Retired", "Off", "New version", "Waiting": StatusVariant = "secondary"
+        Case "Draft", "Closed", "Retired", "Off", "New version", "Waiting", "Cancelled": StatusVariant = "secondary"
     End Select
     Exit Function
 Gone:

@@ -4,7 +4,7 @@
 
 Everything it adds is invented: the people, the references (each marked "(demo)") and the questions. It never touches a data file that already has questions or exams.
 
-It drives the app's own code, signed in as each made-up person in turn, so the same rules the pages enforce apply. If a rule stops it, it prints the app's own message and leaves the data file as it was. The Personnel file isn't copied, so people it already added there stay; a second run reuses them.
+It drives the app's own code, signed in as each made-up person in turn, so the same rules the pages enforce apply. If a rule stops it, it prints the app's own message and leaves the data file as it was. The Personnel file and the shared Reference library beside it aren't copied, so people and references it already added there stay; a second run reuses them.
 
 The first, smaller seed passed on review VM #1 on 2026-11-06. The larger seed (six topics, 13 exams) hasn't been run yet. If it stops, send the PowerShell output.
 
@@ -25,6 +25,10 @@ Remove-Item .\build\ExamGen_BE.accdb -ErrorAction SilentlyContinue
 ### Not for the web app's data file
 
 Seed only a data file this Access edition made. Don't point `-BackEnd` at the web app's data file (in `Database Files`): the web app moves any data file it opens to its own roles, so this seed's SME, DH, XO and SM people and approval steps wouldn't match it. The web app has its own demo seed: run `Start-Demo.cmd` in navy-web-apps, which fills a copy of its data with made-up people, questions and exams.
+
+### The Reference library
+
+The made-up references go into the shared Reference library, `References_be.accdb` beside the Personnel file, as they do when someone adds one in the app. The seed makes that file when there is none. Every app that uses this Personnel file lists them, so don't seed against a Personnel file people use.
 
 ### You, the owner
 
@@ -96,7 +100,7 @@ The numbers below assume a new data file, so the exams are E1 to E13.
 **Signed in as you (admin, DH, XO, SM):**
 
 - **Dashboard** and **Approvals**: the 15 questions waiting at your three steps, and E5 (DH), E6 and E8 (XO) and E7 (SM). Approve E7 at the SM step to watch the app make its Word document live.
-- **Question bank**: use the status chips to find each group in the table above. Open **History** on "Water from a fire hose..." to see version 1 retired by version 2, and on the safety data sheet question to see it sent back, changed and sent again.
+- **Question bank**: use the status chips to find each group in the table above. **References** lists the 7 made-up references, and **Reference library** in the sidebar opens the library they are in. Open **History** on "Water from a fire hose..." to see version 1 retired by version 2, and on the safety data sheet question to see it sent back, changed and sent again.
 - **Exams**: the 13 exams above. The Topics short tile may still show topics as short, because the overlap rule (10 exams back, 30% repeats) wants a bigger bank than the demo has.
 - **Statistics**: on 6 months, the questions each topic gave on the four approved exams.
 - **Admin: People and routing**: the eight made-up people with their roles; Riley Ford shown as turned off.
@@ -121,4 +125,4 @@ If a document fails, the approval still stands and the report prints a `FAILED:`
 
 ## Starting over
 
-The seed only fills an empty data file. To run it again, delete `build\ExamGen_BE.accdb` and run the five commands above. The made-up people stay in the Personnel file (they're reused, with their passwords as they are); delete them from Personnel if you don't want them.
+The seed only fills an empty data file. To run it again, delete `build\ExamGen_BE.accdb` and run the five commands above. The made-up people stay in the Personnel file (they're reused, with their passwords as they are); delete them from Personnel if you don't want them. The made-up references stay in the Reference library, where nothing is deleted; retire them there.

@@ -41,9 +41,7 @@ Option Explicit
 ' one submitted by an SME on its topic, or in a topic no SME can review yet,
 ' starts at the DH. The pages grey out what the person can't do
 ' (CanWriteQuestion), but the check at the write is the one that counts.
-' References are shared by every question: anyone who may write a question
-' may add one; any active SME, or the admin, may correct them
-' (RequireReferenceWriter).
+' References come from the shared Reference library (modRefLibrary).
 '
 ' Owner: the question bank (build phase 5). Depends on: modAdmin, modErrors,
 ' modGlobals, modSignIn; the kit's modKitLocks, modKitUI, modPersonnel.
@@ -66,13 +64,10 @@ Public Const AU_SUBMITTED As String = "Submitted"
 Public Const AU_RETIRED As String = "Retired"
 Public Const AU_RESTORED As String = "Restored"
 Public Const AU_DELETED As String = "Deleted"
-Public Const AU_ADDED As String = "Added"               ' a reference added to the shared list
-Public Const AU_CHANGED As String = "Changed"           ' a reference's title, number or revision
-Public Const AU_TURNED_OFF As String = "Turned off"
-Public Const AU_TURNED_ON As String = "Turned on"
+Public Const AU_CHANGED As String = "Changed"           ' a setting or a person's access (modAdmin)
 
 Public Const ITEM_QUESTION As String = "Question"
-Public Const ITEM_REFERENCE As String = "Reference"     ' tblAuditTrail.ItemID is then the RefID
+Public Const ITEM_REFERENCE As String = "Reference"     ' tblAuditTrail.ItemID is then the RefID (modRefLibrary)
 
 Public Const MAX_POINTS As Long = 100           ' most points one question (or part) may carry
 Public Const MAX_TEXT As Long = 4000            ' longest question, part or option text
@@ -362,31 +357,11 @@ Public Function TopicSMEOf(ByVal pid As Long, ByVal topicId As Long) As Boolean
     TopicSMEOf = PersonHasRole(pid, "SME")
 End Function
 
-' Raise ERR_NOT_ALLOWED unless the signed-in person is an active SME or the
-' admin now. Called first by every change to the shared reference list
-' (ChangeReference, SetReferenceActive, DeleteReference); adding one is
-' open to anyone who may write a question (AddReference).
-' Errors: ERR_NOT_ALLOWED with the reason for the user.
-' Side effects: none of its own (RequireExamAdmin sets TempVars EGIsAdmin).
-Public Sub RequireReferenceWriter()
-    If Not DataLinked() Then Exit Sub
-    If IsActiveSME(SignedInPersonID()) Then Exit Sub
-    RequireExamAdmin                        ' raises when they aren't the admin either
-End Sub
-
 ' pid is active here and may still use the app (any role, or the admin).
 Private Function IsActiveUser(ByVal pid As Long) As Boolean
     If pid = 0 Then Exit Function
     If Not Nz(DLookup("IsActive", "tblPeople", "PersonID=" & pid), False) Then Exit Function
     IsActiveUser = PersonCanUse(pid, APP_CODE)
-End Function
-
-' pid is active here, holds the SME role, and may still use the app.
-Private Function IsActiveSME(ByVal pid As Long) As Boolean
-    If pid = 0 Then Exit Function
-    If Not Nz(DLookup("IsActive", "tblPeople", "PersonID=" & pid), False) Then Exit Function
-    If Not PersonHasRole(pid, "SME") Then Exit Function
-    IsActiveSME = PersonCanUse(pid, APP_CODE)
 End Function
 
 Private Function IsTopicSME(ByVal pid As Long, ByVal topicId As Long) As Boolean
@@ -1113,142 +1088,8 @@ Fail:
 End Function
 
 ' ---------------------------------------------------------------------------
-' References
+' Typed values
 ' ---------------------------------------------------------------------------
-
-' What is wrong with a reference's fields, one per line, or "" when fine:
-' a title, the columns' sizes, and no other reference with the same title
-' and number.
-'   title, number, rev   the fields as typed (any may be Null)
-'   exceptId             the reference being changed, 0 for a new one
-' Errors: the engine's.
-Public Function RefProblem(ByVal title As Variant, ByVal number As Variant, ByVal rev As Variant, _
-        Optional ByVal exceptId As Long = 0) As String
-    Dim t As String, n As String, s As String, dup As Variant
-    t = Trim$(Nz(title, "")): n = Trim$(Nz(number, ""))
-    If Len(t) = 0 Then s = s & "Title: give the reference's title." & vbCrLf
-    If Len(t) > 200 Then s = s & "Title can be at most 200 characters; it is " & Len(t) & "." & vbCrLf
-    If Len(n) > 100 Then s = s & "Number can be at most 100 characters; it is " & Len(n) & "." & vbCrLf
-    If Len(Trim$(Nz(rev, ""))) > 50 Then s = s & "Revision can be at most 50 characters." & vbCrLf
-    If Len(s) = 0 Then
-        dup = DLookup("RefID", "tblSourceRefs", "RefTitle=" & Q(t) & " AND Nz(RefNumber,'')=" & Q(n) & _
-            IIf(exceptId <> 0, " AND RefID<>" & exceptId, ""))
-        If Not IsNull(dup) Then s = "There is already a reference """ & t & """" & IIf(Len(n) > 0, " (" & n & ")", "") & _
-            ". Pick it from the list instead of adding it again." & vbCrLf
-    End If
-    If Right$(s, 2) = vbCrLf Then s = Left$(s, Len(s) - 2)
-    RefProblem = s
-End Function
-
-' Add a reference to the shared list, turned on, with an Added audit row, in
-' one transaction. Its fields must pass RefProblem.
-'   title, number, rev   the fields as typed; an empty number or revision is
-'                        saved as Null
-' Returns the new RefID.
-' Anyone who may write a question may add one, since they may need to cite
-' it (RequireQuestionWriter); changing, turning off and deleting stay with
-' the SMEs and the admin (RequireReferenceWriter).
-' Errors: ERR_NOT_ALLOWED unless the signed-in person may write questions
-'   now; 3022 when the same title and number was added at the same moment;
-'   others pass up through RaiseAgain after the rollback.
-Public Function AddReference(ByVal title As Variant, ByVal number As Variant, ByVal rev As Variant) As Long
-    Dim rs As DAO.Recordset, ws As DAO.Workspace, inTrans As Boolean, id As Long
-    RequireQuestionWriter 0
-    On Error GoTo Fail
-    Set ws = DBEngine.Workspaces(0)
-    ws.BeginTrans: inTrans = True
-    Set rs = CurrentDb.OpenRecordset("SELECT * FROM tblSourceRefs WHERE False", dbOpenDynaset)
-    rs.AddNew
-    rs!RefTitle = Trim$(Nz(title, ""))
-    rs!RefNumber = NullIfEmpty(number)
-    rs!Revision = NullIfEmpty(rev)
-    rs!IsActive = True
-    rs.Update
-    rs.Bookmark = rs.LastModified
-    id = rs!RefID
-    rs.Close: Set rs = Nothing
-    AddAudit ITEM_REFERENCE, id, Null, AU_ADDED, , RefText(id)
-    ws.CommitTrans: inTrans = False
-    AddReference = id
-    Exit Function
-Fail:
-    If Not rs Is Nothing Then rs.Close
-    If inTrans Then RollbackKeepingError ws
-    RaiseAgain "modQuestions.AddReference"
-End Function
-
-' Correct a reference's title, number and revision, with a Changed audit
-' row holding the old and new text ("Was: ...; now: ..."), in one
-' transaction. Every question citing it shows the change, approved ones
-' included. The fields must pass RefProblem with exceptId refId.
-'   refId                the reference's RefID
-'   title, number, rev   the fields as typed
-' Errors: ERR_NOT_ALLOWED unless the signed-in person is an SME or the admin
-'   now; 3022 when another reference already has this title and number.
-Public Sub ChangeReference(ByVal refId As Long, ByVal title As Variant, ByVal number As Variant, ByVal rev As Variant)
-    Dim ws As DAO.Workspace, inTrans As Boolean, was As String
-    RequireReferenceWriter
-    On Error GoTo Fail
-    Set ws = DBEngine.Workspaces(0)
-    ws.BeginTrans: inTrans = True
-    was = RefText(refId)
-    KitExecute "UPDATE tblSourceRefs SET RefTitle=" & Q(Trim$(Nz(title, ""))) & ", RefNumber=" & SqlOrNull(number) & _
-        ", Revision=" & SqlOrNull(rev) & " WHERE RefID=" & refId
-    AddAudit ITEM_REFERENCE, refId, Null, AU_CHANGED, , "Was: " & was & "; now: " & RefText(refId)
-    ws.CommitTrans: inTrans = False
-    Exit Sub
-Fail:
-    If inTrans Then RollbackKeepingError ws
-    RaiseAgain "modQuestions.ChangeReference", refId
-End Sub
-
-' Turn a reference on (it can be cited) or off (it can't be cited again;
-' questions citing it keep it), with a Turned on or Turned off audit row, in
-' one transaction.
-'   refId   the reference's RefID
-'   isOn    True to turn it on
-' Errors: ERR_NOT_ALLOWED unless the signed-in person is an SME or the admin
-'   now; others pass up through RaiseAgain after the rollback.
-Public Sub SetReferenceActive(ByVal refId As Long, ByVal isOn As Boolean)
-    Dim ws As DAO.Workspace, inTrans As Boolean
-    RequireReferenceWriter
-    On Error GoTo Fail
-    Set ws = DBEngine.Workspaces(0)
-    ws.BeginTrans: inTrans = True
-    KitExecute "UPDATE tblSourceRefs SET IsActive=" & IIf(isOn, "True", "False") & " WHERE RefID=" & refId
-    AddAudit ITEM_REFERENCE, refId, Null, IIf(isOn, AU_TURNED_ON, AU_TURNED_OFF), , RefText(refId)
-    ws.CommitTrans: inTrans = False
-    Exit Sub
-Fail:
-    If inTrans Then RollbackKeepingError ws
-    RaiseAgain "modQuestions.SetReferenceActive", refId
-End Sub
-
-' Delete a reference no question cites, with a Deleted audit row that keeps
-' its text, in one transaction.
-'   refId   the reference's RefID
-' Errors: ERR_NOT_ALLOWED unless the signed-in person is an SME or the admin
-'   now; 3200 when a question cites it (the rQR_R relationship).
-Public Sub DeleteReference(ByVal refId As Long)
-    Dim ws As DAO.Workspace, inTrans As Boolean, was As String
-    RequireReferenceWriter
-    On Error GoTo Fail
-    Set ws = DBEngine.Workspaces(0)
-    ws.BeginTrans: inTrans = True
-    was = RefText(refId)
-    KitExecute "DELETE FROM tblSourceRefs WHERE RefID=" & refId
-    AddAudit ITEM_REFERENCE, refId, Null, AU_DELETED, , was
-    ws.CommitTrans: inTrans = False
-    Exit Sub
-Fail:
-    If inTrans Then RollbackKeepingError ws
-    RaiseAgain "modQuestions.DeleteReference", refId
-End Sub
-
-' v as SQL: Q of its trimmed text, or Null when it is empty.
-Private Function SqlOrNull(ByVal v As Variant) As String
-    If IsNull(NullIfEmpty(v)) Then SqlOrNull = "Null" Else SqlOrNull = Q(NullIfEmpty(v))
-End Function
 
 ' A typed value as it is saved: its text trimmed, or Null when it is empty
 ' or only spaces.
@@ -1256,15 +1097,4 @@ End Function
 ' Errors: none.
 Public Function NullIfEmpty(ByVal v As Variant) As Variant
     If Len(Trim$(Nz(v, ""))) = 0 Then NullIfEmpty = Null Else NullIfEmpty = Trim$(v)
-End Function
-
-' A reference as one line: "NSTM 555 (S9086-S3-STM-010) rev 3".
-'   refId   the reference's RefID
-' Returns "" when there is no such reference. Errors: the engine's.
-Public Function RefText(ByVal refId As Long) As String
-    Dim rs As DAO.Recordset
-    Set rs = CurrentDb.OpenRecordset("SELECT RefTitle, RefNumber, Revision FROM tblSourceRefs WHERE RefID=" & refId, dbOpenSnapshot)
-    If Not rs.EOF Then RefText = rs!RefTitle & IIf(IsNull(rs!RefNumber), "", " (" & rs!RefNumber & ")") & _
-        IIf(IsNull(rs!Revision), "", " rev " & rs!Revision)
-    rs.Close
 End Function

@@ -43,7 +43,10 @@
         "access/src/modules/modNotify.bas",
         "access/src/modules/modPalette.bas",
         "access/src/modules/modQuestions.bas",
-        "access/src/modules/modStats.bas"
+        "access/src/modules/modRefLibrary.bas",
+        "access/src/modules/modStats.bas",
+        "access/tools/modRefChecks.bas",
+        "access/tools/ref-checks.ps1"
       ],
       "tests": [
         "seed"

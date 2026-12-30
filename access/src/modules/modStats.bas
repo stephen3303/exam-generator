@@ -20,8 +20,8 @@ Option Explicit
 '              (the reference cited most and how many questions cite it)
 '   ws_ref     one row per topic and reference: TopicID, RefID, n
 '
-' Depends on: modExams (ExamStatusID), modGlobals (TableExists), modUI
-' (ClipText).
+' Depends on: modExams (ExamStatusID), modGlobals (TableExists),
+' modRefLibrary (RefCanonSql), modUI (ClipText).
 
 Public Const WEAK_SHARE As Double = 0.8          ' one reference this share of a topic's questions or more: weak coverage
 Public Const WEAK_MIN_QS As Long = 5            ' fewer questions given than this says too little to flag
@@ -65,8 +65,11 @@ Public Sub RunStats(ByVal fromDay As Date, ByVal toDay As Date, ByVal tplId As L
         IIf(tplId <> 0, " AND e.TemplateID=" & tplId, ""), dbFailOnError
     db.Execute "INSERT INTO ws_topic (id, TopicName, nq, nx, nref, top_n) SELECT g.TopicID, First(tp.TopicName), Count(*), 0, 0, 0 " & _
         "FROM ws_given AS g LEFT JOIN tblTopics AS tp ON g.TopicID=tp.TopicID GROUP BY g.TopicID", dbFailOnError
-    db.Execute "INSERT INTO ws_ref (TopicID, RefID, n) SELECT g.TopicID, qr.RefID, Count(*) FROM ws_given AS g " & _
-        "INNER JOIN tblQuestionRefs AS qr ON g.QuestionID=qr.QuestionID GROUP BY g.TopicID, qr.RefID", dbFailOnError
+    ' Two references that are one publication in the shared library count as
+    ' one (RefCanonSql), once for a question that cites both.
+    db.Execute "INSERT INTO ws_ref (TopicID, RefID, n) SELECT u.TopicID, u.rid, Count(*) FROM (SELECT DISTINCT g.ExamID, " & _
+        "g.TopicID, g.QuestionID, c.rid FROM (ws_given AS g INNER JOIN tblQuestionRefs AS qr ON g.QuestionID=qr.QuestionID) " & _
+        "INNER JOIN (" & RefCanonSql() & ") AS c ON qr.RefID=c.RefID) AS u GROUP BY u.TopicID, u.rid", dbFailOnError
     ' The exams and references per topic, and its reference cited most (Jet
     ' can't update from a grouped query, so row by row).
     Set rs = db.OpenRecordset("SELECT id, nx, nref, top_ref, top_n FROM ws_topic", dbOpenDynaset)

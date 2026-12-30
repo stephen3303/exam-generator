@@ -43,8 +43,8 @@ Public Const SHELL_FORM As String = "frmMain"
 Public Const SHELL_W As Long = 3000         ' the sidebar, 200px (twips)
 Public Const SHELL_RAIL_W As Long = 900     ' collapsed, 60px (twips)
 
-Private Const ITEM_H As Long = 34           ' a sidebar item's height (px)
-Private Const ITEM_STEP As Long = 38        ' from one item to the next (px)
+Private Const ITEM_H As Long = 32           ' a sidebar item's height (px)
+Private Const ITEM_STEP As Long = 35        ' from one item to the next (px)
 
 Private m_page As String        ' the page shown
 Private m_pending As String     ' the page QueueNav asked for ("*reopen": reopen the form)

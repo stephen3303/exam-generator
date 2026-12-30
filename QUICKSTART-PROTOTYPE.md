@@ -76,7 +76,7 @@ Switch people with **My settings**, then **Sign out**.
 
 | As | Page | Do |
 |---|---|---|
-| testsme | Question bank | **New question**: topic Smoke test, Short Answer, Easy, 1 point, marking (U), any text. **Cite a reference**, add a new one with a paragraph. **Save**, then **Submit for approval**. |
+| testsme | Question bank | **New question**: topic Smoke test, Short Answer, Easy, 1 point, marking (U), any text. **Cite a reference**: add one with **Add to the library**, and give a paragraph. **Save**, then **Submit for approval**. |
 | you | Approvals, Questions tab | **Approve** at the DH step, then the XO step, then the SM step. The question is approved. |
 | you | Exams | **New exam**: template Smoke, type who it's for, **Generate**. |
 | testsme | My reviews | Open the topic and **Sign off**. The exam goes to the DH. |

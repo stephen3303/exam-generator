@@ -19,10 +19,9 @@ Option Explicit
 ' than the one the editor loaded (m_stamp); Save asks before overwriting it.
 '
 ' Owner: the question bank (build phase 5). Depends on: modAdmin,
-' modApprovals, modErrors, modGlobals, modNotify, modQuestions, modSignIn,
-' modUI; the
-' kit's modKitKeys, modKitLocks, modKitPalette, modKitPurge, modKitUI,
-' modKitUtil, modMenu, modUIKit.
+' modApprovals, modErrors, modGlobals, modNotify, modQuestions,
+' modRefLibrary, modSignIn, modUI; the kit's modKitKeys, modKitLocks,
+' modKitPalette, modKitPurge, modKitUI, modKitUtil, modMenu, modUIKit.
 
 Private Const MSG_TITLE As String = "Question editor"
 
@@ -407,7 +406,7 @@ End Sub
 Private Sub btnAddRef_Click()
     On Error GoTo Err_Handler
     If m_readOnly Then Exit Sub
-    If RunDialog("dlgReference", "mode=cite") Then
+    If RunDialog("dlgCite", "mode=cite") Then
         m_workDirty = True
         RefreshRefs Nz(TempVars("WorkRefID"), 0)
         ShowState
@@ -639,11 +638,18 @@ End Function
 ' References
 ' ---------------------------------------------------------------------------
 
+' The shared Reference library changed (modRefLibrary.AfterLibraryChange):
+' show the citations as they read now. Its caller handles errors.
+Public Sub LibraryChanged()
+    If Not DataLinked() Then Exit Sub
+    RefreshRefs SelId(Me.sfRefs)
+End Sub
+
 Private Sub EditRef()
     Dim id As Long
     id = SelId(Me.sfRefs)
     If m_readOnly Or id = 0 Then Exit Sub
-    If Not RunDialog("dlgReference", "mode=cite;id=" & id) Then Exit Sub
+    If Not RunDialog("dlgCite", "mode=cite;id=" & id) Then Exit Sub
     m_workDirty = True
     RefreshRefs id
     ShowState
@@ -653,7 +659,7 @@ Private Sub RemoveRef()
     Dim id As Long
     id = SelId(Me.sfRefs)
     If m_readOnly Or id = 0 Then Exit Sub
-    If KitMsgBox("Stop citing " & RefText(Nz(DLookup("RefID", "wq_ref", "id=" & id), 0)) & "? The reference stays in the list.", _
+    If KitMsgBox("Stop citing " & RefText(Nz(DLookup("RefID", "wq_ref", "id=" & id), 0)) & "? The reference stays in the library.", _
             vbYesNo + vbQuestion + vbDefaultButton2, MSG_TITLE) <> vbYes Then Exit Sub
     CurrentDb.Execute "DELETE FROM wq_ref WHERE id=" & id, dbFailOnError
     m_workDirty = True
