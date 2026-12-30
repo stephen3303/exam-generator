@@ -12,6 +12,7 @@
 # only under -Work (made again each time) and TEMP, but the page checks sign in to the data
 # file itself through the front end. Page pictures go to <Work>\screens, for a person to
 # look at; a picture that can't be taken doesn't fail the check.
+# The pages are opened even when a data check failed, so one run tells everything.
 # Exits 0 when every check passed. Requires Microsoft Access.
 param(
     [Parameter(Mandatory = $true)][string]$BackEnd,
@@ -35,6 +36,19 @@ $lib = Join-Path $Work 'Personnel\References_be.accdb'
 if (-not (Test-Path -LiteralPath $lib)) { Write-Host 'FAIL  the seed made no References_be.accdb beside the Personnel file'; exit 1 }
 $away = Join-Path $Work 'Personnel\References_away.accdb'
 Move-Item -LiteralPath $lib -Destination $away
+
+# Every line that fails is said again at the end, as only a run's last lines are easy to see.
+$script:failed = @()
+function Write-Result([string]$line) {
+    Write-Host $line
+    if ($line -cmatch '^FAIL |: FAIL, stopped') { $script:failed += $line }
+}
+function Exit-Checks {
+    if (-not $script:failed.Count) { exit 0 }
+    Write-Host "What failed, again ($($script:failed.Count)):"
+    $script:failed | ForEach-Object { Write-Host $_ }
+    exit 1
+}
 
 . (Join-Path $tools 'VbaLineNumbers.ps1')
 . (Join-Path $tools 'AccessWatch.ps1')
@@ -66,38 +80,33 @@ try {
     if ($bad) { throw "Compile error: $bad" }
     $a1 = [string]$be; $a2 = [string]$people; $a3 = [string]$away; $a4 = [string]$Work
     $result = [string]$acc.Run('RefChecksRun', [ref]$a1, [ref]$a2, [ref]$a3, [ref]$a4)
-    $result -split "`r?`n" | Where-Object { $_ } | ForEach-Object { Write-Host $_ }
+    $result -split "`r?`n" | Where-Object { $_ } | ForEach-Object { Write-Result $_ }
     $passed = $result -cmatch '(?m)^Reference library checks: PASS'
 }
 catch {
-    if (-not ($watch -and $watch.Killed)) { Write-Host "FAIL  stopped: $($_.Exception.Message)" }
+    if (-not ($watch -and $watch.Killed)) { Write-Result "FAIL  stopped: $($_.Exception.Message)" }
 }
 finally {
     if ($watch) { $dialogs = Stop-AccessWatch $watch $acc }
     elseif ($acc) { try { $acc.Quit() } catch { } }
     Remove-Item $scratch -Recurse -Force -ErrorAction SilentlyContinue
 }
-if ($dialogs) { $dialogs | ForEach-Object { Write-Host "FAIL  Access showed: $_" } }
-if ($dialogs -or -not $passed) { exit 1 }
-if (-not $FrontEnd) { exit 0 }
+if ($dialogs) { $dialogs | ForEach-Object { Write-Result "FAIL  Access showed: $_" } }
+if (-not $passed -and -not $script:failed.Count) { Write-Result 'FAIL  the data checks did not finish' }
+if (-not $FrontEnd) { Exit-Checks }
 
 # ---- The pages: a copy of the front end, opened and signed in to as a user does ----
 $fe = Join-Path $Work 'ExamGenerator.accdb'
 Copy-Item -LiteralPath $FrontEnd -Destination $fe
 $screens = Join-Path $Work 'screens'
 New-Item -ItemType Directory -Force $screens | Out-Null
-$script:pageFails = 0
+$before = $script:failed.Count
 
-function Test-Page([bool]$ok, [string]$what) {
-    if ($ok) { Write-Host "ok    $what" } else { Write-Host "FAIL  $what"; $script:pageFails++ }
-}
+function Test-Page([bool]$ok, [string]$what) { Write-Result ($(if ($ok) { 'ok    ' } else { 'FAIL  ' }) + $what) }
 # One step in the app, by modRefPages: prints its ok and FAIL lines.
 function Invoke-Page([string]$step) {
     $script:at = $step
-    ([string]$script:acc.Run('RefPageDo', [ref]$step)) -split "`r?`n" | Where-Object { $_ } | ForEach-Object {
-        Write-Host $_
-        if ($_ -cnotmatch '^ok ') { $script:pageFails++ }
-    }
+    ([string]$script:acc.Run('RefPageDo', [ref]$step)) -split "`r?`n" | Where-Object { $_ } | ForEach-Object { Write-Result $_ }
 }
 # Waits until modRefPages says $state is so, and says what was so instead when it isn't in
 # time. A call that fails counts as not yet: Access may be busy.
@@ -167,16 +176,14 @@ try {
     Invoke-Page 'errors'
 }
 catch {
-    $script:pageFails++
-    if (-not ($script:watch -and $script:watch.Killed)) { Write-Host "FAIL  stopped at ${script:at}: $($_.Exception.Message)" }
-    else { Write-Host "FAIL  Access was stopped at $($script:at)" }
+    if (-not ($script:watch -and $script:watch.Killed)) { Write-Result "FAIL  stopped at ${script:at}: $($_.Exception.Message)" }
+    else { Write-Result "FAIL  Access was stopped at $($script:at)" }
 }
 finally {
     Remove-Item $tmp -ErrorAction SilentlyContinue
     if ($script:watch) { $dialogs = Stop-AccessWatch $script:watch $script:acc }
     elseif ($script:acc) { try { $script:acc.Quit() } catch { } }
 }
-if ($dialogs) { $dialogs | ForEach-Object { Write-Host "FAIL  Access showed: $_" } }
-if ($dialogs -or $script:pageFails -gt 0) { Write-Host 'Reference pages: FAIL'; exit 1 }
-Write-Host 'Reference pages: PASS'
-exit 0
+if ($dialogs) { $dialogs | ForEach-Object { Write-Result "FAIL  Access showed: $_" } }
+Write-Host "Reference pages: $(if ($script:failed.Count -gt $before) { 'FAIL' } else { 'PASS' })"
+Exit-Checks
