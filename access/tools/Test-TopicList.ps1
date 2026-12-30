@@ -122,7 +122,9 @@ try {
 
     $have = @()
     $n = [int]$acc.Eval("$box.ListCount")
-    for ($i = 0; $i -lt $n; $i++) { $have += "$($acc.Eval("$box.ItemData($i)")) $($acc.Eval("$box.Column(1,$i)"))" }
+    # Eval passes Column its two arguments the other way round from VBA: the row first (seen
+    # on a review VM, Dec 30, 2026: Column(1,0) gave the second row's id).
+    for ($i = 0; $i -lt $n; $i++) { $have += "$($acc.Eval("$box.ItemData($i)")) $($acc.Eval("$box.Column($i,1)"))" }
     if (($have -join '; ') -ne ($want -join '; ')) {
         throw "The Topic list holds: $($have -join '; '). The topics in use are: $($want -join '; ')"
     }
