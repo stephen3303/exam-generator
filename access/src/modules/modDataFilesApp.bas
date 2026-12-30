@@ -30,7 +30,7 @@ Option Explicit
 ' would get whichever roles their number has there. When this copy knows which
 ' one it was and that can't be opened now, nobody may.
 '
-' Depends on: modDataFiles, modErrors, modGlobals, modSignIn; the kit's
+' Depends on: modAdmin, modDataFiles, modErrors, modGlobals, modSignIn; the kit's
 ' modKitBackend, modKitUser, modPersonnel.
 
 Private Const LIB_TABLE As String = "kit_reference"            ' modReferences.REF_TABLE
@@ -101,7 +101,7 @@ End Function
 ' Personnel file changes with it, only an older one is checked here, where
 ' who they will be has to be worked out (PersonIn).
 Private Function PeopleProblem(ByVal path As String) As String
-    Dim pe As String, lib As String, db As DAO.Database, rs As DAO.Recordset, ok As Boolean, other As Boolean, id As Long
+    Dim pe As String, lib As String, db As DAO.Database, other As Boolean, id As Long, admin As Boolean, why As String
     If FilesWith(path, pe, lib) Then
         other = (StrComp(pe, PersonnelPath(), vbTextCompare) <> 0)
     ElseIf Len(pe) > 0 Then
@@ -116,35 +116,64 @@ Private Function PeopleProblem(ByVal path As String) As String
     End If
     Set db = DBEngine.OpenDatabase(path, False, True)
     If other And Val(SettingIn(db, "SchemaVersion")) >= DATA_VERSION Then db.Close: Exit Function
-    If other Then id = PersonIn(pe) Else id = SignedInPersonID()
-    Set rs = db.OpenRecordset("SELECT PersonID, IsActive FROM tblPeople", dbOpenSnapshot)
-    ok = rs.EOF                             ' a new data file has nobody yet: LoadRoles makes its first admin
-    Do While Not rs.EOF
-        If rs!PersonID = id And Nz(rs!IsActive, False) Then ok = True
-        rs.MoveNext
-    Loop
-    rs.Close
+    If other Then
+        id = PersonIn(pe, admin, why)
+    Else
+        id = SignedInPersonID(): admin = PersonnelIsAdminNow()
+    End If
+    If Len(why) = 0 And Not HasAccess(db, id, admin) Then
+        why = "You don't have access in that data file. Ask its " & APP_NAME & " admin to add you first."
+    End If
     db.Close
-    If Not ok Then PeopleProblem = "You don't have access in that data file. Ask its " & APP_NAME & " admin to add you first."
+    PeopleProblem = why
+End Function
+
+' Whether person id could open the app on open data file db, by the rules of
+' modSignIn.LoadRoles: active there, and an admin or with a role; or a
+' Personnel admin (admin), when the file is new and has nobody yet.
+' Errors: the engine's.
+Private Function HasAccess(db As DAO.Database, ByVal id As Long, ByVal admin As Boolean) As Boolean
+    Dim rs As DAO.Recordset, none As Boolean
+    Set rs = db.OpenRecordset("SELECT TOP 1 PersonID FROM tblPeople", dbOpenSnapshot)
+    none = rs.EOF
+    rs.Close
+    If none Then
+        HasAccess = (admin And SettingIn(db, SET_ADMIN_BOOTSTRAPPED) <> "1")
+        Exit Function
+    End If
+    Set rs = db.OpenRecordset("SELECT PersonID FROM tblPeople WHERE IsActive AND PersonID=" & id & _
+        " AND (IsAdmin OR PersonID IN (SELECT PersonID FROM tblPersonRoles))", dbOpenSnapshot)
+    HasAccess = Not rs.EOF
+    rs.Close
 End Function
 
 ' The person_id the signed-in person has in the Personnel file pe, where they
 ' would sign in again as they did here: by Windows account (as the kit's
 ' PersonnelWindowsPersonId finds it), or by sign-in name. 0 when they aren't
 ' in it, are turned off or can't open this app.
+'   admin   set to whether they are a Personnel admin there
+'   why     set to why they couldn't sign in there with a password: the app
+'           wouldn't show the sign-in screen (OwnerPasswordText)
 ' Errors: the engine's.
-Private Function PersonIn(ByVal pe As String) As Long
-    Dim db As DAO.Database, rs As DAO.Recordset, crit As String
+Private Function PersonIn(ByVal pe As String, ByRef admin As Boolean, ByRef why As String) As Long
+    Dim db As DAO.Database, rs As DAO.Recordset, own As String, crit As String
+    own = "(p.windows_sid=" & Q(WinSid()) & " OR (p.windows_sid Is Null AND p.windows_account=" & Q(WinAccount()) & "))"
+    Set db = DBEngine.OpenDatabase(pe, False, True, ";PWD=" & PersonnelKeyFor(pe))
     If SignedInByWindows() Then
-        crit = "(p.windows_sid=" & Q(WinSid()) & " OR (p.windows_sid Is Null AND p.windows_account=" & Q(WinAccount()) & "))"
+        crit = own
     Else
         crit = "p.username=" & Q(DLookup("username", PERSON_TABLE, "person_id=" & SignedInPersonID()))
+        Set rs = db.OpenRecordset("SELECT p.password_hash FROM " & PERSON_TABLE & " AS p WHERE p.is_active AND " & own & _
+            " ORDER BY p.windows_sid DESC", dbOpenSnapshot)     ' the account's own SID before one with none saved
+        If Not rs.EOF Then
+            If Len(Nz(rs!password_hash, "")) = 0 Then why = OwnerPasswordText()
+        End If
+        rs.Close
     End If
-    Set db = DBEngine.OpenDatabase(pe, False, True, ";PWD=" & PersonnelKeyFor(pe))
-    Set rs = db.OpenRecordset("SELECT p.person_id FROM " & PERSON_TABLE & " AS p INNER JOIN " & PERSON_APP_TABLE & _
+    Set rs = db.OpenRecordset("SELECT p.person_id, p.is_admin FROM " & PERSON_TABLE & " AS p INNER JOIN " & PERSON_APP_TABLE & _
         " AS a ON p.person_id = a.person_id WHERE " & crit & " AND p.is_active AND a.is_active AND a.app_code=" & Q(APP_CODE) & _
-        " ORDER BY p.windows_sid DESC", dbOpenSnapshot)     ' the account's own SID before one with none saved
-    If Not rs.EOF Then PersonIn = rs!person_id
+        " ORDER BY p.windows_sid DESC", dbOpenSnapshot)
+    If Not rs.EOF Then PersonIn = rs!person_id: admin = Nz(rs!is_admin, False)
     rs.Close
     db.Close
 End Function

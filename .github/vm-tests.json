@@ -45,7 +45,8 @@
         "access/src/modules/modPalette.bas",
         "access/src/modules/modQuestions.bas",
         "access/src/modules/modStats.bas",
-        "access/tools/Test-DataFiles.ps1"
+        "access/tools/Test-DataFiles.ps1",
+        "access/tools/modDataFilesTest.bas"
       ],
       "tests": [
         "seed"

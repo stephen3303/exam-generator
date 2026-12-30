@@ -103,8 +103,9 @@ End Function
 ' The files behind the app are about to change (modDataFiles): note whether
 ' the person signed in is this Windows account's own. If they have to sign in
 ' again after it, the owner is signed in by Windows as when the app opens;
-' anyone else gets the sign-in screen, never the owner's session, and not
-' when they could choose the owner's first password there (AppStartUp).
+' anyone else gets the sign-in screen, not the owner's session (unless the
+' new Personnel file has to be set up first), and no screen either when they
+' could choose the owner's first password there (AppStartUp).
 ' Errors: none (the sign-in screen, when the Personnel file can't be read).
 Public Sub AppNoteSignIn()
     m_askSignIn = True
@@ -165,9 +166,7 @@ Public Function AppStartUp() As Boolean
         If askNow Then
             If OwnerNeedsPassword() > 0 Then
                 HideShellPages
-                KitMsgBox "You can't sign in with your password here yet: the owner of this Windows account has no app password in the " & _
-                    "Personnel file now in use, so whoever is at this computer could choose one for them. Ask the owner or a " & _
-                    "Personnel admin to set one.", vbExclamation, APP_NAME
+                KitMsgBox OwnerPasswordText(), vbExclamation, APP_NAME
                 Exit Function
             End If
             If Not KitPersonnelSignOut(APP_CODE) Then Exit Function
@@ -301,6 +300,13 @@ Private Function OwnerNeedsPassword() As Long
     owner = PersonnelWindowsPersonId()
     If owner = 0 Then Exit Function
     If PersonnelCanSetFirstPassword(Nz(DLookup("username", PERSON_TABLE, "person_id=" & owner), "")) Then OwnerNeedsPassword = owner
+End Function
+
+' What someone who signed in with a password is told when the files change to
+' a Personnel file where OwnerNeedsPassword.
+Public Function OwnerPasswordText() As String
+    OwnerPasswordText = "You can't sign in with your password there yet: the owner of this Windows account has no app password in " & _
+        "its Personnel file, so whoever is at this computer could choose one for them. Ask the owner or a Personnel admin to set one."
 End Function
 
 ' Before Sign out shows the sign-in screen to whoever comes next: True when

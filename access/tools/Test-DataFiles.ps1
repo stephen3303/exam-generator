@@ -11,10 +11,11 @@
 #   moved     the data file and its Personnel folder, as after a move
 #   older     the same, one data version back; its Personnel file has no app password for the owner
 #   norole    the same, with everyone's access turned off
-#   oldrole   both: a version back, and nobody has access
+#   oldrole   both: a version back, nobody has access and no app password for the owner
 #   far, lone the data file with no Personnel folder beside it
 #   newer, web, notes   data files the page must refuse
 #   others    a Personnel folder that lists other people
+# modDataFilesTest.bas is loaded into the copy of the front end, to read and use its forms.
 # The windows a person would answer (Windows' Open window, the question and the page's
 # messages) are answered by DataFilesTestPick in modDataFiles; the app's own message when
 # it can't open is read from its dialog and closed.
@@ -37,7 +38,8 @@ $screens = Join-Path $Work 'screens'
 New-Item -ItemType Directory -Force $screens | Out-Null
 $Work = (Resolve-Path -LiteralPath $Work).Path
 $screens = Join-Path $Work 'screens'
-. (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'AccessWatch.ps1')
+$tools = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $tools 'AccessWatch.ps1')
 
 # A copy of the data file, and of the Personnel folder with it when $people.
 function New-Site([string]$name, [bool]$people) {
@@ -53,21 +55,35 @@ function Test-That([bool]$ok, [string]$what) {
     if ($ok) { Write-Host "ok    $what" } else { Write-Host "FAIL  $what"; $script:fails++ }
 }
 # Wait until $test gives true: the app changes pages, and starts again, from a form's timer.
-function Wait-For([scriptblock]$test, [int]$seconds = 60) {
+# A test that fails counts as not yet. What comes after needs it, so when it isn't so in time
+# the script stops, with what the app shows instead.
+function Wait-That([scriptblock]$test, [string]$what, [int]$seconds = 60) {
     $until = (Get-Date).AddSeconds($seconds)
+    $last = ''
     do {
-        try { if (& $test) { return $true } } catch { }
-        if ($watch.Killed) { return $false }
+        try { if (& $test) { Test-That $true $what; return } } catch { $last = $_.Exception.Message }
+        if ($watch.Killed) { throw "Access was stopped while waiting: $what" }
         Start-Sleep -Milliseconds 400
     } while ((Get-Date) -lt $until)
-    return $false
+    $page = ''; $says = ''; $log = ''
+    try { $page = Get-PageName } catch { $page = $_.Exception.Message }
+    try { $says = [string]$acc.Run('DfTestMessage') } catch { }
+    try { $log = [string]$acc.Run('DataFilesTestLog') } catch { }
+    throw "not so in $seconds seconds: $what. Page: $page. Message open: $says. Said: $log Last error: $last"
 }
-function Test-FormOpen([string]$name) { return ($acc.SysCmd(10, 2, $name) -ne 0) }     # acSysCmdGetObjectState, acForm
-function Get-Page { return $acc.Forms.Item('frmMain').Controls.Item('sfPage').Form }
+function Test-FormOpen([string]$name) { return [bool]$acc.Run('IsFormOpen', [ref]$name) }
+function Get-PageName { return [string]$acc.Run('DfTestPage') }
+# Stop when a modDataFilesTest function that does something says it couldn't.
+function Assert-Done([string]$said) { if ($said) { throw $said } }
+# A property of a control on the page (or, with $shell, the main window), as text.
+function Get-Prop([string]$control, [string]$prop, [bool]$shell = $false) {
+    return [string]$acc.Run('DfTestRead', [ref]$control, [ref]$prop, [ref]$shell)
+}
 function Open-Page([string]$key, [string]$form) {
     [void]$acc.Run('ShellGo', [ref]$key)
-    return (Wait-For { (Get-Page).Name -eq $form })
+    Wait-That { (Get-PageName) -eq $form } "the page $form opens"
 }
+function Set-Person([int]$id) { Assert-Done ($acc.Run('DfTestBe', [ref]$id)) }
 function Get-Linked([string]$table) { return [string]$acc.Run('KitBackendPath', [ref]$table) }
 # Every table of the data file is linked to $path, and none to another file.
 # $db: the front end to look in, when it isn't the one open in the app.
@@ -87,9 +103,7 @@ function Test-AllLinked([string]$path, $db = $null) {
 # returns what the page said and asked.
 function Invoke-Change([string]$key, [string]$path, [bool]$yes) {
     [void]$acc.Run('DataFilesTestPick', [ref]$path, [ref]$yes)
-    $page = Get-Page
-    [void][System.__ComObject].InvokeMember('ChangeFile', [Reflection.BindingFlags]::InvokeMethod, $null, $page, @($key))
-    $page = $null
+    Assert-Done ($acc.Run('DfTestChange', [ref]$key))
     return (Read-App 'DataFilesTestLog')
 }
 # What the app's function $name returns, as text, asked again while Access is too busy to
@@ -109,26 +123,23 @@ function Get-Errors([string]$path) {
     return $n
 }
 # The app has started again on the page and shows $path on card $card.
-function Wait-Restart([int]$card, [string]$path, [int]$seconds = 90) {
-    return (Wait-For {
-        (Test-FormOpen 'frmMain') -and (Get-Page).Name -eq 'pgDataFiles' -and
-        [string](Get-Page).Controls.Item("txtPath$card").Value -eq $path -and [int]$acc.Run('SignedInPersonID') -gt 0
-    } $seconds)
+function Wait-Restart([int]$card, [string]$path, [string]$what) {
+    Wait-That {
+        (Get-PageName) -eq 'pgDataFiles' -and (Get-Prop "txtPath$card" 'Value') -eq $path -and [int]$acc.Run('SignedInPersonID') -gt 0
+    } $what 90
 }
-# Wait for one of the app's own messages, close it and return its text ('' when none came).
-function Close-Message {
-    if (-not (Wait-For { Test-FormOpen 'dlgMessage' })) { return '' }
-    $text = Read-App 'KitMsgText'
-    $acc.DoCmd.Close(2, 'dlgMessage', 2)
-    return $text
+# Wait for one of the app's own messages, check that it is like $like and close it.
+function Close-Message([string]$like, [string]$what) {
+    Wait-That { Test-FormOpen 'dlgMessage' } 'the app shows a message'
+    $text = Read-App 'DfTestMessage'
+    Test-That ($text -like $like) "$what ($text)"
+    $name = 'dlgMessage'
+    Assert-Done ($acc.Run('DfTestClose', [ref]$name))
 }
-# Sign in on the open sign-in screen as person $id without typing.
-function Complete-SignIn([int]$id) {
-    $user = [string]$acc.DLookup('username', 'kit_person', "person_id=$id")
-    [void]$acc.TempVars.Add('PersonID', $id)
-    [void]$acc.TempVars.Add('Username', $user)
-    [void]$acc.TempVars.Add('DialogResult', 'ok')
-    $acc.DoCmd.Close(2, 'dlgSignIn', 2)
+# Sign in on the sign-in screen, once it is open, as person $id without typing.
+function Complete-SignIn([int]$id, [string]$what) {
+    Wait-That { Test-FormOpen 'dlgSignIn' } $what
+    Assert-Done ($acc.Run('DfTestSignIn', [ref]$id))
 }
 # Give the owner ($me) password hash $hash in site $name's Personnel file ('' for none).
 function Set-OwnerPassword([string]$name, [string]$hash) {
@@ -197,30 +208,40 @@ try {
 
     $at = 'opening the app'
     $acc.Visible = $true
+    $errs = Get-Errors $BackEnd                             # what the copies hold too
     $acc.OpenCurrentDatabase($fe)
-    $up = Wait-For { (Test-FormOpen 'frmMain') -and -not (Test-FormOpen 'frmSplash') -and (Get-Page).Name -eq 'pgDash' } 120
-    Test-That $up 'the app opens and signs in'
-    if (-not $up) { throw 'the app did not reach its Dashboard' }
+    $text = [IO.File]::ReadAllText((Join-Path $tools 'modDataFilesTest.bas')) -replace "`r?`n", "`r`n"
+    $tmp = Join-Path $Work 'modDataFilesTest.txt'
+    [IO.File]::WriteAllText($tmp, $text, [Text.Encoding]::ASCII)
+    $acc.LoadFromText(5, 'modDataFilesTest', $tmp)          # acModule
+    $bad = Test-AccessCompiles $acc $watch
+    if ($bad) { throw "Compile error: $bad" }
+    # The app's start-up macro does nothing when a script opens Access (modTrust.TrustStartup),
+    # so open the splash as it would: that opens frmMain, which signs this account in.
+    $acc.DoCmd.OpenForm('frmSplash')
+    Wait-That { (Get-PageName) -eq 'pgDash' } 'the app opens and signs in' 120
     $me = [int]$acc.Run('SignedInPersonID')
-    $errs = [int]$acc.DCount('*', 'error_log')
     Set-OwnerPassword 'older' ''
+    Set-OwnerPassword 'oldrole' ''
 
     $at = 'the page'
-    Test-That (Open-Page 'settings' 'pgMySettings') 'My settings opens'
-    Test-That ([string](Get-Page).Controls.Item('btnFiles').OnClick -like '*datafiles*') 'and has a Data files button'
+    Open-Page 'settings' 'pgMySettings'
+    Test-That ((Get-Prop 'btnFiles' 'OnClick') -like '*datafiles*') 'My settings has a Data files button'
     Save-Screen '1-my-settings'
-    Test-That (Open-Page 'datafiles' 'pgDataFiles') 'the Data files page opens'
+    Open-Page 'datafiles' 'pgDataFiles'
     $hasLib = [bool](Get-Linked 'kit_reference')
-    $cards = @(foreach ($c in (Get-Page).Controls) { if ([string]$c.Name -like 'txtPath*') { [string]$c.Value } })
+    $n = [int][string]$acc.Run('DfTestCards')
+    $cards = @(for ($i = 1; $i -le $n; $i++) { Get-Prop "txtPath$i" 'Value' })
+    Test-That ($n -eq $(if ($hasLib) { 3 } else { 2 })) "it has a card for each linked file ($n)"
     Test-That ($cards[0] -eq $BackEnd) "the first card shows the data file ($($cards[0]))"
     Test-That ($cards[1] -eq (Join-Path $Personnel 'Personnel_be.accdb')) "the second shows the Personnel file ($($cards[1]))"
     if ($hasLib) { Test-That ($cards[2] -eq (Join-Path $Personnel 'References_be.accdb')) "the third shows the Reference library ($($cards[2]))" }
     for ($i = 1; $i -le $cards.Count; $i++) {
-        $s = [string](Get-Page).Controls.Item("lblState$i").Caption
+        $s = Get-Prop "lblState$i" 'Caption'
         Test-That ($s -like 'Connected.*') "card $i says the file opens ($s)"
     }
-    Test-That ([string](Get-Page).Controls.Item('lblState1').Caption -like "*Data version $version.*") 'and the data file''s version'
-    Test-That (-not [bool](Get-Page).Controls.Item('alNote').Visible) 'nothing under the cards needs a look'
+    Test-That ((Get-Prop 'lblState1' 'Caption') -like "*Data version $version.*") 'and the data file''s version'
+    Test-That ((Get-Prop 'alNote' 'Visible') -eq 'False') 'nothing under the cards needs a look'
     Save-Screen '2-data-files'
 
     $at = 'files to refuse'
@@ -241,27 +262,26 @@ try {
     $at = 'a data file that moved'
     $said = Invoke-Change 'data' (Get-Data 'moved') $true
     Test-That ($said -like "ASK: *$(Get-Data 'moved')*$(Get-People 'moved')*") 'the question names the data file and the Personnel file with it'
-    Test-That (Wait-Restart 1 (Get-Data 'moved')) 'the app starts again on the data file picked, on the same page'
+    Wait-Restart 1 (Get-Data 'moved') 'the app starts again on the data file picked, on the same page'
     Test-That (Test-AllLinked (Get-Data 'moved')) 'every table of the data file is linked to it'
     Test-That ((Get-Linked 'kit_person') -eq (Get-People 'moved') -and (Get-Linked 'kit_person_app') -eq (Get-People 'moved')) 'the Personnel file kept with it is used'
     if ($hasLib) { Test-That ((Get-Linked 'kit_reference') -eq (Join-Path $Work 'moved\Personnel\References_be.accdb')) 'and the Reference library beside that' }
     Test-That ([int]$acc.Run('SignedInPersonID') -eq $me) 'the same person is signed in'
-    Test-That ([bool](Get-Page).Controls.Item('alNote').Visible) 'the page says the file was changed'
+    Test-That ((Get-Prop 'alNote' 'Visible') -eq 'True') 'the page says the file was changed'
     Save-Screen '3-after-a-change'
 
     $at = 'a data file with no access'
     $said = Invoke-Change 'data' (Get-Data 'norole') $true
-    $text = Close-Message
-    Test-That ($text -like '*access is turned off*') "the app says why it can't open with it ($text)"
-    Test-That (Wait-Restart 1 (Get-Data 'moved')) 'and goes back to the data file it used before'
+    Close-Message '*access is turned off*' 'the app says why it can''t open with it'
+    Wait-Restart 1 (Get-Data 'moved') 'and goes back to the data file it used before'
     Test-That ((Test-AllLinked (Get-Data 'moved')) -and (Get-Linked 'kit_person') -eq (Get-People 'moved')) 'with every link as it was'
     Test-That ((Read-App 'DataFilesTestLog') -like '*went back to the files it used before*') 'and says so'
-    Test-That ([bool]$acc.Forms.Item('frmMain').Controls.Item('nb_dash').Visible) 'the sidebar shows the pages again'
+    Test-That ((Get-Prop 'nb_dash' 'Visible' $true) -eq 'True') 'the sidebar shows the pages again'
 
     $at = 'an older data file'
     $said = Invoke-Change 'data' (Get-Data 'older') $true
     Test-That ($said -like 'ASK: *older version*') 'the question says an older data file will be updated'
-    Test-That (Wait-Restart 1 (Get-Data 'older')) 'the app starts again on it'
+    Wait-Restart 1 (Get-Data 'older') 'the app starts again on it'
     Test-That ([int]$acc.DLookup('SettingValue', 'tblSettings', "SettingKey='SchemaVersion'") -eq $version) 'it has been updated'
     Test-That (Test-Path -LiteralPath ((Get-Data 'older') + ".v$($version - 1).bak")) 'and backed up first'
 
@@ -273,27 +293,27 @@ try {
     Test-That ($said -like 'MSG: *Nothing was changed*') 'a data file as the Personnel file is refused'
     $name = 'achen'
     $sme = [int]$acc.Run('PersonIdFor', [ref]$name)
-    [void]$acc.TempVars.Add('PersonID', $sme)
+    Set-Person $sme
     $said = Invoke-Change 'personnel' (Get-People 'moved') $true
     Test-That (($sme -gt 0) -and ($said -like 'MSG: *Only a Personnel admin*') -and (Get-Linked 'kit_person') -eq (Get-People 'older')) 'someone who isn''t a Personnel admin can''t change it'
     $file = 'data'
     Test-That ([string]$acc.Run('DataFileWho', [ref]$file) -eq '') 'but may choose a data file'
-    [void]$acc.TempVars.Add('PersonID', $me)
+    Set-Person $me
     $said = Invoke-Change 'personnel' (Get-People 'moved') $true
     Test-That (($said -like 'ASK: *') -and ($said -notlike '*different people*')) 'a copy of the same Personnel file comes without one'
-    Test-That (Wait-Restart 2 (Get-People 'moved')) 'the app starts again on it'
+    Wait-Restart 2 (Get-People 'moved') 'the app starts again on it'
     Test-That ((Test-AllLinked (Get-Data 'older')) -and [int]$acc.Run('SignedInPersonID') -eq $me) 'the data file stays, and the same person is signed in from it'
 
     $at = 'a data file with no Personnel file beside it'
     $said = Invoke-Change 'data' (Get-Data 'far') $true
     Test-That ($said -like "ASK: *no Personnel file kept with it*$(Get-People 'moved')*") 'an admin is asked, with the Personnel file that stays in use named'
-    Test-That (Wait-Restart 1 (Get-Data 'far')) 'the app starts again on it'
+    Wait-Restart 1 (Get-Data 'far') 'the app starts again on it'
     Test-That ((Get-Linked 'kit_person') -eq (Get-People 'moved')) 'with that Personnel file'
     $said = Invoke-Change 'data' (Get-Data 'older') $true
-    Test-That (Wait-Restart 1 (Get-Data 'older')) 'then on the older data file again'
+    Wait-Restart 1 (Get-Data 'older') 'then on the older data file again'
     Test-That ((Get-Linked 'kit_person') -eq (Get-People 'moved')) 'with the Personnel file it was last used with, not the one beside it'
     $said = Invoke-Change 'personnel' (Get-People 'older') $true
-    Test-That (Wait-Restart 2 (Get-People 'older')) 'which an admin can change'
+    Wait-Restart 2 (Get-People 'older') 'which an admin can change'
     $nm = 'DataFilesKnown'
     $known = [string]$acc.Run('DataFilesKept', [ref]$nm)
     $gone = Join-Path $Work 'gone\Personnel\Personnel_be.accdb'
@@ -304,34 +324,29 @@ try {
     [void]$acc.Run('DataFilesKeep', [ref]$nm, [ref]$known)
     $said = Invoke-Change 'data' (Get-Data 'far') $true
     Test-That ($said -like "ASK: *$(Get-People 'moved')*") 'going back to the one with none beside it names the Personnel file it was used with'
-    Test-That (Wait-Restart 1 (Get-Data 'far')) 'the app starts again on it'
+    Wait-Restart 1 (Get-Data 'far') 'the app starts again on it'
     Test-That ((Get-Linked 'kit_person') -eq (Get-People 'moved') -and (Get-Linked 'kit_person_app') -eq (Get-People 'moved')) 'and people sign in from that file, not the other site''s'
-    [void]$acc.TempVars.Add('PersonID', $sme)
+    Set-Person $sme
     $said = Invoke-Change 'data' (Get-Data 'lone') $true
     Test-That (($said -like 'MSG: *no Personnel file with that data file*Personnel admin*') -and (Test-AllLinked (Get-Data 'far'))) 'someone who isn''t a Personnel admin can''t go on without one'
 
     $at = 'a person signed in with a password'
     $said = Invoke-Change 'data' (Get-Data 'moved') $true       # as achen, whose Windows account this isn't
-    $asks = Wait-For { (Get-Linked 'kit_person') -eq (Get-People 'moved') -and (Get-Linked 'tblSettings') -eq (Get-Data 'moved') }
-    Test-That (Wait-Restart 1 (Get-Data 'moved')) 'a change that keeps the Personnel file keeps them signed in'
-    Test-That ($asks -and [int](Read-App 'SignedInPersonID') -eq $sme) 'as themselves'
+    Wait-Restart 1 (Get-Data 'moved') 'a change that keeps the Personnel file keeps them signed in'
+    Test-That ([int](Read-App 'SignedInPersonID') -eq $sme) 'as themselves'
+    Test-Refused (Get-Data 'oldrole') 'no app password' 'an older data file whose Personnel file has none for the Windows account''s owner'
     $said = Invoke-Change 'data' (Get-Data 'older') $true
-    $text = Close-Message
-    Test-That ($text -like '*no app password*') "one to a Personnel file where they could choose the Windows account's owner's password is stopped ($text)"
-    $asks = Wait-For { Test-FormOpen 'dlgSignIn' }
-    Test-That ($asks -and (Get-Linked 'kit_person') -eq (Get-People 'moved')) 'and they sign in again on the files used before'
-    if ($asks) { Complete-SignIn $sme }
-    Test-That (Wait-Restart 1 (Get-Data 'moved')) 'which opens for them'
+    Close-Message '*no app password*' 'one to a Personnel file where they could choose the Windows account''s owner''s password is stopped'
+    Complete-SignIn $sme 'and they are asked to sign in again'
+    Wait-Restart 1 (Get-Data 'moved') 'which opens for them'
     Test-That ([int](Read-App 'SignedInPersonID') -eq $sme) 'as themselves'
     Set-OwnerPassword 'older' ([string]$acc.DLookup('password_hash', 'kit_person', "person_id=$me"))
     $said = Invoke-Change 'data' (Get-Data 'older') $true
-    $asks = Wait-For { Test-FormOpen 'dlgSignIn' }
-    Test-That $asks 'once the owner has one, they get the sign-in screen, not the owner''s session'
-    if ($asks) { Complete-SignIn $me }
-    Test-That (Wait-Restart 1 (Get-Data 'older')) 'and the app goes on once someone has signed in'
+    Complete-SignIn $me 'once the owner has one, they get the sign-in screen, not the owner''s session'
+    Wait-Restart 1 (Get-Data 'older') 'and the app goes on once someone has signed in'
     Test-That ((Get-Linked 'kit_person') -eq (Get-People 'older')) 'with the Personnel file this data file was used with'
     $said = Invoke-Change 'data' $BackEnd $true
-    Test-That (Wait-Restart 1 $BackEnd) 'the owner gets back to the first data file without it'
+    Wait-Restart 1 $BackEnd 'the owner gets back to the first data file without it'
     Test-That ((Get-Linked 'kit_person') -eq (Join-Path $Personnel 'Personnel_be.accdb')) 'and its Personnel file'
 
     $at = 'a change cut short'
@@ -353,8 +368,8 @@ try {
     [void]$acc.Run('DataFilesTestPick', [ref]$none, [ref]$yes)
     $pg = 'datafiles'; $out = $false
     [void]$acc.Run('AppRestart', [ref]$pg, [ref]$out)
-    Test-That (Wait-For { (Read-App 'DataFilesTestLog') -like '*didn''t finish*went back*' }) 'the next start says the change didn''t finish'
-    Test-That (Wait-Restart 1 $BackEnd) 'and opens'
+    Wait-That { (Read-App 'DataFilesTestLog') -like '*didn''t finish*went back*' } 'the next start says the change didn''t finish'
+    Wait-Restart 1 $BackEnd 'and opens'
     Test-That ((Test-AllLinked $BackEnd) -and (Get-Linked 'kit_person_app') -eq (Join-Path $Personnel 'Personnel_be.accdb')) 'with every table linked to the files used before'
 
     $at = 'the end'
@@ -372,12 +387,13 @@ try {
     # move, or the next start would use one site's people with the other's data file.
     $at = 'files to go back to that are gone'
     $said = Invoke-Change 'data' (Get-Data 'norole') $true
-    if (-not (Wait-For { Test-FormOpen 'dlgMessage' })) { throw 'the app gave no message' }
+    Wait-That { Test-FormOpen 'dlgMessage' } 'the app says why it can''t open'
     $nm = 'DataFilesBefore'
     $note = "changed`ndata|" + (Join-Path $Work 'gone\data\ExamGen_BE.accdb') + "`npersonnel|" + (Join-Path $Personnel 'Personnel_be.accdb')
     if ($hasLib) { $note += "`nlibrary|" + (Join-Path $Personnel 'References_be.accdb') }
     [void]$acc.Run('DataFilesKeep', [ref]$nm, [ref]$note)
-    try { [void](Close-Message) } catch { }                 # Access may be gone before it answers
+    $name = 'dlgMessage'
+    try { [void]$acc.Run('DfTestClose', [ref]$name) } catch { }     # Access may be gone before it answers
     $p = Get-Process -Id $watch.Pid -ErrorAction SilentlyContinue
     if ($p) { [void]$p.WaitForExit(30000) }
     $dialogs += @(Stop-AccessWatch $watch $acc)
