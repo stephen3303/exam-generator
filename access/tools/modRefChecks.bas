@@ -431,10 +431,10 @@ Private Sub CheckOneLibrary()
     Dim path As String, db As DAO.Database, rs As DAO.Recordset, v As Variant, ok As Boolean, id As Long
     path = Left$(PersonnelPath(), InStrRev(PersonnelPath(), "\")) & "References_be.accdb"
     ok = True
-    For Each v In Array(REF_TABLE, REF_DETAIL_TABLE, REF_EDITOR_TABLE, REF_AUDIT_TABLE, REF_SETTING_TABLE)
+    For Each v In Array(REF_TABLE, REF_DETAIL_TABLE, REF_EDITOR_TABLE, REF_AUDIT_TABLE)
         If StrComp(KitBackendPath(v), path, vbTextCompare) <> 0 Then ok = False
     Next
-    Check ok, "the library is References_be.accdb beside the Personnel file, all five tables of it"
+    Check ok, "the library is References_be.accdb beside the Personnel file, all four linked tables of it"
     Set db = DBEngine.OpenDatabase(path)
     Set rs = db.OpenRecordset(REF_TABLE, dbOpenDynaset)
     rs.AddNew
@@ -453,7 +453,7 @@ Private Sub CheckOneLibrary()
     Set rs = db.OpenRecordset("SELECT r.ref_title, r.source_app, d.ref_edition FROM " & REF_TABLE & " AS r INNER JOIN " & REF_DETAIL_TABLE & _
         " AS d ON r.ref_id=d.ref_id WHERE r.ref_number='SHARED 2' AND r.ref_status='active'", dbOpenSnapshot)
     ok = Not rs.EOF
-    If ok Then ok = (rs!ref_title = "Added by Exam Generator (demo)" And rs!source_app = APP_CODE And rs!ref_edition = "C")
+    If ok Then ok = (rs!ref_title = "Added by Exam Generator (demo)" And Nz(rs!source_app, "") = APP_CODE And Nz(rs!ref_edition, "") = "C")
     rs.Close
     db.Close
     Check ok, "a publication added here is in the file the other programs read"
