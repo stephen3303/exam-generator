@@ -1,7 +1,8 @@
 # Checks that references come from the shared Reference library, on copies of a data file
 # and a Personnel folder that tools\seed-demo.ps1 filled (Invoke-VmTest.ps1's seed and
 # seed-docs tests run it). See tools\modRefChecks.bas for the data checks. Then it opens a
-# copy of the front end as a user does and opens the pages that show references.
+# copy of the front end as a user does and opens the pages that show references
+# (tools\modRefPages.bas).
 #
 #   tools\ref-checks.ps1 -BackEnd <data file> -Personnel <Personnel_be.accdb> -Work <folder>
 #   -FrontEnd <file>   the front end built with -BackEnd on that data file; left out, the
@@ -90,20 +91,26 @@ $script:pageFails = 0
 function Test-Page([bool]$ok, [string]$what) {
     if ($ok) { Write-Host "ok    $what" } else { Write-Host "FAIL  $what"; $script:pageFails++ }
 }
-# Wait until $test gives true: a page is swapped by a form's timer, after the call returns.
-function Wait-For([scriptblock]$test, [int]$seconds = 60) {
+# One step in the app, by modRefPages: prints its ok and FAIL lines.
+function Invoke-Page([string]$step) {
+    $script:at = $step
+    ([string]$script:acc.Run('RefPageDo', [ref]$step)) -split "`r?`n" | Where-Object { $_ } | ForEach-Object {
+        Write-Host $_
+        if ($_ -cnotmatch '^ok ') { $script:pageFails++ }
+    }
+}
+# Waits until modRefPages says $state is so, and says what was so instead when it isn't in
+# time. A call that fails counts as not yet: Access may be busy.
+function Wait-Page([string]$state, [string]$what, [int]$seconds = 60) {
+    $script:at = $what
     $until = (Get-Date).AddSeconds($seconds)
     do {
-        try { if (& $test) { return $true } } catch { }
-        if ($script:watch.Killed) { return $false }
+        try { $is = [string]$script:acc.Run('RefPageIs', [ref]$state) } catch { $is = $_.Exception.Message }
+        if ($is -eq 'yes') { Test-Page $true $what; return }
+        if ($script:watch.Killed) { throw 'Access was stopped' }
         Start-Sleep -Milliseconds 400
     } while ((Get-Date) -lt $until)
-    return $false
-}
-function Test-FormOpen([string]$name) { return ($script:acc.SysCmd(10, 2, $name) -ne 0) }   # acSysCmdGetObjectState, acForm
-# A form's own public procedure: late bound, as PowerShell doesn't list it.
-function Invoke-FormMethod($form, [string]$name, [object[]]$values) {
-    [void][System.__ComObject].InvokeMember($name, [Reflection.BindingFlags]::InvokeMethod, $null, $form, $values)
+    throw "it didn't happen in $seconds seconds: $is"
 }
 function Save-Screen([string]$name) {
     try {
@@ -118,7 +125,8 @@ function Save-Screen([string]$name) {
     } catch { Write-Host "note  no picture of $name ($($_.Exception.Message))" }
 }
 
-$script:acc = $null; $script:watch = $null; $dialogs = $null; $at = 'opening the front end'
+$script:acc = $null; $script:watch = $null; $dialogs = $null; $script:at = 'opening the front end'
+$tmp = Join-Path $env:TEMP ('modRefPages_' + [guid]::NewGuid().ToString('N') + '.bas')
 try {
     $script:acc = New-Object -ComObject Access.Application
     $script:watch = Start-AccessWatch $script:acc -TimeoutSec 420
@@ -126,71 +134,45 @@ try {
     $acc.Visible = $true
     $acc.AutomationSecurity = 1
     $acc.OpenCurrentDatabase($fe)
-    $up = Wait-For { (Test-FormOpen 'frmMain') -and ([string]$acc.Run('ShellPageKey') -eq 'dash') } 120
-    Test-Page $up 'the app opens and signs in'
-    if (-not $up) { throw 'the app did not reach its Dashboard' }
-    $errs = [int]$acc.DCount('*', 'error_log')
-    $main = $acc.Forms.Item('frmMain')
+    $text = [IO.File]::ReadAllText((Join-Path $tools 'modRefPages.bas')) -replace "`r?`n", "`r`n"
+    [IO.File]::WriteAllText($tmp, $text, [Text.Encoding]::ASCII)
+    $acc.LoadFromText(5, 'modRefPages', $tmp)
+    $bad = Test-AccessCompiles $acc $script:watch
+    if ($bad) { throw "Compile error: $bad" }
 
-    $at = 'the sidebar'
-    $nav = $main.Controls.Item('nb_reflib')
-    Test-Page ($nav.Visible -and $main.Controls.Item('nt_reflib').Caption -eq 'Reference library') 'the sidebar has Reference library'
-    # No two sidebar items overlap, in a window of any height the app allows.
-    $items = @(foreach ($c in $main.Controls) { if ($c.Name -like 'nb_*' -and $c.Visible) { [pscustomobject]@{ Name = $c.Name; Top = [int]$c.Top; End = [int]$c.Top + [int]$c.Height } } }) | Sort-Object Top
-    $over = @(for ($i = 1; $i -lt $items.Count; $i++) { if ($items[$i].Top -lt $items[$i - 1].End) { "$($items[$i - 1].Name) and $($items[$i].Name)" } })
-    Test-Page ($items.Count -ge 13 -and $over.Count -eq 0) "its $($items.Count) items don't overlap $($over -join ', ')"
+    # The app's start-up macro does nothing when a script opens Access (TrustStartup), so
+    # open the splash as it would: that opens frmMain, which signs this account in.
+    $acc.DoCmd.OpenForm('frmSplash')
+    Wait-Page 'start' 'the app opens and signs in' 120
+    Invoke-Page 'started'
+    Invoke-Page 'sidebar'
 
-    $at = 'the References tab'
-    $key = 'questions'
-    [void]$acc.Run('ShellGo', [ref]$key)
-    Test-Page (Wait-For { [string]$acc.Run('ShellPageKey') -eq 'questions' }) 'the Question bank opens'
-    $page = $main.Controls.Item('sfPage').Form
-    Invoke-FormMethod $page 'TabPick' @('r')
-    $rows = $page.Controls.Item('sfRefs').Form.RecordsetClone
-    if (-not $rows.EOF) { $rows.MoveLast() }
-    Test-Page ($rows.RecordCount -eq 7) "its References tab lists the library's 7 publications ($($rows.RecordCount))"
-    Test-Page ([bool]$page.Controls.Item('sfRefs').Visible -and $page.Controls.Item('lblRListHdr').Caption -eq 'References') 'and says the library is connected'
-    Test-Page (([string]$page.Controls.Item('lblRefTitle').Caption).Length -gt 0) "and shows one: $($page.Controls.Item('lblRefTitle').Caption)"
+    Invoke-Page 'go questions'
+    Wait-Page 'questions' 'the Question bank opens'
+    Invoke-Page 'references tab'
     Save-Screen '1-references-tab'
 
-    $at = 'the Reference library'
-    $expr = 'OpenReferenceLibrary()'
-    [void]$acc.Run('ShellRunLater', [ref]$main, [ref]$expr)       # what the sidebar's item runs, without waiting for the window
-    $open = Wait-For { Test-FormOpen 'dlgReferences' }
-    Test-Page $open 'Reference library in the sidebar opens the shared library'
-    if ($open) {
-        Save-Screen '2-reference-library'
-        $acc.DoCmd.Close(2, 'dlgReferences', 2)
-        Test-Page (Wait-For { -not (Test-FormOpen 'dlgReferences') }) 'and it closes'
-    }
+    Invoke-Page 'open library'
+    Wait-Page 'library' 'Reference library in the sidebar opens the shared library'
+    Save-Screen '2-reference-library'
+    Invoke-Page 'close library'
+    Wait-Page 'library closed' 'and it closes'
 
-    $at = 'the question editor'
-    $key = 'qedit'
-    [void]$acc.Run('ShellGo', [ref]$key)
-    Test-Page (Wait-For { [string]$acc.Run('ShellPageKey') -eq 'qedit' }) 'the question editor opens'
-    $m = [Type]::Missing
-    $acc.DoCmd.OpenForm('dlgCite', 0, $m, $m, -1, 0, 'mode=cite')
-    $ok = Wait-For { Test-FormOpen 'dlgCite' }
-    Test-Page $ok 'Cite a reference opens'
-    if ($ok) {
-        $cite = $acc.Forms.Item('dlgCite')
-        Test-Page ([bool]$cite.Controls.Item('btnAddLib').Visible -and ([string]$cite.Controls.Item('txtRef').Tag) -like '*kit_reference*') 'and lists the shared library'
-        Save-Screen '3-cite-a-reference'
-        $acc.DoCmd.Close(2, 'dlgCite', 2)
-    }
-    $at = 'the end'
-    $new = [int]$acc.DCount('*', 'error_log') - $errs
-    $last = ''
-    if ($new -gt 0) { $id = [int]$acc.DMax('id', 'error_log'); $last = "$($acc.DLookup('source', 'error_log', "id=$id")): $($acc.DLookup('description', 'error_log', "id=$id"))" }
-    Test-Page ($new -eq 0) "nothing went into the error log $last"
+    Invoke-Page 'go qedit'
+    Wait-Page 'qedit' 'the question editor opens'
+    Invoke-Page 'open cite'
+    Wait-Page 'cite' 'Cite a reference opens'
+    Save-Screen '3-cite-a-reference'
+    Invoke-Page 'cite'
+    Invoke-Page 'errors'
 }
 catch {
     $script:pageFails++
-    if (-not ($script:watch -and $script:watch.Killed)) { Write-Host "FAIL  stopped at ${at}: $($_.Exception.Message)" }
-    else { Write-Host "FAIL  Access was stopped at $at" }
+    if (-not ($script:watch -and $script:watch.Killed)) { Write-Host "FAIL  stopped at ${script:at}: $($_.Exception.Message)" }
+    else { Write-Host "FAIL  Access was stopped at $($script:at)" }
 }
 finally {
-    $nav = $null; $page = $null; $rows = $null; $main = $null; $cite = $null; $items = $null; $c = $null
+    Remove-Item $tmp -ErrorAction SilentlyContinue
     if ($script:watch) { $dialogs = Stop-AccessWatch $script:watch $script:acc }
     elseif ($script:acc) { try { $script:acc.Quit() } catch { } }
 }

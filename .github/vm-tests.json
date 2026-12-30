@@ -46,6 +46,7 @@
         "access/src/modules/modRefLibrary.bas",
         "access/src/modules/modStats.bas",
         "access/tools/modRefChecks.bas",
+        "access/tools/modRefPages.bas",
         "access/tools/ref-checks.ps1"
       ],
       "tests": [
