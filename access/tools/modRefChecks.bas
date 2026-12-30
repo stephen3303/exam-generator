@@ -17,7 +17,9 @@ Option Explicit
 '      admin): every row is matched or moved, and no citation changed.
 '   4. A change and a retirement in the library show here; a broken link is
 '      matched again; citing twice makes one row; Statistics counts one
-'      publication once; the bank goes out to Excel and comes back.
+'      publication once; the bank goes out to Excel and comes back. The
+'      library is the file every program shares: what another program adds to
+'      it shows here, and what is added here is in it.
 ' Every check that fails is listed; the last line says PASS or FAIL.
 '
 ' This module is never built into the app: ref-checks.ps1 loads it, with the
@@ -76,6 +78,7 @@ Public Function RefChecksRun(ByVal bePath As String, ByVal personnelFile As Stri
     m_step = "the lists": CheckLists
     m_step = "changes in the library": CheckLibraryChanges
     m_step = "citing": CheckCiting
+    m_step = "sharing the library": CheckOneLibrary
     m_step = "Statistics": CheckStats
     m_step = "export and import": CheckExcel workDir
     m_step = "the end"
@@ -419,6 +422,41 @@ Private Sub CheckCiting()
     Check RefText(a) = "New Publication (demo) (NEWPUB 9)", "with the library's title and number"
     Check AddReference("Anything (demo)", "newpub-9", "") = a, "adding a publication the library has uses it"
     Check LocalRefOf(-a) = a, "a pick made without the library is the row itself"
+End Sub
+
+' The library is References_be.accdb beside the Personnel file, where the kit
+' puts it for every program. The file is opened here directly, as another
+' program's own copy of Access would, and not through the app's links.
+Private Sub CheckOneLibrary()
+    Dim path As String, db As DAO.Database, rs As DAO.Recordset, v As Variant, ok As Boolean, id As Long
+    path = Left$(PersonnelPath(), InStrRev(PersonnelPath(), "\")) & "References_be.accdb"
+    ok = True
+    For Each v In Array(REF_TABLE, REF_DETAIL_TABLE, REF_EDITOR_TABLE, REF_AUDIT_TABLE, REF_SETTING_TABLE)
+        If StrComp(KitBackendPath(v), path, vbTextCompare) <> 0 Then ok = False
+    Next
+    Check ok, "the library is References_be.accdb beside the Personnel file, all five tables of it"
+    Set db = DBEngine.OpenDatabase(path)
+    Set rs = db.OpenRecordset(REF_TABLE, dbOpenDynaset)
+    rs.AddNew
+    rs!ref_number = "SHARED 1": rs!ref_title = "Added by another program (demo)": rs!ref_status = REF_ACTIVE
+    rs!ref_marking = "UNCLASSIFIED": rs!source_app = "OTHER": rs!row_version = 1: rs!created_at = Now()
+    rs.Update
+    rs.Bookmark = rs.LastModified
+    id = rs!ref_id
+    rs.Close
+    db.Close
+    DBEngine.Idle dbRefreshCache
+    Check RowsOf("SELECT p.ref_id FROM (" & RefPickSql() & ") AS p WHERE p.ref_id=" & id) = 1, "a publication another program adds can be cited here"
+    Check Nz(BankRef("SHARED 1", "state"), "") = "Active", "and shows on the References tab"
+    AddReference "Added by Exam Generator (demo)", "SHARED 2", "C"
+    Set db = DBEngine.OpenDatabase(path, False, True)
+    Set rs = db.OpenRecordset("SELECT r.ref_title, r.source_app, d.ref_edition FROM " & REF_TABLE & " AS r INNER JOIN " & REF_DETAIL_TABLE & _
+        " AS d ON r.ref_id=d.ref_id WHERE r.ref_number='SHARED 2' AND r.ref_status='active'", dbOpenSnapshot)
+    ok = Not rs.EOF
+    If ok Then ok = (rs!ref_title = "Added by Exam Generator (demo)" And rs!source_app = APP_CODE And rs!ref_edition = "C")
+    rs.Close
+    db.Close
+    Check ok, "a publication added here is in the file the other programs read"
 End Sub
 
 Private Sub CheckStats()
