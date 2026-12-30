@@ -49,6 +49,18 @@ function Wait-App([scriptblock]$test, [string]$what, [int]$seconds = 60) {
     throw "$what didn't happen in $seconds seconds. Open forms: $open"
 }
 
+# Goes to page $key and waits until its form shows. Asked again until it does: the page
+# before may still be loading and refuse a call. A message of the app's own that stops it
+# is named in the failure (dlgMessage).
+function Open-Page([string]$key, [string]$form) {
+    Wait-App {
+        if ($acc.Forms.Item('frmMain').Controls.Item('sfPage').Form.Name -eq $form) { return $true }
+        if ((Get-OpenForms) -notcontains 'dlgMessage') { [void]$acc.Run('NavTo', [ref]$key) }
+        Start-Sleep -Milliseconds 750
+        return $false
+    } "the page $form opening"
+}
+
 # A picture of the whole screen, with the list open.
 function Save-Screen([string]$path) {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -71,14 +83,10 @@ try {
     $acc.OpenCurrentDatabase($FrontEnd)
     # The splash opens frmMain, which signs this account in; then the splash closes.
     Wait-App { $f = Get-OpenForms; ($f -contains 'frmMain') -and ($f -notcontains 'frmSplash') } 'the app opening'
-    # Asked again until it shows: the Dashboard may still be loading and refuse a call.
-    Wait-App {
-        if ($acc.Forms.Item('frmMain').Controls.Item('sfPage').Form.Name -eq 'pgQuestionEdit') { return $true }
-        $key = 'qedit'
-        [void]$acc.Run('NavTo', [ref]$key)
-        Start-Sleep -Milliseconds 750
-        return $false
-    } 'the question editor opening'
+    Open-Page 'qedit' 'pgQuestionEdit'
+    # Leaving it untouched, with the focus not in the page, asks and says nothing.
+    Open-Page 'dash' 'pgDash'
+    Open-Page 'qedit' 'pgQuestionEdit'
     $page = $acc.Forms.Item('frmMain').Controls.Item('sfPage').Form
     $box = $page.Controls.Item('cboTopic')
     if ($box.Locked) { throw 'The Topic box is locked on a new question' }

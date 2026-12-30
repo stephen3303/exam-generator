@@ -213,8 +213,8 @@ End Sub
 Private Sub cboTopic_NotInList(NewData As String, Response As Integer)
     On Error GoTo Err_Handler
     Response = acDataErrContinue
-    SayNotInList "cboTopic", NewData
     Me.cboTopic.Undo
+    SayNotInList "cboTopic", NewData
     Exit Sub
 Err_Handler:
     HandleError "pgQuestionEdit.cboTopic_NotInList", m_id
@@ -858,32 +858,42 @@ End Function
 ' rest. False when it is no row of the list (the user was told, and the box
 ' is back to its pick).
 Private Function CommitTyping() As Boolean
-    Dim c As Control, i As Long, t As String, rowText As String
+    Dim c As Control, ct As Long, i As Long, t As String, typing As Boolean
     CommitTyping = True
-    On Error Resume Next                    ' no control has the focus
+    On Error Resume Next                    ' no control has the focus (2474), or not this one (2185)
     Set c = Me.ActiveControl
-    If c Is Nothing Then Exit Function
-    If c.ControlType <> acTextBox And c.ControlType <> acComboBox Then Exit Function
-    If c.Locked Then Exit Function
-    Err.Clear
-    t = c.Text
-    If Err.Number <> 0 Then Exit Function   ' 2185: it hasn't the focus after all, so nothing is being typed
-    If c.ControlType = acTextBox Then
-        If t <> Nz(c.Value, "") Then c.Value = IIf(Len(t) = 0, Null, t)
-        Exit Function
+    If Not c Is Nothing Then
+        ct = c.ControlType
+        If ct = acTextBox Or ct = acComboBox Then
+            Err.Clear
+            t = c.Text
+            typing = (Err.Number = 0)
+        End If
     End If
-    If Len(t) = 0 Then c.Value = Null: Exit Function
-    For i = 0 To c.ListCount - 1
-        rowText = ""                        ' read outside the If: an error in its test would run its body
-        rowText = Nz(c.Column(1, i), "")
-        If StrComp(rowText, t, vbTextCompare) = 0 Then
-            If Nz(c.Value, 0) <> CLng(c.ItemData(i)) Then c.Value = CLng(c.ItemData(i))
+    On Error GoTo 0                         ' clears Err too: the shell reads it after CanLeave
+    If Not typing Then Exit Function
+    If c.Locked Then Exit Function
+    If ct = acTextBox Then
+        If t = Nz(c.Value, "") Then Exit Function
+        c.Value = IIf(Len(t) = 0, Null, t)
+    ElseIf Len(t) = 0 Then
+        If IsNull(c.Value) Then Exit Function
+        c.Value = Null
+    Else
+        For i = 0 To c.ListCount - 1
+            If StrComp(Nz(c.Column(1, i), ""), t, vbTextCompare) = 0 Then Exit For
+        Next
+        If i >= c.ListCount Then
+            CommitTyping = False
+            c.Undo
+            SayNotInList c.Name, t
             Exit Function
         End If
-    Next
-    CommitTyping = False
-    SayNotInList c.Name, t
-    c.Undo
+        If Nz(c.Value, 0) = CLng(c.ItemData(i)) Then Exit Function
+        c.Value = CLng(c.ItemData(i))
+    End If
+    If c.Name = "txtPoints" Then ShowPoints ' a value set here fires no AfterUpdate
+    Changed
 End Function
 
 ' Typed text that is no row of list box nm.
