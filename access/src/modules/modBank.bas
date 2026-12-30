@@ -1479,7 +1479,7 @@ End Sub
 Public Function ImportCheckedBank(ByRef skippedNow As Long, ByRef problem As String) As Long
     Dim ws As DAO.Workspace, db As DAO.Database, rs As DAO.Recordset, inTrans As Boolean, plan As Object
     Dim qn As Variant, p As Variant, o As Variant, g As Variant, refs As Object, k As Variant, bank As Object
-    Dim qid As Long, partIds As Object, n As Long, pos As Long, pid As Long, fileName As String, key As String, both As String
+    Dim qid As Long, partIds As Object, n As Long, pos As Long, pid As Long, fileName As String, key As String, both As String, cited As Boolean
     Dim num As Long, desc As String, src As String
     skippedNow = 0
     problem = ""
@@ -1569,11 +1569,16 @@ Public Function ImportCheckedBank(ByRef skippedNow As Long, ByRef problem As Str
                     ' Two of the file's references can turn out to be one
                     ' publication once added: one citation, both paragraphs.
                     key = "QuestionID=" & qid & " AND RefID=" & refs(o("ref"))("bankId")
-                    If DCount("*", "tblQuestionRefs", key) = 0 Then
+                    ' Read through db: DCount wouldn't see one this import just made.
+                    Set rs = db.OpenRecordset("SELECT Paragraph FROM tblQuestionRefs WHERE " & key, dbOpenSnapshot)
+                    cited = Not rs.EOF
+                    If cited Then both = Nz(rs!Paragraph, "")
+                    rs.Close
+                    Set rs = Nothing
+                    If Not cited Then
                         db.Execute "INSERT INTO tblQuestionRefs (QuestionID, RefID, Paragraph) VALUES (" & qid & ", " & _
                             refs(o("ref"))("bankId") & ", " & IIf(IsNull(o("para")), "Null", Q(o("para"))) & ")", dbFailOnError
                     ElseIf Not IsNull(o("para")) Then
-                        both = Nz(DLookup("Paragraph", "tblQuestionRefs", key), "")
                         both = both & IIf(Len(both) > 0, "; ", "") & o("para")
                         If Len(both) > MAX_PARAGRAPH Then
                             problem = "Question " & qn("id") & " cites " & RefText(refs(o("ref"))("bankId")) & " twice, and its two paragraphs " & _

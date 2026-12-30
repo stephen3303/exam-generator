@@ -48,7 +48,7 @@ Public Function RefChecksRun(ByVal bePath As String, ByVal personnelFile As Stri
     cites = CitesText()
 
     m_step = "the upgrade"
-    CheckIs Len(DataVersionProblem()), 0, "the data file upgrades to version " & DATA_VERSION
+    CheckIs DataVersionProblem(), "", "the data file upgrades to version " & DATA_VERSION
     CheckIs Nz(DLookup("SettingValue", "tblSettings", "SettingKey='SchemaVersion'"), ""), CStr(DATA_VERSION), "the version is recorded"
     Check Len(Dir$(bePath & ".v4.bak")) > 0, "a backup of the data file was kept"
     CheckIs DCount("*", "tblSourceRefs", "LibRefID Is Null"), 14, "the upgrade kept all 14 references"
@@ -109,7 +109,7 @@ End Sub
 Private Sub CheckIs(ByVal got As Variant, ByVal want As Variant, ByVal what As String)
     Dim ok As Boolean
     ok = (StrComp(Nz(got, "nothing") & "", want & "", vbTextCompare) = 0)
-    Check ok, what & IIf(ok, "", " (it is " & Left$(Nz(got, "nothing") & "", 120) & ", not " & Left$(want & "", 120) & ")")
+    Check ok, what & IIf(ok, "", " (it is " & Left$(Nz(got, "nothing") & "", 300) & ", not " & Left$(want & "", 300) & ")")
 End Sub
 
 ' ---------------------------------------------------------------------------
@@ -429,6 +429,12 @@ Private Sub CheckCiting()
     CheckIs RefText(a), "New Publication (demo) (NEWPUB 9)", "with the library's title and number"
     CheckIs AddReference("Anything (demo)", "newpub-9", ""), a, "adding a publication the library has uses it"
     CheckIs LocalRefOf(-a), a, "a pick made without the library is the row itself"
+    ' An import adds all its references in one transaction.
+    DBEngine.Workspaces(0).BeginTrans
+    a = AddReference("Added Twice (demo)", "TWICE 1", "A"): b = AddReference("Added Twice (demo)", "twice-1", "A")
+    DBEngine.Workspaces(0).Rollback
+    Check a <> 0 And a = b, "and so does adding it twice in one import"
+    Check IdOf("TWICE 1") = 0 And LibOf("TWICE 1") = 0, "which leaves nothing behind when it is undone"
 End Sub
 
 ' The library is References_be.accdb beside the Personnel file, where the kit

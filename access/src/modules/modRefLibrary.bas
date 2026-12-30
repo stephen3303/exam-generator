@@ -465,7 +465,7 @@ Public Function LocalRefFor(ByVal libId As Long) As Long
     RequireQuestionWriter 0
     On Error GoTo Fail
     If Nz(DLookup("ref_status", REF_TABLE, "ref_id=" & libId), REF_ACTIVE) <> REF_ACTIVE Then Err.Raise 5, "modRefLibrary", RetiredText(libId)
-    LocalRefFor = Nz(DMin("RefID", "tblSourceRefs", "LibRefID=" & libId), 0)
+    LocalRefFor = RowFor(libId)
     If LocalRefFor <> 0 Then Exit Function
     setSql = EntrySetSql(libId)
     Set ws = DBEngine.Workspaces(0)
@@ -479,6 +479,16 @@ Public Function LocalRefFor(ByVal libId As Long) As Long
 Fail:
     If inTrans Then RollbackKeepingError ws
     RaiseAgain "modRefLibrary.LocalRefFor", "library entry " & libId
+End Function
+
+' The lowest RefID linked to library entry libId, 0 when there is none. Read
+' through CurrentDb so that, inside an import's transaction, it sees a row
+' the import has just made (DMin wouldn't).
+Private Function RowFor(ByVal libId As Long) As Long
+    Dim rs As DAO.Recordset
+    Set rs = CurrentDb.OpenRecordset("SELECT Min(RefID) AS low FROM tblSourceRefs WHERE LibRefID=" & libId, dbOpenSnapshot)
+    RowFor = Nz(rs!low, 0)
+    rs.Close
 End Function
 
 ' Why library entry libId can't be cited, for the user; "" when it can.
@@ -518,12 +528,17 @@ Private Function AddToLibrary(ByVal title As String, ByVal number As String, ByV
 End Function
 
 ' Mark entry libId cancelled, keeping everything else it has. Library
-' editors and Personnel admins only (RefUpdate checks).
+' editors and Personnel admins only (RefUpdate checks). The publisher and
+' edition are read here and passed on: left out, RefUpdate looks them up with
+' DLookup, which doesn't see an entry this transaction has just added, and
+' would blank them.
 Private Sub RetireInLibrary(ByVal libId As Long)
     Dim rs As DAO.Recordset
-    Set rs = CurrentDb.OpenRecordset("SELECT * FROM " & REF_TABLE & " WHERE ref_id=" & libId, dbOpenSnapshot)
+    Set rs = CurrentDb.OpenRecordset("SELECT r.*, d.ref_publisher, d.ref_edition FROM " & RefFromSql() & " WHERE r.ref_id=" & libId, _
+        dbOpenSnapshot)
     RefUpdate libId, Nz(rs!ref_number, ""), Nz(rs!ref_title, ""), Nz(rs!ref_revision, ""), rs!pub_date.Value, Nz(rs!doc_link, ""), _
-        Nz(rs!ref_marking, ""), Nz(rs!ref_notes, ""), REF_CANCELLED, 0, rs!row_version, APP_CODE
+        Nz(rs!ref_marking, ""), Nz(rs!ref_notes, ""), REF_CANCELLED, 0, rs!row_version, APP_CODE, _
+        Nz(rs!ref_publisher, ""), Nz(rs!ref_edition, "")
     rs.Close
 End Sub
 
