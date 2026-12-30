@@ -22,15 +22,19 @@ Option Explicit
 ' cut short (Access or the network went away in step 5), so the app never
 ' works on tables from two files. When the app then can't open with files
 ' just changed (no access there, a file it can't update), it links the ones
-' before them and starts on those, so nobody is left with a copy that won't
-' open. The note goes once a start succeeds.
+' before them and starts on those. Going back is a change like any other: it
+' only begins when every file to go back to can be used, and is marked
+' "changing" until it is done. While they can't be used the app says so and
+' closes, and each start tries again; when they are gone for good, that copy
+' needs replacing. The note goes once a start succeeds.
 '
 ' What the app provides, in modDataFilesApp:
 '   DataFilesList()           an array with one "key|title|probe table|what it
 '                             holds" for each file, the app's own first; the
 '                             file people sign in from has the key personnel
 '   DataFileWho(key)          why the signed-in person may not change it, or ""
-'   DataFileProblem(key, path)   why path can't be used as it, or ""
+'   DataFileBroken(key, path)    why path can't be used as it by anyone, or ""
+'   DataFileProblem(key, path)   the same, and why the signed-in person can't
 '   DataFileNotes(key, path)     what to say before it is used, or ""
 '   DataFileFollow(key, path)    the other files that change with it, an array
 '                             of "key|path" (no path: none from now on);
@@ -51,6 +55,7 @@ Option Explicit
 '   - in its build, BuildDataFilesPage;
 '   - in its shell, a page datafiles for the form pgDataFiles, the page
 '     settings it goes back to, and NavTo(key);
+'   - in its help, a topic settings.files;
 '   - in frmMain's Form_Load, DataFilesStart() in place of its start-up: when
 '     it is False, close the app.
 '
@@ -153,7 +158,7 @@ Public Sub DataFilesShow(frm As Form)
     strays = StrayFiles()
     If Len(strays) > 0 Then
         ShowAlert frm, "alNote", "Some tables are still linked to " & Replace(ShortText(strays, 150), "&", "&&") & _
-            ". Choose Change on the first file and pick it again.", "warning"
+            ". On each card, choose Change and pick the same file again.", "warning"
     ElseIf m_changed Then
         ShowAlert frm, "alNote", "This copy now uses the file you chose.", "success"
     Else
@@ -187,13 +192,13 @@ End Function
 
 ' Point this copy at another file for key: steps 1 to 6 at the top of the
 ' module.
-' Returns True when the app is about to start again on the new file; False
-' when nothing changed (not allowed, cancelled, refused or put back), having
-' said why.
+' Returns True when the app is about to start again on the new file, or to
+' close; False when nothing changed (not allowed, cancelled, refused or put
+' back), having said why.
 ' Errors: those of the checks before anything is changed.
 Public Function DataFileChange(ByVal key As String) As Boolean
     Dim p() As String, oldPath As String, path As String, why As String, people As String
-    Dim v As Variant, f As Variant, follow As Variant, n As Long, d As String, src As String, back As Boolean
+    Dim v As Variant, f As Variant, follow As Variant, n As Long, d As String, src As String, back As Boolean, linked As Boolean
     p = Entry(key)
     why = DataFileWho(key)
     If Len(why) > 0 Then Tell why, vbInformation: Exit Function
@@ -224,20 +229,31 @@ Public Function DataFileChange(ByVal key As String) As Boolean
         DataFileUse CStr(f(0)), CStr(f(1))
     Next
     DataFilesKeep BEFORE_PROP, STATE_DONE & vbLf & people
+    linked = True
     DataFilesAfter PeopleMoved(people)
     DataFileChange = True
     Exit Function
 Fail:
     n = Err.Number: d = Err.Description: src = Err.Source
-    back = LinkBack(people)
+    If Not linked Then back = LinkBack(people)      ' the note still says "changing"
     If back Then DataFilesKeep BEFORE_PROP, ""
     Err.Number = n: Err.Description = d: Err.Source = src
     LogError "modDataFiles.DataFileChange", key & ": " & path
     DoCmd.Hourglass False
+    If linked Then                              ' the links are right, but this session has begun to end
+        Tell "This copy is linked to that file now, but " & APP_NAME & " couldn't start again on it by itself (error " & n & "), and " & _
+            "the error log has the details. " & APP_NAME & " closes now. Open it again to go on.", vbExclamation
+        DataFileChange = True
+        DoCmd.Quit acQuitSaveNone
+        Exit Function
+    End If
     Tell "This copy couldn't be linked to that file (error " & n & "), and the error log has the details." & vbCrLf & vbCrLf & _
         IIf(back, "It still uses the files it used before.", "It couldn't be linked back to the files it used before either, so " & _
         APP_NAME & " closes now. When the folders can be reached, open it again: it goes back to them as it starts."), vbExclamation
-    If Not back Then DoCmd.Quit acQuitSaveNone  ' never work on tables from two files
+    If Not back Then
+        DataFileChange = True
+        DoCmd.Quit acQuitSaveNone               ' never work on tables from two files
+    End If
 End Function
 
 ' The question before a change: the file, what follows from it, and what else
@@ -250,7 +266,7 @@ Private Function ChangeQuestion(ByVal key As String, ByVal title As String, ByVa
         If Len(f(1)) > 0 Then
             s = s & vbCrLf & vbCrLf & "The " & Entry(CStr(f(0)))(1) & " kept with it is used too:" & vbCrLf & f(1)
         Else
-            s = s & vbCrLf & vbCrLf & "There is no " & Entry(CStr(f(0)))(1) & " with it, so this copy won't be linked to one until you choose it here."
+            s = s & vbCrLf & vbCrLf & "There is no " & Entry(CStr(f(0)))(1) & " to use with it now, so this copy's link to the one it uses is removed."
         End If
     Next
     notes = DataFileNotes(key, path)
@@ -291,24 +307,45 @@ End Function
 ' Returns True when they are linked, having said so. False when they can't be
 ' (said too; the next start tries again), or, unless cut, when they are the
 ' ones the start-up has just failed on, so starting again can't help.
+' Unless cut, no table moves when one of them can't be used: the links are
+' still one set, and the note still says "changed". From the first table that
+' moves until the last, it says "changing", so a start in between finishes it.
 Private Function PutBack(ByVal cut As Boolean) As Boolean
-    Dim s As String, was As String
+    Dim s As String, was As String, why As String, gone As String
     s = DataFilesKept(BEFORE_PROP)
     s = Mid$(s, InStr(s, vbLf) + 1)
     was = PathsNow()
-    If Not LinkBack(s) Then
-        Tell IIf(cut, "The last change of data files didn't finish", APP_NAME & " couldn't open with the file just chosen") & _
-            ", and this copy couldn't go back to the files it used before. They may have been moved, or this computer can't reach " & _
-            "them. " & APP_NAME & " closes now and tries again when you open it. The files:" & vbCrLf & _
-            Replace(Replace(s, "|", ": "), vbLf, vbCrLf), vbExclamation
+    why = IIf(cut, "The last change of data files didn't finish", APP_NAME & " couldn't open with the file just chosen")
+    If Not cut Then gone = CantUse(s)
+    If Len(gone) = 0 Then
+        DataFilesKeep BEFORE_PROP, STATE_CUT & vbLf & s
+        If Not LinkBack(s) Then gone = Replace(s, "|", ": ")
+    End If
+    If Len(gone) > 0 Then
+        Tell why & ", and this copy couldn't go back to the files it used before. They may have been moved, or this computer " & _
+            "can't reach them. " & APP_NAME & " closes now and tries again when you open it. If they have been moved for good, get a " & _
+            "fresh copy of " & APP_NAME & " from your administrator. The files:" & vbCrLf & Replace(gone, vbLf, vbCrLf), vbExclamation
         Exit Function
     End If
     DataFilesKeep BEFORE_PROP, ""
     If s = was And Not cut Then Exit Function
     If PeopleMoved(was) Then DataFilesSignOut
-    Tell IIf(cut, "The last change of data files didn't finish", APP_NAME & " couldn't open with the file just chosen") & _
-        ", so this copy went back to the files it used before.", vbInformation
+    Tell why & ", so this copy went back to the files it used before.", vbInformation
     PutBack = True
+End Function
+
+' The files in s ("key|path" lines) that this copy would have to be linked to
+' and can't use now, as "key: path" lines, or "".
+' Errors: the app's (DataFileBroken).
+Private Function CantUse(ByVal s As String) As String
+    Dim v As Variant, f As Variant, linkedNow As String
+    linkedNow = vbLf & PathsNow() & vbLf
+    For Each v In Split(s, vbLf)
+        f = Split(v, "|")
+        If Len(f(1)) > 0 And InStr(1, linkedNow, vbLf & v & vbLf, vbTextCompare) = 0 Then
+            If Len(DataFileBroken(CStr(f(0)), CStr(f(1)))) > 0 Then CantUse = CantUse & IIf(Len(CantUse) > 0, vbLf, "") & f(0) & ": " & f(1)
+        End If
+    Next
 End Function
 
 ' Link every file to where s ("key|path" lines) says it was. True when all of

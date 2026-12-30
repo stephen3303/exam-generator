@@ -429,9 +429,9 @@ The shared database files this copy of Exam Generator is linked to. Open it with
 Click **Change** on its card and pick the file. The app checks it first, then says what will change and asks. After **Yes** it starts again on that file and comes back to this page.
 - Only this copy uses the new file, on this computer. Other people's copies keep their links.
 - Anyone can choose another data file. Only a Personnel admin can choose another Personnel file or Reference library, because those decide who people are and which publications everyone's questions cite.
-- A data file brings along the Personnel file and Reference library that go with it: the ones this copy last used it with, or else the Personnel file in the **Personnel** folder beside the data file's own folder, and the library beside that. The question before the change names them. When there is no Personnel file with it, only a Personnel admin can go on.
+- A data file brings along the Personnel file and Reference library that go with it: the ones this copy last used it with, or else the Personnel file in the **Personnel** folder beside the data file's own folder, and the library beside that. The question before the change names them. When there is no Personnel file with it, only a Personnel admin can go on. When the one this copy used it with can't be opened, nobody can until it is back.
 - A Reference library should be the same for everyone who uses the data file, because each copy matches the data file's references to its own library as it starts. Change it on every copy.
-- You need a role in the data file you pick. If the app can't open with it, it goes back to the files it used before.
+- You need a role in the data file you pick. If the app can't open with it, it goes back to the files it used before. If those can't be reached either, it closes and tries again when you open it.
 
 # When a file is refused
 The app says why, and nothing changes: the file is another app's, it can only be read from this computer, it was made for a newer version of Exam Generator, or the web edition has taken it over. A data file from an older version is allowed. The app then backs it up and updates it, and older copies of Exam Generator can't open it any more.

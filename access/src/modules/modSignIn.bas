@@ -103,13 +103,20 @@ End Function
 ' The files behind the app are about to change (modDataFiles): note whether
 ' the person signed in is this Windows account's own. If they have to sign in
 ' again after it, the owner is signed in by Windows as when the app opens;
-' anyone else gets the sign-in screen, never the owner's session.
+' anyone else gets the sign-in screen, never the owner's session, and not
+' when they could choose the owner's first password there (AppStartUp).
 ' Errors: none (the sign-in screen, when the Personnel file can't be read).
 Public Sub AppNoteSignIn()
     m_askSignIn = True
     On Error Resume Next
-    m_askSignIn = (SignedInPersonID() <> PersonnelWindowsPersonId())
+    m_askSignIn = Not SignedInByWindows()
 End Sub
+
+' True when the signed-in person is this Windows account's own.
+' Errors: the engine's.
+Public Function SignedInByWindows() As Boolean
+    SignedInByWindows = (SignedInPersonID() = PersonnelWindowsPersonId())
+End Function
 
 ' The files behind the app have just changed (modDataFiles): drop what this
 ' session remembers of the old ones and open the main window again on page
@@ -156,6 +163,13 @@ Public Function AppStartUp() As Boolean
     If SignedInPersonID() = 0 Then          ' a palette switch reopens the shell already signed in
         If m_askSignIn Then askNow = (PersonnelStatus(PROBE_TABLE) = PERSONNEL_READY)
         If askNow Then
+            If OwnerNeedsPassword() > 0 Then
+                HideShellPages
+                KitMsgBox "You can't sign in with your password here yet: the owner of this Windows account has no app password in the " & _
+                    "Personnel file now in use, so whoever is at this computer could choose one for them. Ask the owner or a " & _
+                    "Personnel admin to set one.", vbExclamation, APP_NAME
+                Exit Function
+            End If
             If Not KitPersonnelSignOut(APP_CODE) Then Exit Function
         ElseIf Not KitPersonnelStart(PROBE_TABLE, APP_CODE) Then
             Exit Function
@@ -277,22 +291,27 @@ Private Sub DropHandOffs()
     Next
 End Sub
 
-' The sign-in screen lets whoever runs this Windows account choose its
-' owner's first app password (the kit's PersonnelCanSetFirstPassword), which
-' after Sign out could be someone else using the owner's session. True when
-' that can't happen: no person has this Windows account, theirs has an app
-' password already, or the owner is the one signing out and chooses one now.
+' The person_id of this Windows account's owner when they have no app password
+' yet, else 0. The sign-in screen lets whoever runs this Windows account
+' choose it (the kit's PersonnelCanSetFirstPassword), so it may only be shown
+' to someone else when this is 0.
+' Errors: the engine's and the kit's.
+Private Function OwnerNeedsPassword() As Long
+    Dim owner As Long
+    owner = PersonnelWindowsPersonId()
+    If owner = 0 Then Exit Function
+    If PersonnelCanSetFirstPassword(Nz(DLookup("username", PERSON_TABLE, "person_id=" & owner), "")) Then OwnerNeedsPassword = owner
+End Function
+
+' Before Sign out shows the sign-in screen to whoever comes next: True when
+' they can't choose this Windows account's owner's first app password there
+' (OwnerNeedsPassword), or the owner is the one signing out and chooses one now.
 ' False, having said why, otherwise.
 ' Errors: the engine's and the kit's.
 Private Function OwnerPasswordReady() As Boolean
-    Dim owner As Long, user As String, p1 As Variant, p2 As Variant, problem As String
-    owner = PersonnelWindowsPersonId()
+    Dim owner As Long, p1 As Variant, p2 As Variant, problem As String
+    owner = OwnerNeedsPassword()
     If owner = 0 Then OwnerPasswordReady = True: Exit Function
-    user = Nz(DLookup("username", PERSON_TABLE, "person_id=" & owner), "")
-    If Not PersonnelCanSetFirstPassword(user) Then
-        OwnerPasswordReady = True
-        Exit Function
-    End If
     If owner <> SignedInPersonID() Then
         KitMsgBox "Sign out isn't available on this Windows account yet: its owner has no app password, so the next " & _
             "person could choose one for them. Ask the owner or a Personnel admin to set one.", vbExclamation, "Sign out"

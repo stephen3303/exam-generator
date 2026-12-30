@@ -27,10 +27,11 @@ Option Explicit
 ' Personnel file in its usual place (a Personnel folder beside the data file's
 ' folder) and the library beside that. When neither tells, only a Personnel
 ' admin may go on, with a warning: with another site's Personnel file, people
-' would get whichever roles their number has there.
+' would get whichever roles their number has there. When this copy knows which
+' one it was and that can't be opened now, nobody may.
 '
 ' Depends on: modDataFiles, modErrors, modGlobals, modSignIn; the kit's
-' modKitBackend, modPersonnel.
+' modKitBackend, modKitUser, modPersonnel.
 
 Private Const LIB_TABLE As String = "kit_reference"            ' modReferences.REF_TABLE
 Private Const LIB_FILE As String = "References_be.accdb"       ' modReferences.REF_FILE
@@ -79,40 +80,73 @@ End Function
 ' ---------------------------------------------------------------------------
 
 Public Function DataFileProblem(ByVal key As String, ByVal path As String) As String
-    DataFileProblem = PathProblem(path)
-    If Len(DataFileProblem) > 0 Then Exit Function
+    DataFileProblem = DataFileBroken(key, path)
+    If Len(DataFileProblem) = 0 And key = "data" Then DataFileProblem = PeopleProblem(path)
+End Function
+
+Public Function DataFileBroken(ByVal key As String, ByVal path As String) As String
+    DataFileBroken = PathProblem(path)
+    If Len(DataFileBroken) > 0 Then Exit Function
     Select Case key
-        Case "data"
-            DataFileProblem = DataProblem(path)
-            If Len(DataFileProblem) = 0 Then DataFileProblem = PeopleProblem(path)
-        Case "personnel": DataFileProblem = PersonnelFileProblem(path)
-        Case "library": DataFileProblem = LibraryProblem(path)
+        Case "data": DataFileBroken = DataProblem(path)
+        Case "personnel": DataFileBroken = PersonnelFileProblem(path)
+        Case "library": DataFileBroken = LibraryProblem(path)
     End Select
 End Function
 
-' Why the signed-in person can't use the good data file at path: nothing says
-' which Personnel file goes with it and they are no Personnel admin, or it is
-' the one used now and they have no access there. The second would come up as
-' the app starts too, but an older file would be updated by then.
+' Why the signed-in person can't use the good data file at path: its Personnel
+' file is known and can't be opened, nothing says which one it is and they are
+' no Personnel admin, or they have no access there. The last comes up as the
+' app starts too, but an older file would be updated by then; so when the
+' Personnel file changes with it, only an older one is checked here, where
+' who they will be has to be worked out (PersonIn).
 Private Function PeopleProblem(ByVal path As String) As String
-    Dim pe As String, lib As String, db As DAO.Database, rs As DAO.Recordset, ok As Boolean
+    Dim pe As String, lib As String, db As DAO.Database, rs As DAO.Recordset, ok As Boolean, other As Boolean, id As Long
     If FilesWith(path, pe, lib) Then
-        If StrComp(pe, PersonnelPath(), vbTextCompare) <> 0 Then Exit Function
+        other = (StrComp(pe, PersonnelPath(), vbTextCompare) <> 0)
+    ElseIf Len(pe) > 0 Then
+        PeopleProblem = "This copy last used that data file with the Personnel file below, and it can't be opened now. With another " & _
+            "one, people could get each other's roles." & vbCrLf & pe & vbCrLf & "Try again when it can be reached. If it has moved for " & _
+            "good, get a fresh copy of " & APP_NAME & " from your administrator."
+        Exit Function
     ElseIf Len(DataFileWho("personnel")) > 0 Then
         PeopleProblem = "There is no Personnel file with that data file, so this copy can't tell whose roles are whose in it. " & _
             DataFileWho("personnel")
         Exit Function
     End If
     Set db = DBEngine.OpenDatabase(path, False, True)
+    If other And Val(SettingIn(db, "SchemaVersion")) >= DATA_VERSION Then db.Close: Exit Function
+    If other Then id = PersonIn(pe) Else id = SignedInPersonID()
     Set rs = db.OpenRecordset("SELECT PersonID, IsActive FROM tblPeople", dbOpenSnapshot)
     ok = rs.EOF                             ' a new data file has nobody yet: LoadRoles makes its first admin
     Do While Not rs.EOF
-        If rs!PersonID = SignedInPersonID() And Nz(rs!IsActive, False) Then ok = True
+        If rs!PersonID = id And Nz(rs!IsActive, False) Then ok = True
         rs.MoveNext
     Loop
     rs.Close
     db.Close
     If Not ok Then PeopleProblem = "You don't have access in that data file. Ask its " & APP_NAME & " admin to add you first."
+End Function
+
+' The person_id the signed-in person has in the Personnel file pe, where they
+' would sign in again as they did here: by Windows account (as the kit's
+' PersonnelWindowsPersonId finds it), or by sign-in name. 0 when they aren't
+' in it, are turned off or can't open this app.
+' Errors: the engine's.
+Private Function PersonIn(ByVal pe As String) As Long
+    Dim db As DAO.Database, rs As DAO.Recordset, crit As String
+    If SignedInByWindows() Then
+        crit = "(p.windows_sid=" & Q(WinSid()) & " OR (p.windows_sid Is Null AND p.windows_account=" & Q(WinAccount()) & "))"
+    Else
+        crit = "p.username=" & Q(DLookup("username", PERSON_TABLE, "person_id=" & SignedInPersonID()))
+    End If
+    Set db = DBEngine.OpenDatabase(pe, False, True, ";PWD=" & PersonnelKeyFor(pe))
+    Set rs = db.OpenRecordset("SELECT p.person_id FROM " & PERSON_TABLE & " AS p INNER JOIN " & PERSON_APP_TABLE & _
+        " AS a ON p.person_id = a.person_id WHERE " & crit & " AND p.is_active AND a.is_active AND a.app_code=" & Q(APP_CODE) & _
+        " ORDER BY p.windows_sid DESC", dbOpenSnapshot)     ' the account's own SID before one with none saved
+    If Not rs.EOF Then PersonIn = rs!person_id
+    rs.Close
+    db.Close
 End Function
 
 ' KitCheckBackendPath's refusal in its own words, or "".
@@ -249,7 +283,8 @@ Public Function DataFileFollow(ByVal key As String, ByVal path As String) As Var
 End Function
 
 ' The Personnel file (pe) and library (lib, "" for none) that go with the data
-' file at path (see the top of the module). False when nothing tells.
+' file at path (see the top of the module). False when nothing tells (pe is
+' ""), or when this copy knows the Personnel file and it can't be opened (pe).
 Private Function FilesWith(ByVal path As String, ByRef pe As String, ByRef lib As String) As Boolean
     Dim v As Variant, p() As String
     FilesWith = True
@@ -260,13 +295,12 @@ Private Function FilesWith(ByVal path As String, ByRef pe As String, ByRef lib A
     For Each v In Split(DataFilesKept(KNOWN_PROP), vbLf)
         p = Split(v, "|")
         If StrComp(p(0), path, vbTextCompare) = 0 Then
-            If Len(PersonnelFileProblem(p(1))) = 0 Then
-                pe = p(1): lib = p(2)
-                If Len(lib) > 0 Then
-                    If Len(LibraryProblem(lib)) > 0 Then lib = ""
-                End If
-                Exit Function
+            pe = p(1): lib = p(2)
+            If Len(PersonnelFileProblem(pe)) > 0 Then lib = "": FilesWith = False: Exit Function
+            If Len(lib) > 0 Then
+                If Len(LibraryProblem(lib)) > 0 Then lib = ""
             End If
+            Exit Function
         End If
     Next
     pe = PersonnelBeside(path)
