@@ -17,7 +17,10 @@ Option Explicit
 '      is told why and who to ask, and the app closes;
 '   5. the help (KitHelpSync): topics new in this build's help.txt go into the
 '      data file's help_topic table, then that table, with the admin's edits,
-'      replaces the build's copy, so F1 shows the edited text.
+'      replaces the build's copy, so F1 shows the edited text;
+'   6. the shared Reference library (StartReferences, modRefLibrary): linked
+'      when it is beside the Personnel file, and the references questions cite
+'      are brought in step with it.
 ' Then ShowPagesForRoles hides the sidebar pages they can't use, and
 ' frmMain.RoutePage sends any other way in (Ctrl+K) to the dashboard.
 '
@@ -53,7 +56,7 @@ Option Explicit
 ' modDataFiles, modErrors, modGlobals, modQuestions; the kit's modKitBackend, modKitHelp, modKitLocks,
 ' modKitShell, modKitUI, modKitUtil, modPersonnel, modPersonnelUI.
 
-Public Const DATA_VERSION As Long = 4            ' the tblSettings SchemaVersion this copy reads
+Public Const DATA_VERSION As Long = 5            ' the tblSettings SchemaVersion this copy reads
 
 ' Raised by the checks made at the point of a write when the signed-in person
 ' may not make it. Err.Description is the reason, written for the user.
@@ -132,14 +135,15 @@ Public Sub AppRestart(ByVal pg As String, ByVal signOut As Boolean)
     DropHandOffs
     ForgetStatuses
     m_skipShown = False
+    ForgetUnlinked
     If signOut Then PersonnelSignOut
     If IsFormOpen("dlgToast") Then DoCmd.Close acForm, "dlgToast", acSaveNo
     If IsFormOpen("frmMain") Then Forms("frmMain").Reopen pg
 End Sub
 
 ' Start-up, run by AppStart under the splash: the data file and its
-' version, sign-in, the person's roles and the help (see the top of the
-' module).
+' version, sign-in, the person's roles, the help and the Reference library
+' (see the top of the module).
 ' Returns True when the app may open, False when it should close (the user
 ' cancelled, or can't use it and was told why).
 ' Errors: the kit's and the engine's pass up to AppStart.
@@ -183,7 +187,10 @@ Public Function AppStartUp() As Boolean
     End If
     SplashStatus "Loading help" & ChrW(8230)
     SyncHelp
+    SplashStatus "Opening the Reference library" & ChrW(8230)
+    StartReferences                         ' logs its own failures and never stops the app
     TellAdminSkipped
+    TellAdminUnlinked
     AppStartUp = True
 End Function
 
@@ -384,6 +391,7 @@ Public Function DataVersionProblem() As String
         Exit Function
     End If
     If v >= 2 Then EnsureLinkHas "tblExamTopics", "ChangeNo"
+    If v >= 5 Then EnsureLinkHas "tblSourceRefs", "LibRefID"
     DataVersionProblem = KitVersionProblem(v, DATA_VERSION, "", "")
 End Function
 
@@ -433,6 +441,8 @@ End Function
 '   3: the unique indexes and relationships new data files have (UpgradeTo3).
 '   4: ixAuditOn, the audit trail by date (Admin: Logs searches it by day),
 '      and ixAuditPerson, by person and item (the Dashboard's recent activity).
+'   5: tblSourceRefs links to the shared Reference library (UpgradeTo5). Its
+'      rows are matched to the library after sign-in (modRefLibrary).
 Private Function UpgradeData(ByVal v As Long) As Long
     Dim db As DAO.Database, td As DAO.TableDef, fld As DAO.Field, has As Boolean, n As Long, d As String
     On Error GoTo Fail
@@ -460,6 +470,7 @@ Private Function UpgradeData(ByVal v As Long) As Long
         AddIndexIfMissing db, "ixAuditOn", "tblAuditTrail", "ActionOn", False
         AddIndexIfMissing db, "ixAuditPerson", "tblAuditTrail", "PersonID, ItemType, ItemID", False
     End If
+    If v < 5 Then UpgradeTo5 db
     ' A check left out is recorded with the version, so the admin is told (TellAdminSkipped).
     If Len(m_skipped) > 0 Then
         db.Execute "DELETE FROM tblSettings WHERE SettingKey=" & Q(SET_UPGRADE_SKIPPED), dbFailOnError
@@ -527,13 +538,51 @@ Private Sub UpgradeTo3(db As DAO.Database)
     AddIndexIfMissing db, "uxMarking", "tblClassLevels", "Marking"
     AddIndexIfMissing db, "uxPortionMark", "tblClassLevels", "PortionMark"
     AddIndexIfMissing db, "uxRoleCode", "tblRoles", "RoleCode"
-    AddIndexIfMissing db, "uxRefTitleNumber", "tblSourceRefs", "RefTitle, RefNumber"
     AddRelationIfMissing db, "rQ_Step", "tblRoles", "RoleID", "tblQuestions", "CurrentStepRoleID"
     AddRelationIfMissing db, "rE_Step", "tblRoles", "RoleID", "tblExams", "CurrentStepRoleID"
     AddRelationIfMissing db, "rE_C", "tblClassLevels", "ClassLevelID", "tblExams", "OverallClassLevelID"
     AddRelationIfMissing db, "rET_P", "tblPeople", "PersonID", "tblExamTopics", "SignedOffByPersonID"
     AddRelationIfMissing db, "rTk_CP", "tblPeople", "PersonID", "tblTasks", "CompletedByPersonID"
     AddRelationIfMissing db, "rQ_Rep", "tblQuestions", "QuestionID", "tblQuestions", "ReplacesQuestionID"
+End Sub
+
+' Step 5: tblSourceRefs gains the library entry each reference is (LibRefID,
+' LibStamp) and room for the library's longer titles and revisions. Its
+' unique index on title and number goes: the text now follows the library,
+' where two references from the old list can be one publication. No row and no
+' citation changes. The help topics about references that nobody edited go
+' too, so SyncHelp puts this build's text in their place.
+' Errors: all pass up, a table another copy holds open among them.
+Private Sub UpgradeTo5(db As DAO.Database)
+    Dim ix As DAO.Index, has As Boolean
+    For Each ix In db.TableDefs("tblSourceRefs").Indexes
+        If ix.Name = "uxRefTitleNumber" Then has = True
+    Next
+    If has Then db.Execute "DROP INDEX uxRefTitleNumber ON tblSourceRefs", dbFailOnError
+    AddColumnIfMissing db, "tblSourceRefs", "LibRefID", "LONG"
+    AddColumnIfMissing db, "tblSourceRefs", "LibStamp", "DATETIME"
+    db.Execute "ALTER TABLE tblSourceRefs ALTER COLUMN RefTitle TEXT(255)", dbFailOnError
+    db.Execute "ALTER TABLE tblSourceRefs ALTER COLUMN Revision TEXT(80)", dbFailOnError
+    db.TableDefs.Refresh
+    db.TableDefs("tblSourceRefs").Fields("RefTitle").Required = True        ' ALTER COLUMN takes no NOT NULL
+    AddIndexIfMissing db, "ixRefLib", "tblSourceRefs", "LibRefID", False
+    db.Execute "DELETE FROM help_topic WHERE updated_by='help.txt' AND topic_key IN ('questions', 'questions.bank', 'qedit', " & _
+        "'qedit.reference', 'logs')", dbFailOnError
+    CurrentDb.TableDefs("tblSourceRefs").RefreshLink        ' the link shows the new columns
+End Sub
+
+' Add column col (SQL type kind) to tbl unless it is there. Another copy
+' upgrading at the same moment may add it first (3380).
+Private Sub AddColumnIfMissing(db As DAO.Database, ByVal tbl As String, ByVal col As String, ByVal kind As String)
+    Dim fld As DAO.Field, n As Long, d As String
+    For Each fld In db.TableDefs(tbl).Fields
+        If StrComp(fld.Name, col, vbTextCompare) = 0 Then Exit Sub
+    Next
+    On Error Resume Next
+    db.Execute "ALTER TABLE " & tbl & " ADD COLUMN " & col & " " & kind, dbFailOnError
+    n = Err.Number: d = Err.Description
+    On Error GoTo 0
+    If n <> 0 And n <> 3380 Then Err.Raise n, "modSignIn.UpgradeData", d
 End Sub
 
 ' Add index nm on tbl (cols), unique unless isUnique is False, unless the

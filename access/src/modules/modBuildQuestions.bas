@@ -3,7 +3,7 @@ Option Explicit
 
 ' Exam Generator (Access edition) - the question bank of build phase 5: the
 ' Question bank page (pgQuestions), the Question editor (pgQuestionEdit) and
-' its dialogs dlgPart, dlgReference and dlgHistory; and the question
+' its dialogs dlgPart, dlgCite and dlgHistory; and the question
 ' approvals of build phase 6: the Approvals page (pgApprovals) and dlgReject;
 ' and dlgBankExport, the topics to export the bank from (modBank).
 ' modBuild.BuildPages calls BuildQuestionGrids first, then the pages;
@@ -66,8 +66,8 @@ Private Function QuestionCols() As Variant
 End Function
 
 Private Function RefCols() As Variant
-    RefCols = Array("RefTitle|Reference|236|bs", "RefNumber|Number|120|ms", "Revision|Rev.|56|m", "cited|Questions|88|r", _
-        "state|Status|88|p")
+    RefCols = Array("RefTitle|Reference|204|bs", "RefNumber|Number|120|ms", "Revision|Rev.|80|m", "cited|Questions|80|r", _
+        "state|Status|104|p")
 End Function
 
 Private Function RefQCols() As Variant
@@ -112,10 +112,11 @@ End Function
 
 ' Two tabs. Questions: the search box and status chips over the list of
 ' questions (funnels on each column), and the picked question on the right
-' with Edit, History and More. References: the list of references with how
-' many questions cite each, and the picked one on the right, its fields and
-' the questions citing it. The two tabs' controls are listed in the hidden
-' labels grpQ and grpR (GroupSince), which the page shows and hides.
+' with Edit, History and More. References: the shared Reference library's
+' publications with how many questions cite each, and the picked one on the
+' right (it is changed in the library, not here) with the questions citing it.
+' The two tabs' controls are listed in the hidden labels grpQ and grpR
+' (GroupSince), which the page shows and hides.
 Public Sub Build_pgQuestions()
     Dim c As Control, x As Long, y As Long, h As Long, fx As Long, fw As Long, btnY As Long, before As Object, d As Object
     NewForm "", 0, PAGE_W, PAGE_H
@@ -170,6 +171,10 @@ Public Sub Build_pgQuestions()
     ' The References tab.
     Set before = NamesNow()
     Card "RList", "References", PAGE_PAD, y, ListW(), h, , 2, 2
+    Set c = Link("lnkLibrary", "Open the Reference library", PAGE_PAD + ListW() - px(16) - px(200), y + px(10), px(200), px(20), _
+        "=OpenReferenceLibrary()", 9)
+    c.TextAlign = 3: Anchor c, 1, 0
+    c.ControlTipText = "The shared list every app cites: search it, add a publication, or open its document"
     GridHeaders "hdrRefs", RefCols(), PAGE_PAD + px(16), y + px(40), w:=ListW() - px(32), sortSf:="sfRefs"
     Set c = SubF("sfRefs", "subGridRefs", PAGE_PAD + px(16), y + px(62), ListW() - px(32), h - px(78)): Anchor c, 2, 2
     EmptyState "emptyRefs", PAGE_PAD + px(16), y + px(90), ListW() - px(32), "E8F1", "No references match", _
@@ -177,16 +182,16 @@ Public Sub Build_pgQuestions()
     Card "RDetail", "Reference", x, y, DETAIL_W, h, , 1, 2
     Set d = NamesNow()
     Set c = Btn("btnRefMore", "More", x + DETAIL_W - px(16) - px(72), y + px(8), px(72), px(28), "ghost"): Anchor c, 1, 0
-    c.ControlTipText = "Turn the reference off or on, or delete it (or right-click its row)"
+    c.ControlTipText = "Open its document, or change it in the shared library (or right-click its row)"
     FieldLbl "capRefTitle", "TITLE", fx, y + px(44), fw
-    Txt "txtRefTitle", "", fx, y + px(62), fw, px(30)
-    FieldLbl "capRefNumber", "NUMBER", fx, y + px(100), px(200)
-    Txt "txtRefNumber", "", fx, y + px(118), px(200), px(30)
-    FieldLbl "capRefRev", "REVISION", fx + px(212), y + px(100), fw - px(212)
-    Txt "txtRefRev", "", fx + px(212), y + px(118), fw - px(212), px(30)
-    Set c = Btn("btnRefSave", "Save", fx, y + px(158), px(80), px(28), "outline")
-    c.ControlTipText = "Save the reference's title, number and revision (Ctrl+S)"
-    Lbl "lblRefState", "", fx + px(92), y + px(158), fw - px(92), px(28), 9, False, CLR_MUTED_FG
+    Lbl "lblRefTitle", "", fx, y + px(62), fw, px(36), 10
+    FieldLbl "capRefNumber", "NUMBER", fx, y + px(104), px(200)
+    Lbl "lblRefNumber", "", fx, y + px(122), px(200), px(20), 10
+    FieldLbl "capRefRev", "REVISION", fx + px(212), y + px(104), fw - px(212)
+    Lbl "lblRefRev", "", fx + px(212), y + px(122), fw - px(212), px(20), 10
+    Set c = Btn("btnRefOpen", "Open document", fx, y + px(158), px(124), px(28), "outline")
+    c.ControlTipText = "Open the document the library links to this publication"
+    Lbl "lblRefState", "", fx + px(136), y + px(156), fw - px(136), px(34), 9, False, CLR_MUTED_FG
     FieldLbl "capRefQs", "QUESTIONS CITING IT", fx, y + px(200), fw
     GridHeaders "hdrRefQs", RefQCols(), fx, y + px(220), w:=fw
     Set d = AnchorSince(d, 1, 0)
@@ -307,7 +312,7 @@ Public Sub Build_pgQuestionEdit()
     GridHeaders "hdrQRefs", QRefCols(), ix, iy + px(52), "tbRefs", w:=iw
     SubF "sfRefs", "subGridQRefs", ix, iy + px(74), iw, btnY - px(8) - (iy + px(74)), acDetail, "tbRefs"
     Set c = Btn("btnAddRef", "Cite a reference", ix, btnY, px(140), px(28), "outline", acDetail, "tbRefs")
-    c.ControlTipText = "Cite a reference already in the list, or add a new one"
+    c.ControlTipText = "Cite a publication from the shared Reference library, or add one that isn't in it"
     Set c = Btn("btnEditRef", "Change paragraph", ix + px(148), btnY, px(144), px(28), "ghost", acDetail, "tbRefs")
     c.ControlTipText = "Change the paragraph cited (or double-click the row)"
     Set c = Btn("btnRemoveRef", "Remove", ix + px(300), btnY, px(80), px(28), "ghost", acDetail, "tbRefs")
@@ -392,36 +397,30 @@ Public Sub Build_dlgPart()
     SaveForm "dlgPart"
 End Sub
 
-' Cite a reference (from the editor) or add one (from the bank). Cite:
-' pick a reference already listed, or add a new one, and give the
-' paragraph. Changing a citation: only the paragraph.
-Public Sub Build_dlgReference()
+' Cite a reference in the question editor: pick a publication from the
+' shared Reference library (or add one to it) and give the paragraph.
+' Changing a citation: only the paragraph.
+Public Sub Build_dlgCite()
     Dim c As Control, w As Long, iw As Long
-    w = px(500): iw = w - px(40)
-    NewDialog "Reference", w, px(410)
+    w = px(560): iw = w - px(40)
+    NewDialog "Reference", w, px(330)
     Ev F, "OnLoad"
     Lbl "lblHead", "", px(20), px(20), iw, px(24), 11, True
-    Segmented "segSource", "", px(20), px(60), iw, "pick|Cite one already listed;new|Add a new reference", px(30), "SourceChanged"
-    FieldLbl "capRef", "REFERENCE", px(20), px(104), iw
-    Set c = PickBox("txtRef", "", "SELECT RefID, RefTitle, Nz(RefNumber,'') & IIf(Nz(Revision,'')='','',' rev ' & Revision) AS info " & _
-        "FROM tblSourceRefs WHERE IsActive", px(20), px(122), iw, px(30), "Type part of a title or number")
+    FieldLbl "capRef", "REFERENCE", px(20), px(60), iw
+    Set c = PickBox("txtRef", "", RefPickSql(), px(20), px(78), iw, px(30), "Type part of a title or number")
     Ev c, "OnKeyDown"
-    FieldLbl "capTitle", "TITLE", px(20), px(104), iw
-    Txt "txtTitle", "", px(20), px(122), iw, px(30)
-    FieldLbl "capNumber", "NUMBER", px(20), px(162), px(300)
-    Txt "txtNumber", "", px(20), px(180), px(300), px(30)
-    FieldLbl "capRev", "REVISION", px(332), px(162), iw - px(312)
-    Txt "txtRev", "", px(332), px(180), iw - px(312), px(30)
-    FieldLbl "capPara", "PARAGRAPH", px(20), px(222), px(220)
-    Txt "txtPara", "", px(20), px(240), px(220), px(30)
-    Lbl "lblParaHint", "Where in the reference the answer is, such as 3.2.1 or Table 4. Optional.", px(252), px(236), _
+    Set c = Btn("btnAddLib", "Add to the library...", px(20), px(116), px(160), px(28), "ghost")
+    c.ControlTipText = "Add a publication to the shared Reference library and cite it"
+    FieldLbl "capPara", "PARAGRAPH", px(20), px(156), px(220)
+    Txt "txtPara", "", px(20), px(174), px(220), px(30)
+    Lbl "lblParaHint", "Where in the reference the answer is, such as 3.2.1 or Table 4. Optional.", px(252), px(170), _
         iw - px(232), px(36), 9, False, CLR_MUTED_FG
-    Lbl "lblNote", "", px(20), px(284), iw, px(54), 9, False, CLR_MUTED_FG
-    Set c = Btn("btnOK", "OK", w - px(20) - 2 * px(88) - px(8), px(360), px(88), px(30))
+    Lbl "lblNote", "", px(20), px(216), iw, px(54), 9, False, CLR_MUTED_FG
+    Set c = Btn("btnOK", "OK", w - px(20) - 2 * px(88) - px(8), px(280), px(88), px(30))
     c.Default = True
-    Set c = Btn("btnCancel", "Cancel", w - px(20) - px(88), px(360), px(88), px(30), "outline")
+    Set c = Btn("btnCancel", "Cancel", w - px(20) - px(88), px(280), px(88), px(30), "outline")
     c.Cancel = True
-    SaveForm "dlgReference"
+    SaveForm "dlgCite"
 End Sub
 
 ' Every version of one question: who wrote, changed, submitted, approved,

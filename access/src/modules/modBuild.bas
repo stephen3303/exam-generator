@@ -24,12 +24,12 @@ Option Explicit
 ' modBuildAppearance, modBuildDash, modBuildExams, modBuildLogs, modBuildQuestions, modDataFiles, modErrors, modGlobals,
 ' modQuestions, modStats; the kit's modDarkMode, modGridCols, modGridFilter,
 ' modKitBackend, modKitHelp, modKitKeys, modKitPalette, modKitShell,
-' modMenu, modPersonnelUI, modTrust, modUIKit.
+' modMenu, modPersonnelUI, modReferencesUI, modTrust, modUIKit.
 
 Public Const APP_VERSION As String = "1.1.0"
 
 Public Const PAGE_W As Long = 15840             ' the page area, 1056 px
-Public Const PAGE_H As Long = 9600              ' 640 px: the admin's sidebar (12 pages and 2 links) fits
+Public Const PAGE_H As Long = 9600              ' 640 px: the admin's sidebar (12 pages and 3 links) fits
 Public Const PAGE_PAD As Long = 480                   ' page padding, 32 px
 Private Const HELP_LIST_W As Long = 5100        ' Help topics: the list card, 340 px
 
@@ -96,7 +96,7 @@ Private Sub BuildUserInterface()
     Build_dlgAppearance            ' palette picker (modBuildAppearance)
     Build_dlgTemplateTopic         ' a template's topic and count (modBuildAdmin)
     Build_dlgPart                  ' a question's part (modBuildQuestions)
-    Build_dlgReference             ' cite or add a reference
+    Build_dlgCite                  ' cite a reference from the shared library
     Build_dlgHistory               ' a question's history
     Build_dlgReject                ' send a question back to its author
     Build_dlgBankExport            ' the topics to export the bank from
@@ -116,6 +116,7 @@ Private Sub BuildUserInterface()
     BuildPickDialog                ' dlgPick, for PickBox and PersonPickBox
     BuildHelpDialog                ' dlgHelp, for KitHelp (Help in the sidebar and F1)
     BuildPaletteDialog             ' dlgPalette, for Ctrl+K (KitPalette)
+    BuildReferenceDialogs          ' dlgReferences, dlgReference, dlgRefEditors: the shared Reference library
     BuildPersonnelDialogs          ' dlgPersonnelSetup, dlgSignIn, dlgPersonnel, dlgPerson (KitPersonnelStart)
     BuildSplash "frmMain", "Questions and exams", ChrW(&HE82D)
     Build_frmMain
@@ -252,8 +253,10 @@ End Sub
 
 ' The shell: the sidebar of pages and the page host sfPage. At sign-in the
 ' pages a person's roles don't allow are hidden (ShowPagesForRoles).
-' My settings is a bottom link; it, its Data files page and the question
-' editor, which no sidebar item opens, come from frmMain's PageForm.
+' Reference library, Help and My settings are bottom links: the library opens
+' in the kit's own window (modRefLibrary). My settings, its Data files page
+' and the question editor, which no sidebar item opens, come from frmMain's
+' PageForm.
 Private Sub Build_frmMain()
     ShellBuild APP_NAME, "Questions and exams", _
         Array("dash|Dashboard|pgDash|E80F", "review|My reviews|pgReview|E73E", _
@@ -262,7 +265,7 @@ Private Sub Build_frmMain()
             "topics|Topics|pgAdmTopics|E8EC", "templates|Templates|pgAdmTemplates|E8F1", _
             "people|People and routing|pgAdmPeople|E716", "rules|Rules and lists|pgAdmRules|E9E9", _
             "helptopics|Help topics|pgAdmHelp|E70F", "logs|Logs|pgAdmLogs|E81C"), _
-        Array("help|Help|E897|=KitHelp()", "settings|My settings|E713|=NavTo(""settings"")"), _
+        Array("reflib|Reference library|E736|=OpenReferenceLibrary()", "help|Help|E897|=KitHelp()", "settings|My settings|E713|=NavTo(""settings"")"), _
         PAGE_W, PAGE_H
     ' "Exam Generator" in the kit's 13pt bold lost its last letter beside the
     ' collapse button; 12pt fits the brand's width.

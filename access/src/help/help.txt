@@ -177,12 +177,16 @@ Pick a row to see the question: its status and who last acted on it, its text, t
 - **Retired**: replaced by a newer version once that version was approved. It is kept for the record and never drawn.
 
 # References
-The **References** tab lists the documents questions cite, with how many current questions cite each. Anyone who writes questions can click **New reference** to add one to the list. SMEs and the admin can also:
-- Correct a reference's title, number or revision and click **Save**. Every question citing it shows the change, so a different document should be a new reference instead.
-- Use **More** to turn a reference off (it can't be cited again; questions citing it keep it), or to delete one that no question cites.
-- Click **Show in the question list** to see only the questions citing it. **Show all questions** goes back to all of them.
+The **References** tab shows the shared Reference library, the one list of publications every app cites, with how many current questions cite each. Exam Generator has no list of its own.
+- **New reference** adds a publication to the library. Anyone signed in can. If the library already has it, that one is used.
+- **Open document** opens the file or web address the library has for it.
+- **Open the Reference library** (also **Reference library** in the sidebar) opens the library itself. Library editors and Personnel admins change or retire a publication there, and every question citing it shows the change.
+- A retired publication (superseded or cancelled) can't be cited again. Questions citing it keep it, and it stays on this tab with its status.
+- **Not in library** marks a reference from before the shared library. One that had been turned off moves there, as retired, the next time a Library editor or Personnel admin signs in. One whose number another publication has too waits for the admin: **More** > **Put it in the library** adds it under its right number, or picks the publication it is.
+- **Show in the question list** shows only the questions citing it. **Show all questions** goes back to all of them.
+If the tab says the shared library is not connected, it lists the references as they were last read. Open **Reference library** in the sidebar: it says what is wrong, and a Personnel admin can set the library up there.
 
-Each addition, correction, turn off or on and deletion is kept in the audit record with who made it and when; a correction keeps the old title, number and revision too.
+The library keeps its own history of each publication, with who changed it and when. The audit record here shows when a reference was first cited, or matched to the library and how it read before.
 
 === questions.history | A question's history
 Every version of one question, newest first: who wrote, changed, submitted, approved, rejected and retired it, when, at which approval step, and any comments. The rows are never changed or deleted. A draft that was deleted no longer shows here, but its rows stay in the audit record.
@@ -207,11 +211,11 @@ Commas, quotes, line breaks, numbers like 0800 and text starting with = come bac
 # Importing
 **Export** > **Import questions** asks for the workbook, then checks every row before anything is saved.
 - If any row has a problem, nothing is imported. The message lists the problems with their sheet and row, and offers to copy the full list. Fix them in the file and import it again.
-- Otherwise it says how many questions it will import and into which topics, which references are already in the bank and which are new, and which questions it skips. Click **OK** to import them all, or **Cancel**.
+- Otherwise it says how many questions it will import and into which topics, which references are already in the Reference library and which are new, and which questions it skips. Click **OK** to import them all, or **Cancel**.
 - Each question comes in as a new **Draft** in its topic, with you as its author, and goes through the SMEs and the approval chain like any other. It can't be drawn for an exam until it is approved.
 - A question already in its topic, with the same text, parts and options (ignoring spaces and capitals), is skipped, and so is a second copy in the same file.
-- A topic turned off, or a reference turned off in the bank, takes no new questions. A question in one is a problem unless it would be skipped anyway.
-- A reference with the same title and number as one in the bank is that one; any other is added to the shared list.
+- A topic turned off, or a reference retired in the Reference library, takes no new questions. A question in one is a problem unless it would be skipped anyway.
+- A reference that is already in the shared Reference library (the same number, however it is typed) is that one, with the library's title and revision; any other is added to the library. Two new references with one number and different titles are a problem: the library keeps one publication for a number.
 - The **Question ID** numbers in the file only link its sheets; the bank gives each imported question its own number.
 - Each imported question, each new reference and the import itself are kept in the audit record.
 
@@ -228,7 +232,7 @@ Write a question with its parts, portion markings, answer options and references
 - **Question**: the text as it will print. Extra spaces and blank lines are tidied when you save.
 - **Parts**: a question with parts (A, B...) needs at least two. Each part has its own text, points, portion marking and reference answer, and the parts' points must add up to the question's. Parts are lettered by their order; the arrows move a part.
 - **Answer options**: the choices of a multiple choice question, lettered A, B... in their order. With parts, each part has its own options: pick the part in the box beside the buttons before you click **Add option**. Select an option and click **Mark correct**; each question or part has one correct option.
-- **References**: the documents the answer comes from, with the paragraph. **Cite a reference** picks one from the shared list or adds a new one. **Change paragraph** (or a double-click) changes the paragraph cited, and **Remove** stops citing it.
+- **References**: the documents the answer comes from, with the paragraph. **Cite a reference** picks one from the shared Reference library, or adds one it doesn't have. **Change paragraph** (or a double-click) changes the paragraph cited, and **Remove** stops citing it.
 - **Reference answer**: the answer key for the command. It is never printed on the exam.
 - **History**: every version's audit rows.
 
@@ -258,11 +262,62 @@ A part (A, B...) of a multipart question.
 Click **OK** to keep the part in the question. It is saved to the bank with the question, when you click **Save** in the editor.
 
 === qedit.reference | Citing a reference
-- **Cite one already listed**: type part of its title or number and pick it from the list. Only references turned on are listed.
-- **Add a new reference**: give its title, number and revision as the document shows them. OK adds it to the shared list at once, so others can cite it too, even if you don't save the question.
+- **Reference**: type part of its title or number and pick it from the list. The list is the shared Reference library's active publications.
+- **Add to the library**: when it isn't listed, add the publication to the library. Every app can cite it at once, even if you don't save the question.
 - **Paragraph**: where in the reference the answer is, such as 3.2.1 or Table 4. It is optional.
 
 To cite a different reference, remove the citation and cite the other one.
+
+=== reflib | Reference library
+One shared Reference library holds the instructions, manuals and notices that
+every app cites, in Access and on the web. Add a publication once and every app
+can cite it.
+
+# Find a reference
+- Type part of its short title, title, publisher, change or notes in the search box.
+- The columns are in the library's order: Short title, Title, Publisher, Classification, Edition, Change, Revised.
+- **Show retired** adds superseded and cancelled references. Citations to them still work.
+- **Document** says whether a file or web address is linked. **Open** shows it.
+
+# Add a reference
+Anyone signed in can add one with **Add reference**. If the library already has
+the same publication (the same short title, however it is typed, whatever its
+edition or change), that one is used instead of adding it twice.
+
+# Import and export
+- **Export** saves the whole library as an Excel workbook or CSV file, in these columns: Short Title (Publication Number), Title, Publisher, Classification, Current Edition, Current Change, Date of current Revision, then Document, Notes, Status and Superseded by. The web's Reference library page uses the same layout.
+- **Import** (Library editors) reads a sheet in that layout. It checks every row first and says what it would add and change. A row whose short title is already in the library updates that record; a blank cell keeps what the library has.
+- If any row has a problem, nothing is imported: fix the rows it names and import again.
+
+# Change or retire a reference
+Only Library editors and Personnel admins can. Double-click a reference, or pick
+it and choose **Change**. A Personnel admin chooses the editors with **Library
+editors**.
+
+=== reflib.reference | Add or change a reference
+- **Short title (publication number)** is the publication without its edition letter, such as OPNAVINST 3120.32. Leave it blank for a document without one; then its title tells it apart.
+- **Publisher** is who issues it, such as OPNAV.
+- **Classification** is the document's classification marking. A REL TO marking can be typed, such as SECRET//REL TO USA, FVEY.
+- **Current edition** (such as D) and **Current change** (such as CH-1) are kept on this one record. When a new edition or change comes out, change them here rather than adding another reference: everything that cites it stays current.
+- A citation prints the short title with its edition: OPNAVINST 3120.32 with edition D prints OPNAVINST 3120.32D.
+- **Date of current revision** is the date of the edition or change it is at.
+- **Document** is a file on the shared drive (\\server\share\... or S:\...) or a web address. **Browse** opens the Windows file picker. Choose the copy on the shared drive, so everyone can open it.
+- A PDF opens at the page a citation names. Other documents open in their usual program. Programs and scripts are never opened from the library.
+
+# Retire a reference
+Set **Status** to superseded (and choose what replaced it in **Superseded by**)
+or cancelled. References are never deleted: citations to them keep working.
+**History** shows who added and changed it, and from which PC.
+
+# Someone changed it first
+If someone else saved a change after you opened the reference, Save says so.
+Close it, open it again to see their change, then make yours again.
+
+=== reflib.editors | Library editors
+Library editors change, retire and supersede references in every app, Access
+and web. Personnel admins always can, so they aren't listed.
+- Type a name, pick the person, and choose **Add**.
+- Pick an editor in the list and choose **Remove** to take the right away.
 
 === stats | Statistics
 How many questions each topic gave on approved exams over a period, and how much of each topic came from one reference. The figures are per topic, and per reference within a topic.
@@ -377,7 +432,7 @@ Each new copy of the app brings its own wording for the topics, but only for top
 The audit trail and the error log, for the admin. Both tabs share the search box and the dates, which start at the last 30 days.
 
 # Audit trail
-Every change the app records, newest first: who authored, edited, submitted, approved or sent back a question; who generated, swapped, signed off, approved, sent back or downloaded an exam; who added, changed, turned off or on, or deleted a reference; and who gave or took a role, turned admin or access on or off, added or removed a topic's SMEs, or changed a classification level; and who exported or imported the question bank. **As** is the role the step was taken as. A draft question that was deleted shows as "Question" and its number, marked deleted; its Deleted entry names its key. Nobody can change or delete the audit trail from the app.
+Every change the app records, newest first: who authored, edited, submitted, approved or sent back a question; who generated, swapped, signed off, approved, sent back or downloaded an exam; which references were cited for the first time or matched to the shared Reference library (**Linked**), and, from before the library, who changed one; the library keeps its own history of each publication; and who gave or took a role, turned admin or access on or off, added or removed a topic's SMEs, or changed a classification level; and who exported or imported the question bank. **As** is the role the step was taken as. A draft question that was deleted shows as "Question" and its number, marked deleted; its Deleted entry names its key. Nobody can change or delete the audit trail from the app.
 
 # Errors
 Every error anyone's copy of the app has hit, newest first, with the page, the procedure and the error. Click an entry to see all of it: the call trail, the form and control, and the computer and build. **Copy** puts the whole entry on the clipboard, to paste into an email to whoever maintains the app.
@@ -423,14 +478,14 @@ The shared database files this copy of Exam Generator is linked to. Open it with
 # The files
 - **Exam Generator data file**: the questions, exams, approvals, roles, settings and this help.
 - **Personnel file**: the people who can sign in, shared with the other apps.
-- **Reference library**: the publications questions cite, shared with the other apps. It is listed when your version of Exam Generator uses it.
+- **Reference library**: the publications questions cite, shared with the other apps.
 
 # Change a file
 Click **Change** on its card and pick the file. The app checks it first, then says what will change and asks. After **Yes** it starts again on that file and comes back to this page.
 - Only this copy uses the new file, on this computer. Other people's copies keep their links.
 - Anyone can choose another data file. Only a Personnel admin can choose another Personnel file or Reference library, because those decide who people are and which publications everyone's questions cite.
 - A data file brings along the Personnel file and Reference library that go with it: the ones this copy last used it with, or else the Personnel file in the **Personnel** folder beside the data file's own folder, and the library beside that. The question before the change names them. When there is no Personnel file with it, only a Personnel admin can go on. When the one this copy used it with can't be opened, nobody can until it is back.
-- A Reference library should be the same for everyone who uses the data file, because each copy matches the data file's references to its own library as it starts. Change it on every copy.
+- A Reference library should be the same for everyone who uses the data file, because each copy matches the data file's references to its own library as it starts. Change it on every copy, and open them all again. A new copy, or one that can't reach its library as it starts, uses the library beside the Personnel file, so keep the library there.
 - You need a role in the data file you pick. If the app can't open with it, it goes back to the files it used before. If those can't be reached either, it closes and tries again when you open it.
 
 # When a file is refused
