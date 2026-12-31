@@ -25,7 +25,6 @@
         "access/src/modules/modExamApprovals.bas",
         "access/tools/Test-EmptyStart.ps1",
         "access/tools/modSeedDemo.bas",
-        "access/tools/modWalk.bas",
         "access/tools/seed-demo.ps1"
       ],
       "tests": [
@@ -72,7 +71,18 @@
     },
     {
       "paths": [
-        "access/tools/ReleaseLock.ps1"
+        "access/tools/AppWalk.ps1",
+        "access/tools/modWalk.bas"
+      ],
+      "tests": [
+        "seed-docs",
+        "release"
+      ]
+    },
+    {
+      "paths": [
+        "access/tools/ReleaseLock.ps1",
+        "access/tools/Test-Upgrade.ps1"
       ],
       "tests": [
         "release"

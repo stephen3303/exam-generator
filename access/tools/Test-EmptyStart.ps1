@@ -10,7 +10,8 @@
 # made. There must be no Personnel file beside the data file's folder: the app makes it
 # there, with this Windows account as its admin. Everyone else signs in with a password.
 # modWalk.bas is loaded into a copy of the front end, to press its buttons, type in its
-# boxes and read what it shows. Nothing is written to the data file but by the app.
+# boxes and read what it shows (AppWalk.ps1 has the functions that do it). Nothing is
+# written to the data file but by the app.
 # Every name, question and publication here is made up.
 #
 # Who does what (one person a step, so every hand-over is seen):
@@ -48,149 +49,12 @@ $TOPIC2 = 'Radio procedures (made up)'
 $TEMPLATE = 'Quarterly exam (made up)'
 $FOR = 'Training Boat 1 (made up)'
 
-$script:fails = 0
-$script:shots = 0
-function Test-That([bool]$ok, [string]$what) {
-    if ($ok) { Write-Host "ok    $what" } else { Write-Host "FAIL  $what"; $script:fails++ }
-}
-function Write-Step([string]$what) { $script:at = $what; Write-Host "-- $what" }
-
-# ---------------------------------------------------------------------------
-# The app (modWalk.bas)
-# ---------------------------------------------------------------------------
-
-# What the app's function $name returns, as text; asked again while Access is too busy to answer.
-function Read-App([string]$name, [object[]]$with = @()) {
-    for ($try = 1; ; $try++) {
-        try {
-            $a = @($with) + @($null, $null, $null)
-            $p = $a[0]; $q = $a[1]; $r = $a[2]
-            # Text from a cmdlet comes wrapped in an object that Access refuses (type mismatch): pass the text itself.
-            if ($p -is [string]) { $p = [string]::Concat($p, '') }
-            if ($q -is [string]) { $q = [string]::Concat($q, '') }
-            if ($r -is [string]) { $r = [string]::Concat($r, '') }
-            switch ($with.Count) {
-                0 { return [string]$acc.Run($name) }
-                1 { return [string]$acc.Run($name, [ref]$p) }
-                2 { return [string]$acc.Run($name, [ref]$p, [ref]$q) }
-                3 { return [string]$acc.Run($name, [ref]$p, [ref]$q, [ref]$r) }
-            }
-        } catch { if ($try -ge 20 -or $watch.Killed) { throw }; Start-Sleep -Milliseconds 300 }
-    }
-}
-# The same for a function that returns "" when it is done; stops the test otherwise.
-function Invoke-App([string]$name, [object[]]$with) {
-    $said = Read-App $name $with
-    if ($said) { throw $said }
-}
-function Get-Shown([string]$where, [string]$name, [string]$prop = 'Value') { return Read-App 'WalkRead' @($where, $name, $prop) }
-function Test-Open([string]$form) { return [bool]$acc.Run('IsFormOpen', [ref]$form) }
-function Get-Count([string]$table, [string]$where = '') {
-    if ($where) { return [int]$acc.DCount('*', $table, $where) } else { return [int]$acc.DCount('*', $table) }
-}
-function Get-Value([string]$what, [string]$table, [string]$where) { return [string]$acc.DLookup($what, $table, $where) }
-
-# Wait until $test gives true. A test that fails counts as not yet. The app saying
-# something nobody expects here ends the wait at once: it is what went wrong.
-function Wait-That([scriptblock]$test, [string]$what, [int]$seconds = 45, [switch]$MessageOk) {
-    $until = (Get-Date).AddSeconds($seconds)
-    $last = ''; $says = ''
-    do {
-        try { if (& $test) { Test-That $true $what; return } } catch { $last = $_.Exception.Message }
-        if ($watch.Killed) { throw "Access was stopped while waiting: $what" }
-        if (-not $MessageOk) {
-            try { $says = Read-App 'WalkMessage' } catch { }
-            if ($says -like 'couldn''t read*') { $says = '' }       # it was just closing
-            if ($says) { break }
-        }
-        Start-Sleep -Milliseconds 300
-    } while ((Get-Date) -lt $until)
-    $page = ''; $state = ''
-    try { $page = Read-App 'WalkPage' } catch { $page = $_.Exception.Message }
-    try { $state = Read-App 'WalkState' } catch { }
-    Save-Screen 'stopped'
-    if ($says) { throw "instead of ""$what"", the app says: $says (page: $page. $state)" }
-    throw "not so in $seconds seconds: $what. Page: $page. $state Last error: $last"
-}
-
-# Press a button once. Windows of the app take presses the way the first one did ($how),
-# pages the way that last worked there ($pageHow).
-function Push-Button([string]$where, [string]$name) {
-    Invoke-App 'WalkHow' @($(if ($where -like 'dlg*') { $script:how } else { $script:pageHow }))
-    Invoke-App 'WalkClick' @($where, $name)
-    Start-Sleep -Milliseconds 250
-}
-# Press a button on a page until $test gives true: when nothing comes of it, again in another
-# way (the space bar; a switch's own function). Only for buttons that may be pressed twice.
-# Whoever calls checks what came of it, and says so when it is nothing.
-function Push-Until([string]$where, [string]$name, [scriptblock]$test) {
-    $first = $script:pageHow
-    foreach ($way in @($first) + @(0, 1, 2 | Where-Object { $_ -ne $first })) {
-        if ($way -ne $first) { Write-Host "note  $name didn't take the press, trying another way ($way). $(Read-App 'WalkState')" }
-        Invoke-App 'WalkHow' @($way)
-        Invoke-App 'WalkClick' @($where, $name)
-        $until = (Get-Date).AddSeconds(8)
-        do {
-            Start-Sleep -Milliseconds 250
-            try {
-                if (& $test) { if ($way -ne 2) { $script:pageHow = $way }; return }
-                if (Read-App 'WalkMessage') { return }
-            } catch { if ($watch.Killed) { throw } }
-        } while ((Get-Date) -lt $until)
-    }
-}
-$asks = { (Read-App 'WalkPrompt') -or (Read-App 'WalkMessage') }        # a question or message shows
-function Set-Box([string]$where, [string]$name, [string]$text) { Invoke-App 'WalkType' @($where, $name, $text) }
-function Select-Pick([string]$where, [string]$name, [string]$text) { Invoke-App 'WalkPick' @($where, $name, $text) }
-function Select-Row([string]$where, [string]$sf, [int]$id) { Invoke-App 'WalkRow' @($where, $sf, $id) }
-function Select-Tab([int]$n) { Invoke-App 'WalkTab' @('page', 'tabQ', $n) }
-
-# Go to a page by its sidebar item.
-function Open-Page([string]$key, [string]$form) {
-    Push-Button 'shell' "nb_$key"
-    Wait-That { (Read-App 'WalkPage') -eq $form } "the page $form opens"
-    Start-Sleep -Milliseconds 400           # its own start-up timer
-}
-# Wait for the app's message, check that it is like $like and press its button $answer.
-function Send-Answer([string]$like, [string]$answer) {
-    Wait-That { [bool](Read-App 'WalkMessage') } "the app asks before it goes on" 45 -MessageOk
-    Start-Sleep -Milliseconds 300           # its buttons are set as it opens
-    $says = Read-App 'WalkMessage'
-    if ($says -notlike $like) { throw "the app says ""$says"", not something like ""$like""" }
-    $btn = Read-App 'WalkAnswer' @($answer)
-    if (-not $btn) { throw "the message has no button ${answer}: $says" }
-    Save-Screen 'message'
-    Push-Button 'dlgMessage' $btn
-}
-# Wait for the app's question window, check what it asks and answer it with $text.
-function Send-Text([string]$like, [string]$text) {
-    Wait-That { (Read-App 'WalkPrompt') -like $like } "the app asks: $like"
-    Set-Box 'dlgInput' 'txtValue' $text
-    Push-Button 'dlgInput' 'btnOK'
-    Wait-That { (Read-App 'WalkPrompt') -notlike $like } 'and takes the answer'
-}
-function Wait-Closed([string]$form, [int]$seconds = 45) { Wait-That { -not (Test-Open $form) } "$form closes" $seconds }
-
-function Save-Screen([string]$name) {
-    try {
-        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-        Start-Sleep -Milliseconds 500
-        $script:shots++
-        $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-        $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-        $g = [System.Drawing.Graphics]::FromImage($bmp)
-        $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-        $bmp.Save((Join-Path $screens ('{0:00}-{1}.png' -f $script:shots, $name)), [System.Drawing.Imaging.ImageFormat]::Png)
-        $g.Dispose(); $bmp.Dispose()
-    } catch { Write-Host "note  no picture of $name ($($_.Exception.Message))" }
-}
+. (Join-Path $tools 'AppWalk.ps1')
 
 # ---------------------------------------------------------------------------
 # What people do
 # ---------------------------------------------------------------------------
 
-$script:how = 0                 # how buttons are pressed (modWalk.m_how): in windows of the app
-$script:pageHow = 0             # and on pages
 $script:known = @()             # who has signed in before
 # Sign out in My settings and sign in as $user, who chooses their own password the first time.
 function Switch-Person([string]$user) {
@@ -213,7 +77,6 @@ function Switch-Person([string]$user) {
     } "$user is signed in" 90
     Start-Sleep -Milliseconds 500
 }
-function Get-Person([string]$user) { return [int]$acc.Run('PersonIdFor', [ref]$user) }
 
 # Add one person in the Add person window, which stays open for the next.
 function Add-Person([string]$first, [string]$last, [string]$rank, [string]$user) {
@@ -234,6 +97,7 @@ function Add-Person([string]$first, [string]$last, [string]$rank, [string]$user)
 # Write a question in the editor, cite the publication, save it and submit it.
 #   $q.Type       mc, tf or sa;  $q.Options (mc): the first is the correct one
 #   $q.Parts      @(points, text) pairs, for a question with parts
+#   $q.Recase     its text again with other capitals, saved as a change of its own
 #   $goesTo       what the editor says it waits on then
 function New-Question([hashtable]$q, [string]$goesTo) {
     Write-Step "writing a question: $($q.Text)"
@@ -289,6 +153,12 @@ function New-Question([hashtable]$q, [string]$goesTo) {
     Select-Tab 0
     Push-Until 'page' 'btnSave' { (Get-Count 'tblQuestions') -eq $before + 1 }
     Wait-That { (Get-Count 'tblQuestions') -eq $before + 1 -and (Get-Shown 'page' 'lblSubtitle' 'Caption') -notlike '*nsaved*' } 'Save keeps it as a draft'
+    if ($q.Recase) {
+        $id = [int]$acc.DMax('QuestionID', 'tblQuestions')
+        Set-Box 'page' 'txtText' $q.Recase
+        Push-Until 'page' 'btnSave' { (Get-Value 'QuestionText' 'tblQuestions' "QuestionID=$id") -ceq $q.Recase }
+        Wait-That { (Get-Value 'QuestionText' 'tblQuestions' "QuestionID=$id") -ceq $q.Recase } 'and saves a change of capitals only'
+    }
     Push-Until 'page' 'btnSubmit' $asks
     Send-Answer 'Submit *for approval?*' 'OK'
     Wait-That { (Get-Shown 'page' 'lblSubtitle' 'Caption') -like "*Waiting on $goesTo*" } "Submit sends it to $goesTo"
@@ -350,11 +220,6 @@ function Approve-Topic([string]$topic) {
 
 # ---------------------------------------------------------------------------
 
-# The size of the log file errors go to when the data file can't take them (modErrors.LogFilePath).
-function Get-LogSize {
-    $f = Get-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'Exam Generator\logs\errors.log') -ErrorAction SilentlyContinue
-    if ($f) { return $f.Length } else { return 0 }
-}
 $logged = Get-LogSize
 
 $acc = $null; $watch = $null; $dialogs = @(); $script:at = 'opening the app'; $exam = 0
@@ -368,13 +233,7 @@ try {
     $acc.Visible = $true
     $acc.OpenCurrentDatabase($fe)
     try { $acc.DoCmd.RunCommand(10) } catch { }     # acCmdAppMaximize: refused when it is already
-    $text = [IO.File]::ReadAllText((Join-Path $tools 'modWalk.bas')) -replace "`r?`n", "`r`n"
-    $tmp = Join-Path $Work 'modWalk.txt'
-    [IO.File]::WriteAllText($tmp, $text, [Text.Encoding]::ASCII)
-    $acc.LoadFromText(5, 'modWalk', $tmp)          # acModule
-    Remove-Item -LiteralPath $tmp
-    $bad = Test-AccessCompiles $acc $watch
-    if ($bad) { throw "Compile error: $bad" }
+    Add-Walk
     $n = (Get-Count 'tblQuestions') + (Get-Count 'tblExams') + (Get-Count 'tblTopics') + (Get-Count 'tblTemplates') + (Get-Count 'tblPeople')
     if ($n -ne 0) { throw "The data file isn't empty ($n rows)." }
 
@@ -504,7 +363,8 @@ try {
         Text = 'Which valve on the training boat is shut first when the made-up pump room floods?'
         Options = 'The red valve', 'The blue valve', 'The green valve'; Answer = 'The red valve.' } 'the DH'
     New-Question @{ Topic = $TOPIC1; Type = 'tf'; Level = 'Medium'; Points = '1'; Para = '1.3'
-        Text = 'True or false: the made-up red valve is turned to the right to shut it.'; Answer = 'True.' } 'the DH'
+        Text = 'True or False: the made-up Red Valve is turned to the right to shut it.'; Answer = 'True.'
+        Recase = 'True or false: the made-up red valve is turned to the right to shut it.' } 'the DH'
     New-Question @{ Topic = $TOPIC2; Type = 'sa'; Level = 'Medium'; Points = '2'; Para = '2.1'
         Text = 'What does the watch say first on the made-up training circuit?'; Answer = 'The boat''s made-up call sign.' } 'its topic''s SMEs'
     New-Question @{ Topic = $TOPIC2; Type = 'sa'; Level = 'Hard'; Points = '3'; Para = '2.4'
@@ -583,6 +443,12 @@ try {
     foreach ($p in @('dash', 'pgDash'), @('stats', 'pgStats')) {
         Open-Page $p[0] $p[1]
         Save-Screen "after-$($p[0])"
+    }
+
+    Write-Step 'text cut short for an alert'
+    foreach ($t in @('one two three', 9, 'one two'), @('one two three', 7, 'one two'), @('one two', 7, 'one two'), @('onetwothree', 6, 'onetwo'), @('one two', 0, '')) {
+        $cut = Read-App 'ClipWords' @($t[0], $t[1])
+        Test-That ($cut -ceq $t[2]) "'$($t[0])' to $($t[1]) characters is '$($t[2])' ($cut)"
     }
 
     Write-Step 'the end'

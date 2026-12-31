@@ -550,8 +550,8 @@ End Sub
 ' LibStamp) and room for the library's longer titles and revisions. Its
 ' unique index on title and number goes: the text now follows the library,
 ' where two references from the old list can be one publication. No row and no
-' citation changes. The help topics about references that nobody edited go
-' too, so SyncHelp puts this build's text in their place.
+' citation changes. The help topics whose text changed after version 4 and
+' that nobody edited go too, so SyncHelp puts this build's text in their place.
 ' Errors: all pass up, a table another copy holds open among them.
 Private Sub UpgradeTo5(db As DAO.Database)
     Dim ix As DAO.Index, has As Boolean
@@ -566,8 +566,8 @@ Private Sub UpgradeTo5(db As DAO.Database)
     db.TableDefs.Refresh
     db.TableDefs("tblSourceRefs").Fields("RefTitle").Required = True        ' ALTER COLUMN takes no NOT NULL
     AddIndexIfMissing db, "ixRefLib", "tblSourceRefs", "LibRefID", False
-    db.Execute "DELETE FROM help_topic WHERE updated_by='help.txt' AND topic_key IN ('questions', 'questions.bank', 'qedit', " & _
-        "'qedit.reference', 'logs')", dbFailOnError
+    db.Execute "DELETE FROM help_topic WHERE updated_by='help.txt' AND topic_key IN ('start', 'dash', 'questions', " & _
+        "'questions.bank', 'qedit', 'qedit.reference', 'logs', 'settings')", dbFailOnError
     CurrentDb.TableDefs("tblSourceRefs").RefreshLink        ' the link shows the new columns
 End Sub
 

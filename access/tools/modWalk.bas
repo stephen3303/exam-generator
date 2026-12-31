@@ -2,9 +2,9 @@ Option Compare Database
 Option Explicit
 
 ' ---------------------------------------------------------------------------
-' modWalk: the hands and eyes of tools\Test-EmptyStart.ps1 inside the app.
-' The script loads it into its own copy of the front end only; it is never
-' part of the app. It uses the app's own pages as a person does: it presses
+' modWalk: the hands and eyes of tools\Test-EmptyStart.ps1 and Test-Upgrade.ps1
+' inside the app (through AppWalk.ps1). They load it into their own copies of
+' the front end only; it is never part of the app. It uses the app's own pages as a person does: it presses
 ' their buttons, types in their boxes and picks from their lists, so the
 ' pages' own code runs. What a person couldn't use (a hidden or greyed
 ' button, a locked box) is refused here too.
