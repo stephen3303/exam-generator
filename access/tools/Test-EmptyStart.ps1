@@ -65,6 +65,10 @@ function Read-App([string]$name, [object[]]$with = @()) {
         try {
             $a = @($with) + @($null, $null, $null)
             $p = $a[0]; $q = $a[1]; $r = $a[2]
+            # Text from a cmdlet comes wrapped in an object that Access refuses (type mismatch): pass the text itself.
+            if ($p -is [string]) { $p = [string]::Concat($p, '') }
+            if ($q -is [string]) { $q = [string]::Concat($q, '') }
+            if ($r -is [string]) { $r = [string]::Concat($r, '') }
             switch ($with.Count) {
                 0 { return [string]$acc.Run($name) }
                 1 { return [string]$acc.Run($name, [ref]$p) }
@@ -559,7 +563,7 @@ try {
     $form = 'dlgHistory'
     $acc.DoCmd.Close(2, $form, 2)
     # Download a copy asks where in Windows' own window, so the copy is made as it does after that.
-    $copy = Join-Path $Work 'exam.docx'
+    $copy = [IO.Path]::Combine($Work, 'exam.docx')
     $said = Read-App 'WalkCopy' @($exam, $copy)
     Test-That (-not $said -and (Test-Path -LiteralPath $copy)) "a copy of the Word document is made $said"
     Add-Type -AssemblyName System.IO.Compression.FileSystem
