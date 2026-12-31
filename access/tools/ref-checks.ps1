@@ -161,11 +161,15 @@ try {
     Invoke-Page 'references tab'
     Save-Screen '1-references-tab'
 
+    Invoke-Page 'link document'
     Invoke-Page 'open library'
     Wait-Page 'library' 'Reference library in the sidebar opens the shared library'
+    Wait-Page 'fingerprints made' 'it finishes the missing fingerprints by itself'
+    Invoke-Page 'fingerprints'
     Save-Screen '2-reference-library'
     Invoke-Page 'close library'
     Wait-Page 'library closed' 'and it closes'
+    Invoke-Page 'unlink document'
 
     Invoke-Page 'go qedit'
     Wait-Page 'qedit' 'the question editor opens'

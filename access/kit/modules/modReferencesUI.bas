@@ -187,13 +187,15 @@ End Sub
 ' editors (Personnel admins), Add reference; the list (double-click or Change
 ' to change one); Export... (anyone) and Import... (Library editors), in
 ' Stephen's seven columns (RefExport); Open, Change and Close.
+' The Fingerprint column and the line under the list are modRefDocs': the
+' page's timer makes the missing fingerprints of linked files while it is open.
 Private Sub Build_dlgReferences()
-    Const DLG_W As Long = 13200         ' 880 px
+    Const DLG_W As Long = 14700         ' 980 px
     Dim c As Control, pad As Long, w As Long, x As Long, y As Long, btnW As Long, listH As Long, colW As String
     pad = Sp(SP_DIALOG)
     x = pad: w = DLG_W - 2 * pad: btnW = px(120): listH = px(360)
-    NewDialog "Reference library", DLG_W, px(600)
-    Ev F, "OnLoad", "OnKeyDown": F.KeyPreview = True   ' F1 (RefF1)
+    NewDialog "Reference library", DLG_W, px(632)
+    Ev F, "OnLoad", "OnUnload", "OnTimer", "OnKeyDown": F.KeyPreview = True   ' F1 (RefF1)
     y = pad
     Lbl "lblTitle", "Reference library", x, y, w - px(300), px(26), 13, True
     y = y + px(26) + px(4)
@@ -209,16 +211,19 @@ Private Sub Build_dlgReferences()
     Btn "btnEditors", "Library editors...", x + w - 2 * btnW - Sp(SP_ITEM_GAP), y, btnW, px(30), "outline"
     Btn "btnAdd", "Add reference", x + w - btnW, y, btnW, px(30)
     y = y + px(30) + Sp(SP_ROW_GAP)
-    ' ref_id, Short title, Title, Publisher, Classification, Edition, Change, Revised, Status, Document (Stephen's order)
+    ' ref_id, Short title, Title, Publisher, Classification, Edition, Change, Revised, Status, Document (Stephen's order), Fingerprint
     colW = "0;" & px(140) & ";" & px(220) & ";" & px(80) & ";" & px(90) & ";" & px(54) & ";" & px(54) & ";" & px(78) & ";" & _
-        px(70) & ";" & px(54)
-    Set c = Lst("lstRefs", "", x, y, w, listH, 10, colW)
-    Ev c, "OnDblClick"
+        px(70) & ";" & px(62) & ";" & px(76)
+    Set c = Lst("lstRefs", "", x, y, w, listH, 11, colW)
+    Ev c, "OnDblClick", "AfterUpdate"
     Set c = Lbl("lblNone", "No references match your search.", x + px(10), y + px(30), px(360), px(20), 9, False, CLR_MUTED_FG)
     c.Visible = False
     y = y + listH + px(6)
-    Lbl "lblTip", "Double-click a reference to change it. Open shows its document.", x, y, w, px(18), 8, False, CLR_MUTED_FG
-    y = y + px(18) + Sp(10)
+    Lbl "lblPrints", "", x, y, w, px(18), 8, False, CLR_MUTED_FG
+    y = y + px(18)
+    ' Two lines: a selected reference's whole fingerprint, or why it has none.
+    Lbl "lblTip", "Double-click a reference to change it. Open shows its document.", x, y, w, px(32), 8, False, CLR_MUTED_FG
+    y = y + px(32) + Sp(10)
     Btn "btnExport", "Export...", x, y, px(96), px(30), "outline"
     Btn "btnImport", "Import...", x + px(96) + Sp(SP_ITEM_GAP), y, px(96), px(30), "outline"
     Btn "btnOpen", "Open", x + w - 3 * px(96) - 2 * Sp(SP_ITEM_GAP), y, px(96), px(30), "outline"

@@ -19,7 +19,8 @@ Option Explicit
 '      matched again; citing twice makes one row; Statistics counts one
 '      publication once; the bank goes out to Excel and comes back. The
 '      library is the file every program shares: what another program adds to
-'      it shows here, and what is added here is in it.
+'      it shows here, and what is added here is in it. A document linked to
+'      a publication gets its fingerprint, which stays and is exported.
 ' Every check that fails is listed; the last line says PASS or FAIL.
 '
 ' This module is never built into the app: ref-checks.ps1 loads it, with the
@@ -79,6 +80,7 @@ Public Function RefChecksRun(ByVal bePath As String, ByVal personnelFile As Stri
     m_step = "changes in the library": CheckLibraryChanges
     m_step = "citing": CheckCiting
     m_step = "sharing the library": CheckOneLibrary
+    m_step = "fingerprints": CheckFingerprints workDir
     m_step = "Statistics": CheckStats
     m_step = "export and import": CheckExcel workDir
     m_step = "the end"
@@ -454,10 +456,10 @@ Private Sub CheckOneLibrary()
     Dim path As String, db As DAO.Database, rs As DAO.Recordset, v As Variant, ok As Boolean, id As Long
     path = Left$(PersonnelPath(), InStrRev(PersonnelPath(), "\")) & "References_be.accdb"
     ok = True
-    For Each v In Array(REF_TABLE, REF_DETAIL_TABLE, REF_EDITOR_TABLE, REF_AUDIT_TABLE)
+    For Each v In Array(REF_TABLE, REF_DETAIL_TABLE, REF_EDITOR_TABLE, REF_AUDIT_TABLE, REF_DOC_TABLE)
         If StrComp(KitBackendPath(v), path, vbTextCompare) <> 0 Then ok = False
     Next
-    Check ok, "the library is References_be.accdb beside the Personnel file, all four linked tables of it"
+    Check ok, "the library is References_be.accdb beside the Personnel file, all five linked tables of it"
     Set db = DBEngine.OpenDatabase(path)
     Set rs = db.OpenRecordset(REF_TABLE, dbOpenDynaset)
     rs.AddNew
@@ -480,6 +482,54 @@ Private Sub CheckOneLibrary()
     rs.Close
     db.Close
     Check ok, "a publication added here is in the file the other programs read"
+End Sub
+
+' The fingerprints (SHA-256) of the documents linked in the library, which the
+' library page makes from its timer (the kit's modRefDocs; ref-checks.ps1 opens
+' the page itself).
+Private Sub CheckFingerprints(ByVal workDir As String)
+    Dim lib As String, db As DAO.Database, a As Long, web As Long, gone As Long, doc As String, sha As String, csv As String
+    Dim txt As String, rows As Collection
+    lib = ReferencesPath()
+    Set db = DBEngine.OpenDatabase(lib)
+    db.Execute "DROP TABLE " & REF_DOC_TABLE, dbFailOnError     ' as a program without fingerprints made the file
+    db.Close
+    StartReferences
+    Check RefDocsLinked() And KitBackendReachable(REF_DOC_TABLE), "a library file from before fingerprints gets their table at start-up"
+    doc = workDir & "\linked document.txt"
+    WriteTextFile doc, "The document as it was linked."
+    sha = Sha256File(doc)
+    a = RefAdd("PRINT 1", "Fingerprinted (demo)", "", Null, doc, "", "", APP_CODE)
+    web = RefAdd("PRINT 2", "On the web (demo)", "", Null, "https://example.com/a.pdf", "", "", APP_CODE)
+    gone = RefAdd("PRINT 3", "Moved away (demo)", "", Null, workDir & "\not there.pdf", "", "", APP_CODE)
+    FillPrints
+    CheckIs RefDocSha(a, doc), sha, "a linked file with no fingerprint gets one"
+    CheckIs DCount("*", REF_DOC_TABLE), 1, "a web link and a file that isn't there get none"
+    Check InStr(RefDocDetail(gone), "isn't at its link") > 0 And InStr(RefDocDetail(web), "web link") > 0, "and the library says why: " & RefDocDetail(gone)
+    WriteTextFile doc, "The document, changed since."
+    FillPrints
+    CheckIs RefDocSha(a, doc), sha, "a fingerprint that is there stays when the file has changed"
+    csv = workDir & "\library.csv"
+    RefExport csv
+    txt = ReadTextFile(csv)
+    Check InStr(txt, "Document SHA-256") > 0 And InStr(txt, "," & sha & ",") > 0, "the library's export has the fingerprints"
+    WriteTextFile csv, "Short Title,Title,Document SHA-256" & vbCrLf & "PRINT 1,Fingerprinted (demo)," & String$(64, "a") & vbCrLf
+    Set rows = RefImportCheck(RefImportRead(csv))
+    Check RefImportCount(rows, "unchanged") = 1 And RefImportWarnings(rows) = 1, "an import never replaces one, and says that they differ: " & RefImportReport(rows)
+    ' The Data files page: no library, then this one again.
+    DataFileUse "library", ""
+    Check Len(KitBackendPath(REF_TABLE)) = 0 And Len(KitBackendPath(REF_DOC_TABLE)) = 0, "using no library leaves none of its tables linked"
+    DataFileUse "library", lib
+    Check RefDocsLinked() And RefDocSha(a, doc) = sha, "using it again brings the fingerprints back"
+End Sub
+
+' What the open library page does, a turn at each tick.
+Private Sub FillPrints()
+    Dim more As Boolean
+    RefDocsFillStart
+    Do
+        more = RefDocsFillStep(200)
+    Loop While more
 End Sub
 
 Private Sub CheckStats()
