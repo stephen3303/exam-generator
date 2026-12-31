@@ -8,7 +8,8 @@
 #              compiles, and Access shows no dialog
 #   seed       makes a new data file, seeds it with the demo data (no Word
 #              documents), checks the seed's own checks passed and its Error log
-#              is empty, then builds a front end linked to it
+#              is empty, then builds a front end linked to it, and checks the Data
+#              files page on copies (tools\Test-DataFiles.ps1)
 #   seed-docs  the same with the Word documents made (exam documents, page
 #              markings), so Word must be installed
 #   release    builds the locked .accde users get (build.ps1 -Release), which
@@ -35,7 +36,7 @@ $Out = (Resolve-Path -LiteralPath $Out).Path
 # A retest of the same commit reuses the folder: start from nothing, or the new
 # data file would refuse to be made over the old one. A file still locked stops
 # the test here, which is right.
-foreach ($d in 'data', 'Personnel', 'fe') {
+foreach ($d in 'data', 'Personnel', 'fe', 'datafiles') {
     $p = Join-Path $Out $d
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
 }
@@ -98,6 +99,10 @@ switch ($Name) {
         }
         $l = Invoke-Step 'build' 'build.ps1' @('-OutDir', (Join-Path $Out 'fe'), '-BackEnd', $be)
         Expect $l 'Built:' 'the build did not finish'
+        # Pictures of the page are left in <Out>\datafiles\screens.
+        $l = Invoke-Step 'data-files' 'tools\Test-DataFiles.ps1' @('-FrontEnd', (Join-Path $Out 'fe\ExamGenerator.accdb'), '-BackEnd', $be,
+            '-Personnel', (Join-Path $Out 'Personnel'), '-Work', (Join-Path $Out 'datafiles'))
+        Expect $l 'Data files page: PASS' 'the Data files page checks did not pass'
     }
 }
 Write-Host "PASS: $Name"

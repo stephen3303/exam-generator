@@ -38,12 +38,15 @@
         "access/src/modules/modA*.bas",
         "access/src/modules/modBank.bas",
         "access/src/modules/modBuild*.bas",
+        "access/src/modules/modDataFiles*.bas",
         "access/src/modules/modErrors.bas",
         "access/src/modules/modLogs.bas",
         "access/src/modules/modNotify.bas",
         "access/src/modules/modPalette.bas",
         "access/src/modules/modQuestions.bas",
-        "access/src/modules/modStats.bas"
+        "access/src/modules/modStats.bas",
+        "access/tools/Test-DataFiles.ps1",
+        "access/tools/modDataFilesTest.bas"
       ],
       "tests": [
         "seed"

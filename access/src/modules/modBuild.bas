@@ -21,7 +21,7 @@ Option Explicit
 ' built the last one.)
 '
 ' Owner: the shell and the build (build phase 1). Depends on: modBuildAdmin,
-' modBuildAppearance, modBuildDash, modBuildExams, modBuildLogs, modBuildQuestions, modErrors, modGlobals,
+' modBuildAppearance, modBuildDash, modBuildExams, modBuildLogs, modBuildQuestions, modDataFiles, modErrors, modGlobals,
 ' modQuestions, modStats; the kit's modDarkMode, modGridCols, modGridFilter,
 ' modKitBackend, modKitHelp, modKitKeys, modKitPalette, modKitShell,
 ' modMenu, modPersonnelUI, modTrust, modUIKit.
@@ -143,6 +143,7 @@ Private Sub BuildPages()
     Build_pgAdmHelp
     Build_pgAdmLogs
     Build_pgMySettings             ' a sidebar link, not a page in the list (modBuildDash)
+    BuildDataFilesPage PAGE_W, PAGE_H       ' pgDataFiles, opened from My settings (modDataFiles)
 End Sub
 
 ' Help topics (pgAdmHelp): the topics on the left, the open topic's key,
@@ -251,8 +252,8 @@ End Sub
 
 ' The shell: the sidebar of pages and the page host sfPage. At sign-in the
 ' pages a person's roles don't allow are hidden (ShowPagesForRoles).
-' My settings is a bottom link; it and the question editor, which no sidebar
-' item opens, come from frmMain's PageForm.
+' My settings is a bottom link; it, its Data files page and the question
+' editor, which no sidebar item opens, come from frmMain's PageForm.
 Private Sub Build_frmMain()
     ShellBuild APP_NAME, "Questions and exams", _
         Array("dash|Dashboard|pgDash|E80F", "review|My reviews|pgReview|E73E", _
