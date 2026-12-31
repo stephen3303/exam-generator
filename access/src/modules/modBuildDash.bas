@@ -206,7 +206,7 @@ Public Sub Build_pgMySettings()
 
     x = PAGE_PAD + w + px(12): y = px(84)
     Card "Files", "Data files", x, y, ContentW() - w - px(12), px(120)
-    Lbl "lblFiles", "See which database files this copy of " & APP_NAME & " is linked to, whether each one opens, and change them.", _
+    Lbl "lblFiles", "See which database files this copy of " & APP_NAME & " is linked to and whether each one opens. A Personnel admin can change them there.", _
         x + px(16), y + px(40), ContentW() - w - px(44), px(36), 9, False, CLR_MUTED_FG
     Set c = Btn("btnFiles", "Data files", x + px(16), y + px(80), px(120), px(28), "outline")
     c.OnClick = "=NavTo(""datafiles"")"

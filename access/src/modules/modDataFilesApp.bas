@@ -11,24 +11,23 @@ Option Explicit
 '               kit's modReferences). Its procedures are called by name, so
 '               this module also compiles in a build without it
 '
-' Who may change which. Anyone may point their own copy at another data file:
-' each person has their own copy, so an admin can't do it for them, and the
-' data file decides what they may do in it. Only a Personnel admin may pick
-' the other two. The Personnel file says who everyone is, and roles in the
-' data file go by its person_id; and references are read from the library
-' into the data file everybody shares (tblSourceRefs). As for the error log,
-' this keeps people from mistakes: who can open the files' folders is decided
-' by the share's permissions.
+' Who may change them. Everyone sees the page, and only a Personnel admin may
+' pick another file. The links are in each copy, so the admin signs in on that
+' computer to do it (My settings' Sign out). A file that isn't there any more
+' doesn't wait for one: the app asks whoever opens it for the file as it
+' starts (modSignIn.AppStartUp), without coming through here. As for the error
+' log, this keeps people from mistakes: who can open the files' folders is
+' decided by the share's permissions.
 '
 ' The three belong together: roles go by the Personnel file's person numbers,
 ' and references by the library's. So choosing a data file takes the
 ' Personnel file and library that go with it (FilesWith): the ones this copy
 ' last opened it with (KNOWN_PROP), or else, as for a new copy of the app, the
 ' Personnel file in its usual place (a Personnel folder beside the data file's
-' folder) and the library beside that. When neither tells, only a Personnel
-' admin may go on, with a warning: with another site's Personnel file, people
-' would get whichever roles their number has there. When this copy knows which
-' one it was and that can't be opened now, nobody may.
+' folder) and the library beside that. When neither tells, the admin may go
+' on, with a warning: with another site's Personnel file, people would get
+' whichever roles their number has there. When this copy knows which one it was
+' and that can't be opened now, they may not.
 '
 ' Depends on: modAdmin, modDataFiles, modErrors, modGlobals, modSignIn; the kit's
 ' modKitBackend, modKitUser, modPersonnel.
@@ -62,12 +61,18 @@ End Function
 Public Function DataFileWho(ByVal key As String) As String
     If Not DataLinked() Then
         DataFileWho = "This copy was built without a data file, so it has no files to change."
-    ElseIf key <> "data" Then
-        If DataFileState("personnel") <> "ok" Then
-            DataFileWho = "The Personnel file can't be opened, so " & APP_NAME & " can't check who may change this. Close " & APP_NAME & _
-                " and open it again: it helps you find the Personnel file as it starts."
-        ElseIf Not PersonnelIsAdminNow() Then
-            DataFileWho = "Only a Personnel admin can change this file. Ask one" & PersonnelAdminNames() & " to do it on this computer."
+    ElseIf DataFileState("personnel") <> "ok" Then
+        DataFileWho = "The Personnel file can't be opened, so " & APP_NAME & " can't check who may change this. Close " & APP_NAME & _
+            " and open it again: it helps you find the Personnel file as it starts."
+    ElseIf Not PersonnelIsAdminNow() Then
+        DataFileWho = "Only a Personnel admin can change this file. Ask one" & PersonnelAdminNames() & " to do it on this computer: " & _
+            "Sign out on My settings lets them sign in here."
+        If key = "data" And DataFileState("data") = "ok" Then
+            DataFileWho = DataFileWho & vbCrLf & vbCrLf & "If the data file has moved, tell them that this copy still opens the old one. " & _
+                "Once that is taken away, " & APP_NAME & " asks you for the new one as it starts."
+        ElseIf key = "data" Then
+            DataFileWho = DataFileWho & vbCrLf & vbCrLf & "It can't be opened now. If it has moved, close " & APP_NAME & " and open it " & _
+                "again: it asks you for the new one as it starts."
         End If
     End If
 End Function
@@ -96,11 +101,10 @@ Public Function DataFileBroken(ByVal key As String, ByVal path As String) As Str
 End Function
 
 ' Why the signed-in person can't use the good data file at path: its Personnel
-' file is known and can't be opened, nothing says which one it is and they are
-' no Personnel admin, or they have no access there. The last comes up as the
-' app starts too, but an older file would be updated by then; so when the
-' Personnel file changes with it, only an older one is checked here, where
-' who they will be has to be worked out (PersonIn).
+' file is known and can't be opened, or they have no access there. The second
+' comes up as the app starts too, but an older file would be updated by then;
+' so when the Personnel file changes with it, only an older one is checked
+' here, where who they will be has to be worked out (PersonIn).
 Private Function PeopleProblem(ByVal path As String) As String
     Dim pe As String, lib As String, db As DAO.Database, other As Boolean, id As Long, admin As Boolean, why As String
     If FilesWith(path, pe, lib) Then
@@ -109,10 +113,6 @@ Private Function PeopleProblem(ByVal path As String) As String
         PeopleProblem = "This copy last used that data file with the Personnel file below, and it can't be opened now. With another " & _
             "one, people could get each other's roles." & vbCrLf & pe & vbCrLf & "Try again when it can be reached. If it has moved for " & _
             "good, get a fresh copy of " & APP_NAME & " from your administrator."
-        Exit Function
-    ElseIf Len(DataFileWho("personnel")) > 0 Then
-        PeopleProblem = "There is no Personnel file with that data file, so this copy can't tell whose roles are whose in it. " & _
-            DataFileWho("personnel")
         Exit Function
     End If
     Set db = DBEngine.OpenDatabase(path, False, True)

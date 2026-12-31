@@ -13,9 +13,11 @@
 #   older     the same, one data version back; its Personnel file has no app password for the owner
 #   norole    the same, with everyone's access turned off
 #   oldrole   both: a version back, nobody has access and no app password for the owner
-#   far, lone the data file with no Personnel folder beside it
+#   far       the data file with no Personnel folder beside it
 #   newer, web, notes   data files the page must refuse
 #   others    a Personnel folder that lists other people
+# In moved, older and oldrole, srivera is a Personnel admin too: an admin on a computer whose
+# Windows account isn't theirs.
 # modDataFilesTest.bas is loaded into the copy of the front end, to read and use its forms.
 # The windows a person would answer (Windows' Open window, the question and the page's
 # messages) are answered by DataFilesTestPick in modDataFiles; the app's own message when
@@ -171,7 +173,7 @@ function Save-Screen([string]$name) {
 $acc = $null; $watch = $null; $dialogs = @(); $at = 'the copies'
 try {
     foreach ($s in 'moved', 'older', 'norole', 'oldrole') { New-Site $s $true }
-    foreach ($s in 'newer', 'web', 'far', 'lone') { New-Site $s $false }
+    foreach ($s in 'newer', 'web', 'far') { New-Site $s $false }
     New-Item -ItemType Directory -Force (Join-Path $Work 'others') | Out-Null
     Copy-Item -LiteralPath $Personnel -Destination (Join-Path $Work 'others\Personnel') -Recurse
     $notes = Join-Path $Work 'notes.accdb'
@@ -205,6 +207,11 @@ try {
     $db = $acc.DBEngine.OpenDatabase((Get-People 'others'), $false, $false, ";PWD=$key")
     $db.Execute("UPDATE kit_person SET username='other' & person_id")
     $db.Close()
+    foreach ($s in 'moved', 'older', 'oldrole') {
+        $db = $acc.DBEngine.OpenDatabase((Get-People $s), $false, $false, ";PWD=$key")
+        $db.Execute("UPDATE kit_person SET is_admin=True WHERE username='srivera'")
+        $db.Close()
+    }
     $db = $null; $rs = $null
 
     $at = 'opening the app'
@@ -297,8 +304,10 @@ try {
     Set-Person $sme
     $said = Invoke-Change 'personnel' (Get-People 'moved') $true
     Test-That (($sme -gt 0) -and ($said -like 'MSG: *Only a Personnel admin*') -and (Get-Linked 'kit_person') -eq (Get-People 'older')) 'someone who isn''t a Personnel admin can''t change it'
-    $file = 'data'
-    Test-That ([string]$acc.Run('DataFileWho', [ref]$file) -eq '') 'but may choose a data file'
+    $said = Invoke-Change 'data' (Get-Data 'moved') $true
+    Test-That (($said -like 'MSG: *Only a Personnel admin*asks you for the new one*') -and (Test-AllLinked (Get-Data 'older'))) "nor the data file, and is told who can ($($said.Trim()))"
+    $page = Get-Prop 'txtPath1' 'Value'
+    Test-That ($page -eq (Get-Data 'older')) 'but still sees which one is linked'
     Set-Person $me
     $said = Invoke-Change 'personnel' (Get-People 'moved') $true
     Test-That (($said -like 'ASK: *') -and ($said -notlike '*different people*')) 'a copy of the same Personnel file comes without one'
@@ -327,20 +336,20 @@ try {
     Test-That ($said -like "ASK: *$(Get-People 'moved')*") 'going back to the one with none beside it names the Personnel file it was used with'
     Wait-Restart 1 (Get-Data 'far') 'the app starts again on it'
     Test-That ((Get-Linked 'kit_person') -eq (Get-People 'moved') -and (Get-Linked 'kit_person_app') -eq (Get-People 'moved')) 'and people sign in from that file, not the other site''s'
-    Set-Person $sme
-    $said = Invoke-Change 'data' (Get-Data 'lone') $true
-    Test-That (($said -like 'MSG: *no Personnel file with that data file*Personnel admin*') -and (Test-AllLinked (Get-Data 'far'))) 'someone who isn''t a Personnel admin can''t go on without one'
 
-    $at = 'a person signed in with a password'
-    $said = Invoke-Change 'data' (Get-Data 'moved') $true       # as achen, whose Windows account this isn't
+    $at = 'an admin signed in with a password'
+    $name = 'srivera'
+    $other = [int]$acc.Run('PersonIdFor', [ref]$name)
+    Set-Person $other                                           # whose Windows account this isn't
+    $said = Invoke-Change 'data' (Get-Data 'moved') $true
     Wait-Restart 1 (Get-Data 'moved') 'a change that keeps the Personnel file keeps them signed in'
-    Test-That ([int](Read-App 'SignedInPersonID') -eq $sme) 'as themselves'
+    Test-That ([int](Read-App 'SignedInPersonID') -eq $other) 'as themselves'
     Test-Refused (Get-Data 'oldrole') 'no app password' 'an older data file whose Personnel file has none for the Windows account''s owner'
     $said = Invoke-Change 'data' (Get-Data 'older') $true
     Close-Message '*no app password*' 'one to a Personnel file where they could choose the Windows account''s owner''s password is stopped'
-    Complete-SignIn $sme 'and they are asked to sign in again'
+    Complete-SignIn $other 'and they are asked to sign in again'
     Wait-Restart 1 (Get-Data 'moved') 'which opens for them'
-    Test-That ([int](Read-App 'SignedInPersonID') -eq $sme) 'as themselves'
+    Test-That ([int](Read-App 'SignedInPersonID') -eq $other) 'as themselves'
     Set-OwnerPassword 'older' ([string]$acc.DLookup('password_hash', 'kit_person', "person_id=$me"))
     $said = Invoke-Change 'data' (Get-Data 'older') $true
     Complete-SignIn $me 'once the owner has one, they get the sign-in screen, not the owner''s session'
