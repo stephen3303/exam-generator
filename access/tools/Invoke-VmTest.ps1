@@ -10,8 +10,9 @@
 #              documents), checks the seed's own checks passed and its Error log
 #              is empty, then builds a front end linked to it, and checks on copies
 #              that references come from the shared Reference library and the
-#              pages that show them (tools\ref-checks.ps1), and the Data files
-#              page (tools\Test-DataFiles.ps1)
+#              pages that show them (tools\ref-checks.ps1), then on the front end
+#              itself a new question's Topic list (tools\Test-TopicList.ps1), and
+#              on copies the Data files page (tools\Test-DataFiles.ps1)
 #   seed-docs  the same with the Word documents made (exam documents, page
 #              markings), so Word must be installed, and then a second, empty data
 #              file taken through the app's pages from nothing to an approved exam
@@ -107,6 +108,9 @@ switch ($Name) {
             '-Work', (Join-Path $Out 'refcheck'), '-FrontEnd', (Join-Path $Out 'fe\ExamGenerator.accdb'))
         Expect $l 'Reference library checks: PASS' 'the Reference library checks did not pass'
         Expect $l 'Reference pages: PASS' 'the pages that show references did not pass'
+        # A picture of the open list is left in <Out>\topic-list.png.
+        $l = Invoke-Step 'topic-list' 'tools\Test-TopicList.ps1' @('-FrontEnd', (Join-Path $Out 'fe\ExamGenerator.accdb'), '-Out', $Out)
+        Expect $l 'Topic list: PASS' 'the Topic list check did not pass'
         # Pictures of the page are left in <Out>\datafiles\screens.
         $l = Invoke-Step 'data-files' 'tools\Test-DataFiles.ps1' @('-FrontEnd', (Join-Path $Out 'fe\ExamGenerator.accdb'), '-BackEnd', $be,
             '-Personnel', (Join-Path $Out 'Personnel'), '-Work', (Join-Path $Out 'datafiles'))

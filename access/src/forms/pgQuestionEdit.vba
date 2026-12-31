@@ -68,7 +68,9 @@ End Sub
 ' saved, dropped or kept, as the user says.
 Public Function CanLeave() As Boolean
     On Error GoTo Err_Handler
-    If m_readOnly Or Not IsDirty() Then CanLeave = True: Exit Function
+    If m_readOnly Then CanLeave = True: Exit Function
+    If Not CommitTyping() Then Exit Function
+    If Not IsDirty() Then CanLeave = True: Exit Function
     Select Case KitMsgBox("Save your changes to " & Called() & " before you go?" & vbCrLf & vbCrLf & _
             "Yes saves it as a draft. No drops the changes.", vbYesNoCancel + vbQuestion, MSG_TITLE)
         Case vbYes: CanLeave = SaveNow(False)
@@ -95,10 +97,6 @@ Err_Handler:
     HandleError "pgQuestionEdit.Shortcut", action
     Shortcut = True
 End Function
-
-Private Sub txtTopic_KeyDown(KeyCode As Integer, Shift As Integer)
-    KitPickKey Me.txtTopic, KeyCode
-End Sub
 
 ' ---------------------------------------------------------------------------
 ' Header buttons
@@ -136,7 +134,7 @@ Private Sub btnSubmit_Click()
         KitMsgBox WithNoticeNote("Submitted. Nobody holds the department head role yet, so it waits until the admin gives " & _
             "someone that role on the People and routing page."), vbInformation, MSG_TITLE
     Else
-        ToastWithNotice IIf(TopicSMEOf(SignedInPersonID(), Nz(Me.txtTopicKey, 0)), "Submitted to ", _
+        ToastWithNotice IIf(TopicSMEOf(SignedInPersonID(), Nz(Me.cboTopic, 0)), "Submitted to ", _
             "No SME on its topic can review it, so it went straight to ") & who & ".", "success"
     End If
     Exit Sub
@@ -190,6 +188,36 @@ End Sub
 ' ---------------------------------------------------------------------------
 ' The question's own fields
 ' ---------------------------------------------------------------------------
+
+' The topics are read again each time the box is entered, so one the admin
+' has just added is in the list.
+Private Sub cboTopic_Enter()
+    On Error GoTo Err_Handler
+    If DataLinked() Then ListTopics
+    Exit Sub
+Err_Handler:
+    HandleError "pgQuestionEdit.cboTopic_Enter", m_id
+End Sub
+
+Private Sub cboTopic_AfterUpdate()
+    On Error GoTo Err_Handler
+    Changed
+    Exit Sub
+Err_Handler:
+    HandleError "pgQuestionEdit.cboTopic_AfterUpdate", m_id
+End Sub
+
+' Typed text that is no topic in the list: say so in the app's own words
+' and go back to the topic picked before.
+Private Sub cboTopic_NotInList(NewData As String, Response As Integer)
+    On Error GoTo Err_Handler
+    Response = acDataErrContinue
+    Me.cboTopic.Undo
+    SayNotInList "cboTopic", NewData
+    Exit Sub
+Err_Handler:
+    HandleError "pgQuestionEdit.cboTopic_NotInList", m_id
+End Sub
 
 Private Sub cboDiff_AfterUpdate()
     On Error GoTo Err_Handler
@@ -679,7 +707,7 @@ Private Sub LoadQuestion(ByVal qid As Long, ByVal asNewVersion As Boolean)
     m_loading = True
     ClearWork
     m_id = 0: m_baseId = 0: m_key = 0: m_ver = 1: m_status = QS_DRAFT
-    Me.txtTopicKey = Null
+    Me.cboTopic = Null
     SetSegment Me, "segType", "mc"
     Me.cboDiff = Null: Me.txtPoints = Null: Me.cboMark = Null: Me.txtText = Null: Me.txtRefAns = Null
     If qid <> 0 Then
@@ -712,7 +740,7 @@ Private Sub LoadQuestion(ByVal qid As Long, ByVal asNewVersion As Boolean)
             m_ver = Nz(rs!VersionNo, 1)
             m_status = st
         End If
-        Me.txtTopicKey = rs!TopicID
+        Me.cboTopic = rs!TopicID
         SetSegment Me, "segType", IIf(Len(TypeKey(QTypeName(Nz(rs!QuestionTypeID, 0)))) > 0, TypeKey(QTypeName(Nz(rs!QuestionTypeID, 0))), "mc")
         Me.cboDiff = rs!DifficultyID
         Me.txtPoints = PointsText(rs!TotalPoints)
@@ -722,7 +750,7 @@ Private Sub LoadQuestion(ByVal qid As Long, ByVal asNewVersion As Boolean)
         rs.Close
         LoadWork qid
     End If
-    ShowTopic
+    ListTopics
     m_type = SegmentValue(Me, "segType")
     ' Read only while it can't be changed, or when this person may not change
     ' it (not its author, nor an SME on its topic). Save checks again.
@@ -746,15 +774,12 @@ Private Sub LoadQuestion(ByVal qid As Long, ByVal asNewVersion As Boolean)
         "OpenQuestion(" & m_id & ")", "E82D"
 End Sub
 
-' The topic's name in the picker; a topic turned off since is shown with (off).
-Private Sub ShowTopic()
-    KitPickShow Me.txtTopic
-    ' The picker lists every active topic (TopicPickSql); any other
-    ' topic is named here, with (off) when it is turned off.
-    If IsNull(Me.txtTopic) And Not IsNull(Me.txtTopicKey) Then
-        Me.txtTopic = Nz(DLookup("TopicName", "tblTopics", "TopicID=" & Me.txtTopicKey), "?") & _
-            IIf(Nz(DLookup("IsActive", "tblTopics", "TopicID=" & Me.txtTopicKey), False), "", " (off)")
-    End If
+' The Topic box's list: every topic in use, by name. The picked topic is in it
+' even when it has been turned off since, marked (off), or the box would show
+' nothing for it.
+Private Sub ListTopics()
+    Me.cboTopic.RowSource = TopicPickSql(Nz(Me.cboTopic, 0)) & " ORDER BY TopicName"
+    Me.cboTopic.Requery                     ' the same SQL again: read the topics anew all the same
 End Sub
 
 ' Undo: load the question again as it was saved (or as it is approved,
@@ -781,6 +806,7 @@ Private Sub SaveClicked()
             IIf(m_status = QS_APPROVED, " To change it, use More > Edit as new version.", ""), vbInformation, MSG_TITLE
         Exit Sub
     End If
+    If Not CommitTyping() Then Exit Sub
     If m_id <> 0 And Not IsDirty() Then KitToast "Nothing to save.", "info": Exit Sub
     wasNew = (m_baseId <> 0)
     oldVer = m_ver - 1
@@ -798,9 +824,9 @@ End Sub
 Private Function SaveNow(ByVal forSubmit As Boolean) As Boolean
     Dim problems As String, typeName As String, newId As Long, problem As String, last As Long
     If m_readOnly Then Exit Function
-    CommitTyping
+    If Not CommitTyping() Then Exit Function
     typeName = TypeOfKey(SegmentValue(Me, "segType"))
-    problems = QuestionProblems(Me.txtTopicKey, typeName, Me.cboDiff, Me.txtPoints, Me.cboMark, Me.txtText, forSubmit)
+    problems = QuestionProblems(Me.cboTopic, typeName, Me.cboDiff, Me.txtPoints, Me.cboMark, Me.txtText, forSubmit)
     If Len(problems) > 0 Then
         KitMsgBox CalledFirst() & " can't be " & IIf(forSubmit, "submitted", "saved") & " yet:" & vbCrLf & vbCrLf & _
             ChrW(&H2022) & " " & Replace(problems, vbCrLf, vbCrLf & ChrW(&H2022) & " "), vbExclamation, MSG_TITLE
@@ -825,22 +851,64 @@ Private Function SaveNow(ByVal forSubmit As Boolean) As Boolean
                 "Save yours over theirs? No keeps theirs; Undo changes in More then shows it.", _
                 vbYesNo + vbExclamation + vbDefaultButton2, MSG_TITLE) <> vbYes Then Exit Function
     End If
-    problem = SaveQuestion(m_id, m_baseId, CLng(Me.txtTopicKey), typeName, CLng(Me.cboDiff), CDbl(Me.txtPoints), Me.cboMark, _
+    problem = SaveQuestion(m_id, m_baseId, CLng(Me.cboTopic), typeName, CLng(Me.cboDiff), CDbl(Me.txtPoints), Me.cboMark, _
         Me.txtText, Me.txtRefAns, newId)
     If Len(problem) > 0 Then KitMsgBox problem, vbExclamation, MSG_TITLE: Exit Function
     LoadQuestion newId, False
     SaveNow = True
 End Function
 
-' Ctrl+S keeps the focus in the box being typed in, whose value isn't
-' updated yet: take what is typed.
-Private Sub CommitTyping()
-    Dim c As Control
-    On Error Resume Next                    ' no control has the focus
+' Ctrl+S, and leaving by the sidebar, keep the focus in the box being typed
+' in, whose value isn't updated yet: take what is typed. In a list box that
+' is the row whose text it is, since typing the start of a name fills in the
+' rest. False when it is no row of the list (the user was told, and the box
+' is back to its pick).
+Private Function CommitTyping() As Boolean
+    Dim c As Control, ct As Long, i As Long, t As String, typing As Boolean
+    CommitTyping = True
+    On Error Resume Next                    ' no control has the focus (2474), or not this one (2185)
     Set c = Me.ActiveControl
-    If c Is Nothing Then Exit Sub
-    If c.ControlType = acTextBox And Not c.Locked Then
-        If Nz(c.Text, "") <> Nz(c.Value, "") Then c.Value = IIf(Len(c.Text) = 0, Null, c.Text)
+    If Not c Is Nothing Then
+        ct = c.ControlType
+        If ct = acTextBox Or ct = acComboBox Then
+            Err.Clear
+            t = c.Text
+            typing = (Err.Number = 0)
+        End If
+    End If
+    On Error GoTo 0                         ' clears Err too: the shell reads it after CanLeave
+    If Not typing Then Exit Function
+    If c.Locked Then Exit Function
+    If ct = acTextBox Then
+        If t = Nz(c.Value, "") Then Exit Function
+        c.Value = IIf(Len(t) = 0, Null, t)
+    ElseIf Len(t) = 0 Then
+        If IsNull(c.Value) Then Exit Function
+        c.Value = Null
+    Else
+        For i = 0 To c.ListCount - 1
+            If StrComp(Nz(c.Column(1, i), ""), t, vbTextCompare) = 0 Then Exit For
+        Next
+        If i >= c.ListCount Then
+            CommitTyping = False
+            c.Undo
+            SayNotInList c.Name, t
+            Exit Function
+        End If
+        If Nz(c.Value, 0) = CLng(c.ItemData(i)) Then Exit Function
+        c.Value = CLng(c.ItemData(i))
+    End If
+    If c.Name = "txtPoints" Then ShowPoints ' a value set here fires no AfterUpdate
+    Changed
+End Function
+
+' Typed text that is no row of list box nm.
+Private Sub SayNotInList(ByVal nm As String, ByVal typed As String)
+    If nm = "cboTopic" Then
+        KitMsgBox "No topic in use is called """ & typed & """. Pick one from the list. The admin adds topics on the Topics page.", _
+            vbInformation, MSG_TITLE
+    Else
+        KitMsgBox """" & typed & """ isn't in the list. Pick one from it.", vbInformation, MSG_TITLE
     End If
 End Sub
 
@@ -848,7 +916,7 @@ End Sub
 Private Sub GoToProblem(ByVal line As String)
     On Error Resume Next                    ' a control that can't take the focus is left
     Select Case True
-        Case line Like "Topic*": Me.txtTopic.SetFocus
+        Case line Like "Topic*": Me.cboTopic.SetFocus
         Case line Like "Type*": Me.segType_b0.SetFocus
         Case line Like "Difficulty*": Me.cboDiff.SetFocus
         Case line Like "Points*": Me.txtPoints.SetFocus
@@ -894,7 +962,7 @@ End Function
 
 ' The page's own fields as one string, to tell whether they changed.
 Private Function Snapshot() As String
-    Snapshot = Nz(Me.txtTopicKey, "") & "|" & SegmentValue(Me, "segType") & "|" & Nz(Me.cboDiff, "") & "|" & _
+    Snapshot = Nz(Me.cboTopic, "") & "|" & SegmentValue(Me, "segType") & "|" & Nz(Me.cboDiff, "") & "|" & _
         Nz(Me.txtPoints, "") & "|" & Nz(Me.cboMark, "") & "|" & Nz(Me.txtText, "") & "|" & Nz(Me.txtRefAns, "")
 End Function
 
@@ -943,7 +1011,7 @@ End Sub
 Private Sub ApplyReadOnly()
     Dim nm As Variant, ro As Boolean
     ro = m_readOnly
-    For Each nm In Array("txtTopic", "segType_val", "cboDiff", "txtPoints", "txtText", "txtRefAns")
+    For Each nm In Array("cboTopic", "segType_val", "cboDiff", "txtPoints", "txtText", "txtRefAns")
         Me.Controls(nm).Locked = ro
     Next
     Me.cboMark.Locked = ro Or WorkPartCount() > 0
@@ -1059,7 +1127,7 @@ Private Sub ShowOptionsLine()
             "question's answer on the Reference answer tab.", "info"
         Exit Sub
     End If
-    lines = Split(QuestionProblems(Me.txtTopicKey, QT_MC, Me.cboDiff, Me.txtPoints, Me.cboMark, Me.txtText, True), vbCrLf)
+    lines = Split(QuestionProblems(Me.cboTopic, QT_MC, Me.cboDiff, Me.txtPoints, Me.cboMark, Me.txtText, True), vbCrLf)
     For Each ln In lines
         If Left$(ln, 16) = "Answer options: " Then
             If Len(first) = 0 Then first = Mid$(ln, 17) Else more = more + 1
