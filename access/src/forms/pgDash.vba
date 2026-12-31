@@ -173,10 +173,10 @@ End Sub
 Private Sub ShowShortTopics()
     Dim n As Long, s As String, todo As String, noTopics As Boolean
     s = TopicsShortText(OverlapPct(), OverlapWindow(), n, 2, 32)    ' two lines, long names cut short, fit the titled alert's one line
-    noTopics = (DCount("*", "tblTemplateTopics") = 0)   ' then none can be short, but none has enough either
+    noTopics = Not AnyTemplateHasTopics()   ' then none can be short, but none has enough either
     If n = 0 And noTopics Then
-        SetTile "tileShort", 0, "no template has topics yet"
-        ShowAlert Me, "alShort", "No template has topics yet, so no topic needs approved questions so far.", "info"
+        SetTile "tileShort", 0, "no active template has topics"
+        ShowAlert Me, "alShort", "No active template has topics, so no topic needs approved questions yet.", "info"
     ElseIf n = 0 Then
         SetTile "tileShort", 0, "every active topic has enough"
         ShowAlert Me, "alShort", "Every active topic has enough approved questions for the templates that use it.", "success"

@@ -357,6 +357,7 @@ $acc = $null; $watch = $null; $dialogs = @(); $script:at = 'opening the app'; $e
 try {
     $fe = Join-Path $Work 'ExamGenerator.accdb'
     Copy-Item -LiteralPath $FrontEnd -Destination $fe -Force
+    $wordBefore = @(Get-Process WINWORD -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
     $acc = New-Object -ComObject Access.Application
     $watch = Start-AccessWatch $acc -TimeoutSec 1500
     $acc.AutomationSecurity = 1     # let the app's VBA run
@@ -486,6 +487,8 @@ try {
     Open-Page 'dash' 'pgDash'
     $todo = Get-Shown 'page' 'alShort_title' 'Caption'
     Test-That ($todo -notlike 'Still to set up*') "nothing is left to set up on the Dashboard ($todo)"
+    $todo = [string]$acc.Run('SetupLeft')
+    Test-That (-not $todo) "and the app finds nothing left to set up ($todo)"
     Save-Screen 'dashboard-set-up'
     Open-Page 'settings' 'pgMySettings'
     $user = [string]$acc.DLookup('username', 'kit_person', "person_id=$me")
@@ -605,6 +608,9 @@ $rs = $null
 # Stopped with a window open, Access can't be asked to close: it waits for the answer.
 if ($watch -and $script:fails -gt 0 -and -not $watch.Killed) {
     Stop-Process -Id $watch.Pid -Force -ErrorAction SilentlyContinue
+    # Nor can the hidden Word it was making the exam's document with.
+    Get-Process WINWORD -ErrorAction SilentlyContinue | Where-Object { $wordBefore -notcontains $_.Id -and -not $_.MainWindowTitle } |
+        Stop-Process -Force -ErrorAction SilentlyContinue
     $watch.Killed = $true
 }
 if ($watch) { $dialogs = @(Stop-AccessWatch $watch $acc) }
