@@ -139,7 +139,7 @@ Public Sub AfterLibraryChange()
     SyncReferences
     If Not IsFormOpen(SHELL_FORM) Then Exit Sub
     Select Case ShellPageKey()
-        Case "questions", "qedit": Forms(SHELL_FORM).Controls("sfPage").Form.LibraryChanged
+        Case "dash", "questions", "qedit": Forms(SHELL_FORM).Controls("sfPage").Form.LibraryChanged
     End Select
 End Sub
 

@@ -184,6 +184,25 @@ Public Function TopicsShortText(ByVal pct As Long, ByVal window As Long, Optiona
     TopicsShortText = s
 End Function
 
+' What still has to be set up before a question can be approved and an exam
+' generated, each by the page it is done on, in the order to do it: "People
+' and routing: nobody holds DH, XO; Topics: none with an SME". "" when
+' nothing is left. The Dashboard shows it to the admin (pgDash): with a new
+' data file every page is empty, and nothing else says where to start.
+' Errors: the engine's.
+Public Function SetupLeft() As String
+    Dim code As Variant, roles As String, s As String
+    For Each code In Array("DH", "XO", "SM")
+        If Len(RoleHolders(CStr(code))) = 0 Then roles = roles & ", " & code
+    Next
+    If Len(roles) > 0 Then s = "; People and routing: nobody holds " & Mid$(roles, 3)
+    If DCount("*", "tblTopics", "IsActive AND TopicID IN (SELECT TopicID FROM tblTopicSMEs)") = 0 Then s = s & "; Topics: none with an SME"
+    If DCount("*", "tblTemplates", "IsActive AND TemplateID IN (SELECT TemplateID FROM tblTemplateTopics)") = 0 Then _
+        s = s & "; Templates: none with topics"
+    If ReferencesStatus() = REFS_NOT_SET_UP Then s = s & "; Reference library: not made yet"
+    SetupLeft = Mid$(s, 3)
+End Function
+
 ' ---------------------------------------------------------------------------
 ' People and roles
 ' ---------------------------------------------------------------------------

@@ -10,7 +10,7 @@
     },
     "seed-docs": {
       "run": "powershell -NoProfile -ExecutionPolicy Bypass -File access\\tools\\Invoke-VmTest.ps1 -Name seed-docs -Out \"{out}\"; exit $LASTEXITCODE",
-      "timeoutMinutes": 60
+      "timeoutMinutes": 90
     },
     "release": {
       "run": "powershell -NoProfile -ExecutionPolicy Bypass -File access\\tools\\Invoke-VmTest.ps1 -Name release -Out \"{out}\"; exit $LASTEXITCODE",

@@ -96,6 +96,7 @@ function Wait-That([scriptblock]$test, [string]$what, [int]$seconds = 45, [switc
         if ($watch.Killed) { throw "Access was stopped while waiting: $what" }
         if (-not $MessageOk) {
             try { $says = Read-App 'WalkMessage' } catch { }
+            if ($says -like 'couldn''t read*') { $says = '' }       # it was just closing
             if ($says) { break }
         }
         Start-Sleep -Milliseconds 300
@@ -174,7 +175,10 @@ function Switch-Person([string]$user) {
         Send-Text 'Type the same password again*' $OWN
         $script:known += $user
     }
-    Wait-That { (Read-App 'WalkPage') -eq 'pgDash' -and [int]$acc.Run('SignedInPersonID') -eq (Get-Person $user) } "$user is signed in" 90
+    Wait-That {
+        if (Test-Open 'dlgSignIn') { $e = Get-Shown 'dlgSignIn' 'lblError' 'Caption'; if ($e) { throw "the sign-in screen says: $e" } }
+        (Read-App 'WalkPage') -eq 'pgDash' -and [int]$acc.Run('SignedInPersonID') -eq (Get-Person $user)
+    } "$user is signed in" 90
     Start-Sleep -Milliseconds 500
 }
 function Get-Person([string]$user) { return [int]$acc.Run('PersonIdFor', [ref]$user) }
@@ -280,12 +284,13 @@ function Approve-Exam([string]$as) {
     Test-That ($have -eq 1) "1 exam waits for the $as ($have)"
     Push-Button 'page' 'tab_x'
     Wait-That { (Get-Shown 'page' 'btnXApprove' 'Visible') -eq 'True' } 'the Exams tab shows it'
-    Test-That ((Get-Shown 'page' 'txtXPreview') -like '*valve*') 'with its questions'
+    $shows = Get-Shown 'page' 'txtXPreview'
+    Test-That ($shows -like '*valve*' -and $shows -like '*goes quiet*') 'with the questions of both topics'
     Save-Screen "approvals-exam-$as"
     Push-Button 'page' 'btnXApprove'
     if ($as -eq 'SM') {
         Send-Answer 'Give *final approval?*UNCLASSIFIED*Word document*' 'OK'
-        Wait-That { (Get-ExamStatus) -eq 'Approved' } 'the exam is approved'
+        Wait-That { (Get-ExamStatus) -eq 'Approved' } 'the exam is approved' 240     # Word may keep Access busy first
         Wait-That { (Get-Value 'OutputFile' 'tblExams' "ExamID=$exam") -and -not (Test-Open 'dlgBusy') } 'and its Word document is made' 240
     } else {
         Wait-That { [int]$acc.Run('ExamApprovalCount') -eq 0 } "the $as approves it"
@@ -311,6 +316,13 @@ function Approve-Topic([string]$topic) {
 
 # ---------------------------------------------------------------------------
 
+# The size of the log file errors go to when the data file can't take them (modErrors.LogFilePath).
+function Get-LogSize {
+    $f = Get-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'Exam Generator\logs\errors.log') -ErrorAction SilentlyContinue
+    if ($f) { return $f.Length } else { return 0 }
+}
+$logged = Get-LogSize
+
 $acc = $null; $watch = $null; $dialogs = @(); $script:at = 'opening the app'; $exam = 0
 try {
     $fe = Join-Path $Work 'ExamGenerator.accdb'
@@ -320,7 +332,7 @@ try {
     $acc.AutomationSecurity = 1     # let the app's VBA run
     $acc.Visible = $true
     $acc.OpenCurrentDatabase($fe)
-    $acc.DoCmd.RunCommand(10)       # acCmdAppMaximize
+    try { $acc.DoCmd.RunCommand(10) } catch { }     # acCmdAppMaximize: refused when it is already
     $text = [IO.File]::ReadAllText((Join-Path $tools 'modWalk.bas')) -replace "`r?`n", "`r`n"
     $tmp = Join-Path $Work 'modWalk.txt'
     [IO.File]::WriteAllText($tmp, $text, [Text.Encoding]::ASCII)
@@ -344,7 +356,7 @@ try {
         Write-Host "note  a button's default action does nothing here, so buttons are pressed with the space bar. $(Read-App 'WalkState')"
         $how = 1
         Invoke-App 'WalkHow' @($how)
-        Push-Button 'dlgPersonnelSetup' 'btnCreate'
+        if ((Get-Shown 'dlgPersonnelSetup' 'btnCreate' 'Visible') -eq 'True') { Push-Button 'dlgPersonnelSetup' 'btnCreate' }
     }
     Wait-That $shown 'Create asks who the first admin is'
     Set-Box 'dlgPersonnelSetup' 'txtFirst' 'Olive'
@@ -365,6 +377,8 @@ try {
     Wait-That { (Read-App 'WalkPage') -eq 'pgDash' } 'the app opens on the Dashboard' 90
     $me = [int]$acc.Run('SignedInPersonID')
     Test-That ((Get-Count 'tblPeople') -eq 1 -and (Get-Count 'tblPeople' "PersonID=$me And IsAdmin And IsActive") -eq 1) 'who made it is the Exam Generator''s admin'
+    $todo = Get-Shown 'page' 'alShort_msg' 'Caption'
+    Test-That ($todo -like 'People and routing: nobody holds DH, XO, SM; Topics:*; Templates:*; Reference library:*') "the Dashboard says what to set up ($todo)"
     Save-Screen 'dashboard-empty'
 
     Write-Step 'every page with nothing in it'
@@ -384,7 +398,11 @@ try {
     Set-Box 'dlgReference' 'txtNumber' 'TB-100 (made up)'
     Set-Box 'dlgReference' 'txtTitle' 'Training Boat Handbook'
     Push-Button 'dlgReference' 'btnSave'
-    Wait-Closed 'dlgReference'
+    Wait-That {
+        if (-not (Test-Open 'dlgReference')) { return $true }
+        $e = Get-Shown 'dlgReference' 'lblError' 'Caption'
+        if ($e) { throw "Add reference says: $e" }
+    } 'it is saved'
     Test-That ((Get-Count 'kit_reference') -eq 1) 'and the library has it'
     Save-Screen 'reference-library'
     Push-Button 'dlgReferences' 'btnClose'
@@ -434,6 +452,14 @@ try {
         Wait-That { -not (Test-Open 'dlgTemplateTopic') -and (Get-Count 'tblTemplateTopics') -eq $n + 1 } "$t is on the template"
     }
     Save-Screen 'template'
+
+    Open-Page 'dash' 'pgDash'
+    $todo = Get-Shown 'page' 'alShort_title' 'Caption'
+    Test-That ($todo -notlike 'Still to set up*') "nothing is left to set up on the Dashboard ($todo)"
+    Save-Screen 'dashboard-set-up'
+    Open-Page 'settings' 'pgMySettings'
+    $user = [string]$acc.DLookup('username', 'kit_person', "person_id=$me")
+    Test-That ((Get-Shown 'page' 'lblSignedIn' 'Caption') -like "*sign-in name $user)*") 'My settings shows the name to sign back in with'
 
     # Questions
     Switch-Person 'sbaker'
@@ -501,8 +527,7 @@ try {
     $acc.DoCmd.Close(2, $form, 2)
     # Download a copy asks where in Windows' own window, so the copy is made as it does after that.
     $copy = Join-Path $Work 'exam.docx'
-    $note = ''
-    $said = [string]$acc.Run('DownloadExam', [ref]$exam, [ref]$copy, [ref]$note)
+    $said = [string]$acc.Run('DownloadExam', [ref]$exam, [ref]$copy)
     Test-That (-not $said -and (Test-Path -LiteralPath $copy)) "a copy of the Word document is made $said"
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($copy)
@@ -514,7 +539,7 @@ try {
             'goes quiet', 'Say who is told first', 'List the two checks', $FOR) {
         Test-That ($words.Contains($s)) "it has: $s"
     }
-    foreach ($s in 'call sign', 'See the parts', 'True.') { Test-That (-not $words.Contains($s)) "and not the answer: $s" }
+    foreach ($s in 'call sign', 'See the parts', 'True.', '[correct]') { Test-That (-not $words.Contains($s)) "and not the answer: $s" }
     Set-Content -LiteralPath (Join-Path $Work 'exam.txt') -Value $words -Encoding UTF8
 
     foreach ($p in @('dash', 'pgDash'), @('stats', 'pgStats')) {
@@ -525,6 +550,7 @@ try {
     Write-Step 'the end'
     $n = Get-Count 'error_log'
     Test-That ($n -eq 0) "nothing went into the error log ($n)"
+    Test-That ((Get-LogSize) -eq $logged) 'nor into the log file kept for errors the data file couldn''t take'
     $n = Get-Count 'tblPeople' 'NotifyEmail'
     Test-That ($n -eq 0) 'nobody has emails turned on'
 }
@@ -545,6 +571,11 @@ if ($watch -and $script:fails -gt 0 -and -not $watch.Killed) {
     } catch { Write-Host "note  the error log can't be read: $($_.Exception.Message)" }
 }
 $rs = $null
+# Stopped with a window open, Access can't be asked to close: it waits for the answer.
+if ($watch -and $script:fails -gt 0 -and -not $watch.Killed) {
+    Stop-Process -Id $watch.Pid -Force -ErrorAction SilentlyContinue
+    $watch.Killed = $true
+}
 if ($watch) { $dialogs = @(Stop-AccessWatch $watch $acc) }
 elseif ($acc) { try { $acc.Quit() } catch { } }
 if ($dialogs) { $dialogs | ForEach-Object { Write-Host "FAIL  Access showed: $_" } }

@@ -36,7 +36,7 @@ What waits on you, and the topics short of approved questions, on one page.
 - **Reviews open**: the exam topics you're an SME of that nobody has signed off yet.
 - **Approvals waiting**: the questions and exams at your step in the chain. Only what you may approve is counted: not questions you wrote or changed, and not exams where you signed off a topic.
 - **Sent back to you**: your questions an approver returned, to fix and resubmit.
-- **Topics short**: the active topics with fewer approved questions than their templates need under the overlap rule. The alert under the tiles names them.
+- **Topics short**: the active topics with fewer approved questions than their templates need under the overlap rule. The alert under the tiles names them. On a new data file it first tells the admin what is still to set up and on which page: the people who approve, topics with an SME, a template, and the Reference library.
 
 # Waiting on you
 Everything above in one list, the longest waiting first. Click a row and **Open**, or double-click it, to go there: a review opens on **My reviews**, a question or exam on **Approvals**, and a question sent back in the editor.
@@ -448,7 +448,7 @@ Every error anyone's copy of the app has hit, newest first, with the page, the p
 **Export** saves the list you see as an Excel or CSV file.
 
 === settings | My settings
-Your notices, your colors, signing out and your password. Each switch saves as soon as you click it, and changes only your own settings.
+Your notices, your colors, signing out and your password. **Sign out** names who is signed in and their sign-in name, which you need to sign back in on the sign-in screen. Each switch saves as soon as you click it, and changes only your own settings.
 
 # Notices
 - **Dashboard list**: the reviews, approvals and questions sent back that wait on you, on the Dashboard. On for everyone to start.

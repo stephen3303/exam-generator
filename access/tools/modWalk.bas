@@ -37,7 +37,6 @@ Private m_where As String       ' the press that waits for its timer
 Private m_name As String
 Private m_late As String        ' why the last press failed after WalkClick returned
 Private m_how As Long           ' how a button is pressed: 0 its default action, 1 the space bar
-Private m_byValue As Long       ' boxes whose text couldn't be typed, only set
 
 ' ---------------------------------------------------------------------------
 ' Doing
@@ -109,14 +108,7 @@ Public Function WalkType(ByVal where As String, ByVal name As String, ByVal text
     If Not c.Enabled Then WalkType = name & " is greyed out": Exit Function
     If c.Locked Then WalkType = name & " is locked": Exit Function
     FocusOn where, name
-    On Error Resume Next
-    c.text = text
-    If Err.Number = 2185 Then               ' Access gave it no keyboard focus
-        Err.Clear
-        c.Value = text
-        m_byValue = m_byValue + 1
-    End If
-    If Err.Number <> 0 Then WalkType = Problem("type in " & name)
+    c.text = text                           ' as typing does: its Change runs, and its AfterUpdate as the focus leaves
     Exit Function
 Fail:
     WalkType = Problem("type in " & name)
@@ -251,8 +243,7 @@ Public Function WalkState() As String
     For i = 0 To Forms.Count - 1
         WalkState = WalkState & IIf(i > 0, ", ", "") & Forms(i).name
     Next
-    WalkState = "Open: " & WalkState & "." & IIf(Len(m_late) > 0, " The press: " & m_late & ".", "") & _
-        IIf(m_byValue > 0, " " & m_byValue & " boxes were set, not typed in.", "")
+    WalkState = "Open: " & WalkState & "." & IIf(Len(m_late) > 0, " The press: " & m_late & ".", "")
 End Function
 
 ' ---------------------------------------------------------------------------
@@ -275,12 +266,14 @@ Private Sub FocusOn(ByVal where As String, ByVal name As String)
     Dim p() As String, i As Long, frm As Form
     p = Split(where, "/")
     If p(0) = "page" Then
+        Forms("frmMain").SetFocus
         Forms("frmMain").Controls("sfPage").SetFocus
         Set frm = Forms("frmMain").Controls("sfPage").Form
     ElseIf p(0) = "shell" Then
         Set frm = Forms("frmMain")
     Else
         Set frm = Forms(p(0))
+        frm.SetFocus
     End If
     For i = 1 To UBound(p)
         frm.Controls(p(i)).SetFocus

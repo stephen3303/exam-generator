@@ -68,8 +68,8 @@ End Sub
 Private Sub ShowSignedIn()
     If DataLinked() And SignedInPersonID() <> 0 Then
         Me.lblSignedIn.Caption = "You're signed in as " & _
-            Replace(Nz(TempVars("PersonName"), Nz(TempVars("Username"), "you")), "&", "&&") & _
-            ". Sign out to let someone else sign in on this copy."
+            Replace(Nz(TempVars("PersonName"), "you"), "&", "&&") & " (sign-in name " & _
+            Replace(Nz(TempVars("Username"), "?"), "&", "&&") & "). Sign out to let someone else sign in on this copy."
     Else
         Me.lblSignedIn.Caption = IIf(DataLinked(), "Nobody is signed in on this copy.", _
             "This copy was built without the data file, so nobody signs in.")
