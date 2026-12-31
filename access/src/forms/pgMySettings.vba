@@ -9,7 +9,9 @@ Option Explicit
 '   Emails          an Outlook email when something waits on them (modNotify)
 ' Under them the address emails go to (the Personnel file's) and Send me a
 ' test email. Then Colors, the palette picker, and Sign out (AppSignOut,
-' modSignIn), which lets someone else sign in without closing Access.
+' modSignIn), which lets someone else sign in without closing Access. At the
+' right, Data files opens the page that shows and changes the files this copy
+' is linked to (pgDataFiles).
 ' With no data file linked, nobody signed in, or no row for them in
 ' tblPeople, the switches are off and locked, and the line under them says
 ' which; Sign out is off with no data file or nobody signed in.
