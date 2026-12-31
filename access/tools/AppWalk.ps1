@@ -123,7 +123,24 @@ function Send-Answer([string]$like, [string]$answer) {
     $btn = Read-App 'WalkAnswer' @($answer)
     if (-not $btn) { throw "the message has no button ${answer}: $says" }
     Save-Screen 'message'
-    Push-Button 'dlgMessage' $btn
+    Push-Answer $btn
+}
+# Press button $btn of the app's message until it is taken: when the message stays, again the
+# other way (the space bar). Windows of the app then take presses the way that worked ($how).
+function Push-Answer([string]$btn) {
+    $says = Read-App 'WalkMessage'
+    foreach ($way in @($script:how) + @(0, 1 | Where-Object { $_ -ne $script:how })) {
+        Invoke-App 'WalkHow' @($way)
+        Invoke-App 'WalkClick' @('dlgMessage', $btn)
+        $until = (Get-Date).AddSeconds(5)
+        do {
+            Start-Sleep -Milliseconds 250
+            try { $now = Read-App 'WalkMessage' } catch { $now = '' }       # the app closes on this answer
+            if ($now -ne $says) { $script:how = $way; return }
+        } while ((Get-Date) -lt $until)
+        Write-Host "note  the message's $btn didn't take the press ($way). $(Read-App 'WalkState')"
+    }
+    throw "the message's $btn takes no press: $says"
 }
 # Wait for the app's question window, check what it asks and answer it with $text.
 function Send-Text([string]$like, [string]$text) {

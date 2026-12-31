@@ -35,7 +35,6 @@
       "paths": [
         "access/kit/modules/modRef*.bas",
         "access/src/forms/**",
-        "access/src/help/**",
         "access/src/themes/**",
         "access/src/modules/modA*.bas",
         "access/src/modules/modBank.bas",
@@ -61,6 +60,7 @@
     {
       "paths": [
         "access/build.ps1",
+        "access/src/help/**",
         "access/tools/VbaLineNumbers.ps1",
         "access/tools/AccessWatch.ps1"
       ],

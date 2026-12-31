@@ -106,13 +106,17 @@ function Wait-Refusal([string]$like, [string]$name) {
     Save-Screen "refused-$name"
     $btn = Read-App 'WalkAnswer' @('OK')
     if (-not $btn) { throw 'the message has no OK' }
-    Push-Button 'dlgMessage' $btn
-    $gone = $false
-    for ($i = 0; $i -lt 60 -and -not $gone; $i++) {
+    Push-Answer $btn
+    $gone = $false; $dead = 0
+    for ($i = 0; $i -lt 120 -and -not $gone; $i++) {
         Start-Sleep -Milliseconds 500
-        # Access may stay, with nothing open, for as long as this script holds it.
+        # Access may stay, with nothing open, for as long as this script holds it. It then
+        # answers every call with an error; one that is only busy answers again soon.
         if (-not (Get-Process -Id $watch.Pid -ErrorAction SilentlyContinue)) { $gone = $true }
-        else { try { $gone = -not (Test-Open 'frmMain') } catch { $gone = $true } }
+        else {
+            try { $gone = -not (Test-Open 'frmMain') -and -not (Test-Open 'frmSplash'); $dead = 0 }
+            catch { $dead++; $gone = ($dead -ge 20) }
+        }
     }
     Test-That $gone 'then it closes'
     Close-Copy $name
@@ -125,14 +129,17 @@ function Wait-Refusal([string]$like, [string]$name) {
 $TABLES = 'tblPeople', 'tblPersonRoles', 'tblTopics', 'tblTopicSMEs', 'tblTemplates', 'tblTemplateTopics', 'tblQuestions', 'tblQuestionParts',
     'tblMCOptions', 'tblSourceRefs', 'tblQuestionRefs', 'tblExams', 'tblExamTopics', 'tblExamQuestions', 'tblTasks'
 # What must be the same after the update, as text lines: how many rows each table has, each
-# question's text, state and answer, and what each citation cites.
+# question's text, state and answer, what each citation cites, each exam's state, and each
+# person's access and roles.
 function Get-Facts {
     $db = $acc.CurrentDb()
     foreach ($t in $TABLES) { "$t $([int]$acc.DCount('*', $t))" }
     foreach ($sql in 'SELECT QuestionID, StatusID, TopicID, TotalPoints, QuestionText, ReferenceAnswer FROM tblQuestions ORDER BY QuestionID',
             ('SELECT x.QuestionID, x.RefID, x.Paragraph, s.RefTitle, s.RefNumber FROM tblQuestionRefs AS x INNER JOIN tblSourceRefs AS s ' +
              'ON x.RefID=s.RefID ORDER BY x.QuestionID, x.RefID'),
-            'SELECT ExamID, StatusID, RecipientName FROM tblExams ORDER BY ExamID') {
+            'SELECT ExamID, StatusID, RecipientName FROM tblExams ORDER BY ExamID',
+            'SELECT PersonID, IsAdmin, IsActive, NotifyDashboard, NotifyEmail FROM tblPeople ORDER BY PersonID',
+            'SELECT PersonID, RoleID FROM tblPersonRoles ORDER BY PersonID, RoleID') {
         $rs = $db.OpenRecordset($sql, 4)            # dbOpenSnapshot
         while (-not $rs.EOF) {
             $line = @(for ($i = 0; $i -lt $rs.Fields.Count; $i++) { [string]$rs.Fields.Item($i).Value }) -join '|'
@@ -199,13 +206,18 @@ try {
     Write-Step 'this build updates the data file'
     Open-Copy $newFe 'new' $true
     Wait-That { (Read-App 'WalkPage') -eq 'pgDash' } 'it opens, on the data file beside it' 120
-    $where = Read-App 'KitBackendPath' @('tblSettings')
-    Test-That ($where -eq $be) "every link is to it ($where)"
+    $where = @($TABLES + 'tblSettings', 'tblAuditTrail', 'help_topic', 'error_log' | ForEach-Object { Read-App 'KitBackendPath' @($_) } | Sort-Object -Unique)
+    Test-That ($where.Count -eq 1 -and $where[0] -eq $be) "every link is to it ($($where -join ', '))"
     $where = Read-App 'KitBackendPath' @('kit_person')
     Test-That ($where -eq $people) "and to the site's Personnel file ($where)"
     $v = Get-DataVersion
     Test-That ($v -gt $OLD_VERSION) "the data version is now $v"
     Test-That (Test-Path -LiteralPath $bak) 'the backup of the older data file is beside it'
+    $db = $acc.DBEngine.OpenDatabase($bak, $false, $true)
+    $rs = $db.OpenRecordset("SELECT SettingValue FROM tblSettings WHERE SettingKey='SchemaVersion'", 4)
+    $v = [string]$rs.Fields.Item(0).Value
+    $rs.Close(); $db.Close(); $rs = $null; $db = $null
+    Test-That ($v -eq "$OLD_VERSION") "at version $OLD_VERSION ($v)"
     Test-That ((Get-Count 'tblSettings' "SettingKey='UpgradeSkipped'") -eq 0) 'no check was left out'
     Test-SameFacts @(Get-Facts) 'no question, citation, exam or person changed'
     $old = $acc.CurrentDb().OpenRecordset('SELECT b.topic_key FROM zz_help_build AS b LEFT JOIN help_topic AS h ON b.topic_key=h.topic_key ' +
@@ -245,10 +257,10 @@ try {
     Wait-Closed 'dlgReferences'
 
     Write-Step 'every page on the updated data file'
-    foreach ($p in @('dash', 'pgDash'), @('review', 'pgReview'), @('approvals', 'pgApprovals'), @('exams', 'pgExams'), @('questions', 'pgQuestions'),
+    # All but My reviews: the demo data's owner is no topic's SME.
+    foreach ($p in @('dash', 'pgDash'), @('approvals', 'pgApprovals'), @('exams', 'pgExams'), @('questions', 'pgQuestions'),
             @('stats', 'pgStats'), @('topics', 'pgAdmTopics'), @('templates', 'pgAdmTemplates'), @('people', 'pgAdmPeople'), @('rules', 'pgAdmRules'),
             @('helptopics', 'pgAdmHelp'), @('logs', 'pgAdmLogs'), @('settings', 'pgMySettings')) {
-        if ((Read-App 'WalkRead' @('shell', "nb_$($p[0])", 'Visible')) -ne 'True') { Write-Host "note  $($p[0]) isn't one of the owner's pages"; continue }
         Open-Page $p[0] $p[1]
         Test-That (-not (Read-App 'WalkMessage')) 'and says nothing is wrong'
         Save-Screen "page-$($p[0])"
