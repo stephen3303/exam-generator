@@ -28,7 +28,11 @@ function Read-App([string]$name, [object[]]$with = @()) {
         try {
             $a = @($with) + @($null, $null, $null)
             $p = $a[0]; $q = $a[1]; $r = $a[2]
-            # Text from a cmdlet comes wrapped in an object that Access refuses (type mismatch): pass the text itself.
+            # What comes from a cmdlet (Join-Path, Where-Object) is wrapped in an object that Access
+            # refuses (type mismatch): pass the text or the number itself.
+            if ($p -is [int]) { $p = 0 + $p }
+            if ($q -is [int]) { $q = 0 + $q }
+            if ($r -is [int]) { $r = 0 + $r }
             if ($p -is [string]) { $p = [string]::Concat($p, '') }
             if ($q -is [string]) { $q = [string]::Concat($q, '') }
             if ($r -is [string]) { $r = [string]::Concat($r, '') }
@@ -129,7 +133,7 @@ function Send-Answer([string]$like, [string]$answer) {
 # other way (the space bar). Windows of the app then take presses the way that worked ($how).
 function Push-Answer([string]$btn) {
     $says = Read-App 'WalkMessage'
-    foreach ($way in @($script:how) + @(0, 1 | Where-Object { $_ -ne $script:how })) {
+    foreach ($way in $script:how, (1 - $script:how)) {
         Invoke-App 'WalkHow' @($way)
         Invoke-App 'WalkClick' @('dlgMessage', $btn)
         $until = (Get-Date).AddSeconds(5)
