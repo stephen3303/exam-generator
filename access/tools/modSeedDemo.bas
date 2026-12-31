@@ -597,7 +597,8 @@ End Sub
 ' with demo data that stays:
 ' - a topic added as Admin: Topics adds it, with no SMEs, is at once in the
 '   question editor's topic list (TopicPickSql) for achen, an SME on other
-'   topics, and for mhale, who isn't an SME at all; the turned-off topic isn't;
+'   topics, and for mhale, who isn't an SME at all; the turned-off topic isn't,
+'   except for a question already in it;
 ' - mhale's question in it, submitted, goes straight to the DH;
 ' - with ckim added as its SME, mhale's next question waits on ckim, and
 '   ckim's approval sends it on to the DH; a third waits on ckim too, until
@@ -621,6 +622,8 @@ Private Sub CheckOpenTopics(ByVal owner As Long)
         ActAs CStr(who)
         If PickerLists(id) <> 1 Then problem = problem & " The new topic wasn't in " & who & "'s topic list."
         If PickerLists(m_topics("OLD")) <> 0 Then problem = problem & " The turned-off topic was in " & who & "'s topic list."
+        If PickerLists(m_topics("OLD"), m_topics("OLD")) <> 1 Then problem = problem & " The turned-off topic wasn't in " & who & _
+            "'s topic list for a question already in it."
     Next
 
     qNoSme = WriteQuestion("ROR|MC|M|2|U|Which vessel is the give-way vessel when two power-driven vessels cross?||The one with the other on its port side;*The one with the other on its starboard side;The larger one;The faster one|NFH~8.1|", "mhale")
@@ -672,10 +675,11 @@ Private Sub CheckOpenTopics(ByVal owner As Long)
         "srivera, and on no one else."
 End Sub
 
-' How many times the topic picker's rows hold topic topicId.
-Private Function PickerLists(ByVal topicId As Long) As Long
+' How many times the Topic list's rows hold topic topicId, for a question
+' already in topic keepId (0 for a new one).
+Private Function PickerLists(ByVal topicId As Long, Optional ByVal keepId As Long = 0) As Long
     Dim rs As DAO.Recordset
-    Set rs = CurrentDb.OpenRecordset("SELECT Count(*) AS n FROM (" & TopicPickSql() & ") AS t WHERE t.TopicID=" & topicId, _
+    Set rs = CurrentDb.OpenRecordset("SELECT Count(*) AS n FROM (" & TopicPickSql(keepId) & ") AS t WHERE t.TopicID=" & topicId, _
         dbOpenSnapshot)
     PickerLists = rs!n
     rs.Close

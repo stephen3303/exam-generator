@@ -77,6 +77,14 @@
     },
     {
       "paths": [
+        "access/tools/Test-TopicList.ps1"
+      ],
+      "tests": [
+        "seed"
+      ]
+    },
+    {
+      "paths": [
         ".github/**"
       ],
       "tests": []
