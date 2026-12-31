@@ -171,6 +171,16 @@ Fail:
     WalkTab = Problem("open tab " & n & " of " & name)
 End Function
 
+' What Download a copy does once the person has picked where: copy exam examId's Word document to dest.
+Public Function WalkCopy(ByVal examId As Long, ByVal dest As String) As String
+    Dim note As String
+    On Error GoTo Fail
+    WalkCopy = DownloadExam(examId, dest, note)
+    Exit Function
+Fail:
+    WalkCopy = Problem("copy exam " & examId)
+End Function
+
 ' ---------------------------------------------------------------------------
 ' Looking
 ' ---------------------------------------------------------------------------

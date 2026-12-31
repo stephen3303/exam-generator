@@ -557,7 +557,7 @@ try {
     $acc.DoCmd.Close(2, $form, 2)
     # Download a copy asks where in Windows' own window, so the copy is made as it does after that.
     $copy = Join-Path $Work 'exam.docx'
-    $said = [string]$acc.Run('DownloadExam', [ref]$exam, [ref]$copy)
+    $said = Read-App 'WalkCopy' @($exam, $copy)
     Test-That (-not $said -and (Test-Path -LiteralPath $copy)) "a copy of the Word document is made $said"
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($copy)
@@ -571,6 +571,7 @@ try {
     }
     foreach ($s in 'call sign', 'See the parts', 'True.', '[correct]') { Test-That (-not $words.Contains($s)) "and not the answer: $s" }
     Set-Content -LiteralPath (Join-Path $Work 'exam.txt') -Value $words -Encoding UTF8
+    if ($script:fails -gt 0) { Write-Host "note  the document reads: $($words -replace '\s+', ' ')" }
 
     foreach ($p in @('dash', 'pgDash'), @('stats', 'pgStats')) {
         Open-Page $p[0] $p[1]
