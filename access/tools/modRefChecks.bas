@@ -489,7 +489,7 @@ End Sub
 ' the page itself).
 Private Sub CheckFingerprints(ByVal workDir As String)
     Dim lib As String, db As DAO.Database, a As Long, web As Long, gone As Long, doc As String, sha As String, csv As String
-    Dim txt As String, rows As Collection
+    Dim txt As String, rows As Collection, other As String
     lib = ReferencesPath()
     Set db = DBEngine.OpenDatabase(lib)
     db.Execute "DROP TABLE " & REF_DOC_TABLE, dbFailOnError     ' as a program without fingerprints made the file
@@ -516,11 +516,15 @@ Private Sub CheckFingerprints(ByVal workDir As String)
     WriteTextFile csv, "Short Title,Title,Document SHA-256" & vbCrLf & "PRINT 1,Fingerprinted (demo)," & String$(64, "a") & vbCrLf
     Set rows = RefImportCheck(RefImportRead(csv))
     Check RefImportCount(rows, "unchanged") = 1 And RefImportWarnings(rows) = 1, "an import never replaces one, and says that they differ: " & RefImportReport(rows)
-    ' The Data files page: no library, then this one again.
+    ' The Data files page: no library, another one, then this one again.
     DataFileUse "library", ""
     Check Len(KitBackendPath(REF_TABLE)) = 0 And Len(KitBackendPath(REF_DOC_TABLE)) = 0, "using no library leaves none of its tables linked"
+    other = workDir & "\References_other.accdb"
+    CreateReferencesFile other                    ' makes it, then links it as the page does
+    Check StrComp(KitBackendPath(REF_TABLE), other, vbTextCompare) = 0 And StrComp(KitBackendPath(REF_DOC_TABLE), other, vbTextCompare) = 0, _
+        "using another library links its fingerprints too"
     DataFileUse "library", lib
-    Check RefDocsLinked() And RefDocSha(a, doc) = sha, "using it again brings the fingerprints back"
+    Check RefDocsLinked() And RefDocSha(a, doc) = sha, "and using the first again brings its own back"
 End Sub
 
 ' What the open library page does, a turn at each tick.

@@ -10,8 +10,9 @@
 #
 # The Reference library is References_be.accdb in the Personnel file's folder. It writes
 # only under -Work (made again each time) and TEMP, but the page checks sign in to the data
-# file itself through the front end. Page pictures go to <Work>\screens, for a person to
-# look at; a picture that can't be taken doesn't fail the check.
+# file itself through the front end, and for a moment link a document to a publication in the
+# library beside the Personnel file (its history keeps a Fingerprint row). Page pictures go to
+# <Work>\screens, for a person to look at; a picture that can't be taken doesn't fail the check.
 # The pages are opened even when a data check failed, so one run tells everything.
 # Exits 0 when every check passed. Requires Microsoft Access.
 param(

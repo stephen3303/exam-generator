@@ -32,6 +32,7 @@
     },
     {
       "paths": [
+        "access/kit/modules/modRef*.bas",
         "access/src/forms/**",
         "access/src/help/**",
         "access/src/themes/**",
