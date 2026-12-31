@@ -222,6 +222,7 @@ Private Sub btnSave_Click()
             Nz(Me.txtPublisher, ""), Nz(Me.txtEdition, "")
         TempVars("RefId") = m_id
         TempVars("DialogResult") = "ok"
+        CheckDocument
         KitToast "Saved " & RefLabel(m_id), "success"
     End If
     DoCmd.Close acForm, Me.Name, acSaveNo
@@ -229,6 +230,17 @@ Private Sub btnSave_Click()
 Err_Handler:
     If Err.Number = 5 Then Me.lblError.Caption = Err.Description: Exit Sub   ' a refusal: say why, keep what was typed
     HandleError "dlgReference.btnSave_Click", CStr(m_id), "The reference couldn't be saved."
+End Sub
+
+' The reference is saved. When the file at its link is no longer the one its
+' fingerprint was taken from, ask whether to use it as it is (modRefDocs).
+Private Sub CheckDocument()
+    If Not RefDocRecheck(m_id) Then Exit Sub
+    If KitMsgBox("The file linked to this reference has changed since its fingerprint was made. Use the file as it is now?" & vbCrLf & vbCrLf & _
+            "Yes makes a new fingerprint. No keeps the old one and marks the reference Changed.", vbQuestion + vbYesNo, _
+            "The document has changed") <> vbYes Then Exit Sub
+    If Not RefDocAccept(m_id) Then KitMsgBox "The new fingerprint couldn't be saved. Open the reference and choose Save to try again.", _
+        vbExclamation, "The document has changed"
 End Sub
 
 Private Sub btnClose_Click()

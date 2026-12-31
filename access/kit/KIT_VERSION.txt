@@ -5,10 +5,12 @@ kit/adapters and kit/help from a newer commit, and the tools listed in
 ../tools from tools/, then change the commit line above.
 
 The Reference library is from a newer kit commit,
-2334f1e6bfc64d731ce9ea4b938492767e8bb0ac, copied unchanged:
-modules/modReferences.bas, modules/modReferencesUI.bas, forms/dlgReference.vba,
-forms/dlgReferences.vba, forms/dlgRefEditors.vba and help/references.txt (its
-topics are also in ../src/help/help.txt).
+91e072221be81f6cc5f92037a7f9c939bacade91 (2026-12-30), copied unchanged:
+modules/modReferences.bas, modules/modReferencesUI.bas, modules/modRefDocs.bas
+(the fingerprints of linked documents), modules/modCrypto.bas,
+forms/dlgReference.vba, forms/dlgReferences.vba, forms/dlgRefEditors.vba and
+help/references.txt (its topics are also in ../src/help/help.txt, without the
+words on comments, which Exam Generator doesn't have).
 
 Local changes not yet in the kit repo (carry them over, or drop them once
 the kit has its own fix, when updating):

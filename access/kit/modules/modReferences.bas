@@ -38,14 +38,16 @@ Option Explicit
 '   kit_reference_audit   every add, change, status change and editor change,
 '                         with who and from which PC.
 '   kit_reference_setting name/value, used by the web's first-run import.
+'   kit_reference_doc     the fingerprint (SHA-256) of each linked file
+'                         (modRefDocs, which makes and links it).
 ' All but the settings table are linked into the front end.
 '
 ' Stephen's fields (2026-11-17), with the columns that keep them: Short Title
 ' (Publication Number) ref_number, Title ref_title, Publisher ref_publisher,
 ' Classification ref_marking, Current Edition ref_edition, Current Change
 ' ref_revision, Date of current Revision pub_date. Import and export use
-' those seven columns in that order, then Document, Notes, Status and
-' Superseded by (RefExport; RefImportRead, RefImportCheck, RefImportApply).
+' those seven columns in that order, then Document, Document SHA-256 (its
+' fingerprint, modRefDocs), Notes, Status and Superseded by (RefExport; RefImportRead, RefImportCheck, RefImportApply).
 '
 ' Who may do what (Stephen, 2026-11-09): anyone signed in to an app adds a
 ' reference, so drafting is never held up; Library editors and Personnel
@@ -146,6 +148,13 @@ Public Function ReferencesStatus() As Long
             ' A front end linked before publisher and edition came: link (and
             ' make, when the file lacks it) kit_reference_detail too.
             If Len(KitBackendPath(REF_DETAIL_TABLE)) = 0 Then LinkReferencesFile ReferencesPath()
+            ' And the fingerprints' table (best effort, never stops the library).
+            ' An older copy of the file, put back in its place, may lack it.
+            If Not RefDocsLinked() Then
+                RefDocsLink ReferencesPath()
+            ElseIf Not KitBackendReachable(REF_DOC_TABLE) Then
+                RefDocsLink ReferencesPath()
+            End If
             ReferencesStatus = REFS_READY
             Exit Function
         End If
@@ -204,6 +213,7 @@ Public Sub LinkReferencesFile(ByVal path As String)
     If Len(problem) > 0 Then Err.Raise 5, "modReferences.LinkReferencesFile", problem
     EnsureReferencesTables path
     KitLinkTables path, Array(REF_TABLE, REF_EDITOR_TABLE, REF_AUDIT_TABLE, REF_DETAIL_TABLE)
+    RefDocsLink path                            ' the fingerprints (modRefDocs): best effort
     KitBusyEnd
     Exit Sub
 Fail:
@@ -457,7 +467,7 @@ End Function
 
 ' The rows of the library page, in Stephen's order: ref_id, Short title,
 ' Title, Publisher, Classification, Edition, Change, Revised, Status,
-' Document; matching term
+' Document, Fingerprint (modRefDocs); matching term
 ' (short title, title, publisher, edition, change or notes) and, unless
 ' withRetired, active only. term is matched as typed: [ * ? # are not wildcards.
 Public Function RefLibrarySql(ByVal term As String, ByVal withRetired As Boolean) As String
@@ -473,7 +483,7 @@ Public Function RefLibrarySql(ByVal term As String, ByVal withRetired As Boolean
     RefLibrarySql = "SELECT r.ref_id, r.ref_number AS [Short title], r.ref_title AS [Title], d.ref_publisher AS [Publisher], " & _
         "r.ref_marking AS [Classification], d.ref_edition AS [Edition], r.ref_revision AS [Change], " & _
         "Format(r.pub_date,'yyyy-mm-dd') AS [Revised], StrConv(r.ref_status,3) AS [Status], " & _
-        "IIf(Nz(r.doc_link,'')='','','Linked') AS [Document] FROM " & RefFromSql() & _
+        "IIf(Nz(r.doc_link,'')='','','Linked') AS [Document], " & RefDocListSql() & " AS [Fingerprint] FROM " & RefDocFromSql() & _
         IIf(Len(w) > 0, " WHERE " & w, "") & " ORDER BY r.ref_number, r.ref_title"
 End Function
 
@@ -785,7 +795,7 @@ End Sub
 
 ' One kit_reference_audit row, in the caller's transaction: who (the
 ' signed-in person), what, and from which Windows account and PC.
-Private Sub RefAudit(db As DAO.Database, ByVal refId As Long, ByVal action As String, ByVal detail As String, ByVal appCode As String)
+Public Sub RefAudit(db As DAO.Database, ByVal refId As Long, ByVal action As String, ByVal detail As String, ByVal appCode As String)
     Dim rs As DAO.Recordset
     Set rs = db.OpenRecordset(REF_AUDIT_TABLE, dbOpenDynaset, dbAppendOnly)
     rs.AddNew
@@ -814,7 +824,7 @@ Private Function RefActorName() As String
     RefActorName = Left$(Nz(TempVars("PersonName"), Nz(TempVars("Username"), "")), 100)
 End Function
 
-Private Sub RefRollback(ws As DAO.Workspace)
+Public Sub RefRollback(ws As DAO.Workspace)
     Dim n As Long, d As String, src As String
     n = Err.Number: d = Err.Description: src = Err.Source
     On Error Resume Next
@@ -827,7 +837,7 @@ Private Function RefNull(ByVal s As String) As Variant
     If Len(s) = 0 Then RefNull = Null Else RefNull = s
 End Function
 
-Private Function RefHasTable(db As DAO.Database, ByVal nm As String) As Boolean
+Public Function RefHasTable(db As DAO.Database, ByVal nm As String) As Boolean
     Dim td As DAO.TableDef
     For Each td In db.TableDefs
         If StrComp(td.Name, nm, vbTextCompare) = 0 Then RefHasTable = True: Exit Function
@@ -1016,8 +1026,9 @@ End Function
 '
 ' The columns, in this order: Short Title (Publication Number), Title,
 ' Publisher, Classification, Current Edition, Current Change, Date of
-' current Revision; then Document, Notes, Status and Superseded by, which a
-' file may leave out. The same layout as the web's Reference library page,
+' current Revision; then Document, Document SHA-256 (the fingerprint of the
+' file at Document, as the web writes it), Notes, Status and Superseded by,
+' which a file may leave out. The same layout as the web's Reference library page,
 ' so a sheet exported from one imports into the other. Import reads the
 ' older headings too (Number, Revision, Date, Marking, SABER's
 ' instruction_number ...).
@@ -1026,12 +1037,15 @@ End Function
 ' only when no row has a problem (RefImportApply, one transaction). One
 ' record is kept per short title: a row whose short title is in the library
 ' updates that record (a new edition or change, a new date), and a blank
-' cell keeps what the library has.
+' cell keeps what the library has. A Document SHA-256 is kept where the
+' library has no fingerprint for that document, and compared with the file
+' when the library page is open; it never replaces one the library has (the
+' check says when they differ), as the web's import.
 
 ' The export's headings, in Stephen's order, for a sheet's first row.
 Public Function RefExportHeadings() As Variant
     RefExportHeadings = Array("Short Title (Publication Number)", "Title", "Publisher", "Classification", "Current Edition", _
-        "Current Change", "Date of current Revision", "Document", "Notes", "Status", "Superseded by")
+        "Current Change", "Date of current Revision", "Document", "Document SHA-256", "Notes", "Status", "Superseded by")
 End Function
 
 ' The whole library (retired references too) in the export's columns.
@@ -1040,9 +1054,9 @@ Public Function RefExportSql() As String
     h = RefExportHeadings()
     RefExportSql = "SELECT r.ref_number AS [" & h(0) & "], r.ref_title AS [" & h(1) & "], d.ref_publisher AS [" & h(2) & "], " & _
         "r.ref_marking AS [" & h(3) & "], d.ref_edition AS [" & h(4) & "], r.ref_revision AS [" & h(5) & "], " & _
-        "r.pub_date AS [" & h(6) & "], r.doc_link AS [" & h(7) & "], r.ref_notes AS [" & h(8) & "], " & _
-        "r.ref_status AS [" & h(9) & "], s.ref_number AS [" & h(10) & "] " & _
-        "FROM (" & RefFromSql() & ") LEFT JOIN " & REF_TABLE & " AS s ON r.superseded_by = s.ref_id " & _
+        "r.pub_date AS [" & h(6) & "], r.doc_link AS [" & h(7) & "], " & RefDocShaSql() & " AS [" & h(8) & "], " & _
+        "r.ref_notes AS [" & h(9) & "], r.ref_status AS [" & h(10) & "], s.ref_number AS [" & h(11) & "] " & _
+        "FROM (" & RefDocFromSql() & ") LEFT JOIN " & REF_TABLE & " AS s ON r.superseded_by = s.ref_id " & _
         "ORDER BY r.ref_number, r.ref_title"
 End Function
 
@@ -1101,6 +1115,7 @@ Private Function RefImportAliases(ByVal field As String) As Variant
         Case "revision": RefImportAliases = Array("currentchange", "change", "revision", "rev")
         Case "date": RefImportAliases = Array("dateofcurrentrevision", "date", "publicationdate", "pubdate", "dated", "effectivedate", "revisiondate")
         Case "link": RefImportAliases = Array("link", "documenturl", "url", "documentlink", "path", "document", "file")
+        Case "sha256": RefImportAliases = Array("documentsha256", "sha256", "documenthash", "hash", "fingerprint")
         Case "marking": RefImportAliases = Array("marking", "classification")
         Case "notes": RefImportAliases = Array("notes", "note", "remarks", "comments")
         Case "status": RefImportAliases = Array("status")
@@ -1128,7 +1143,7 @@ End Function
 ' The rows of a .xlsx, .xls or .csv file whose first row names the columns
 ' (at least Title), as dictionaries with line (its row in the sheet),
 ' number, title, publisher, marking, edition, revision, date (as written),
-' link, notes, status and sup (the short title in Superseded by). Rows with
+' link, sha256, notes, status and sup (the short title in Superseded by). Rows with
 ' nothing in them are left out. Error 5 for a file it can't use.
 Public Function RefImportRead(ByVal path As String) As Collection
     Dim raw As New Collection, out As New Collection, d As Object, src As Variant, k As Variant, ext As String
@@ -1189,14 +1204,14 @@ Public Function RefImportRead(ByVal path As String) As Collection
         Set row = CreateObject("Scripting.Dictionary")
         row("line") = i + 1                         ' row 1 is the headings
         hasAny = False
-        For Each f In Array("number", "title", "publisher", "marking", "edition", "revision", "date", "link", "notes", "status", "sup")
+        For Each f In Array("number", "title", "publisher", "marking", "edition", "revision", "date", "link", "sha256", "notes", "status", "sup")
             row(f) = RefImportPick(d, f)
             If Len(row(f)) > 0 Then hasAny = True
         Next
         row("status") = LCase$(row("status"))
         act = LCase$(RefImportPick(d, "active"))
         If Len(row("status")) = 0 And (act = "false" Or act = "no" Or act = "0" Or act = "n") Then row("status") = REF_CANCELLED
-        row("marking") = UCase$(row("marking"))
+        row("marking") = UCase$(row("marking")): row("sha256") = LCase$(row("sha256"))
         If hasAny Then out.Add row
     Next
     Set RefImportRead = out
@@ -1233,15 +1248,17 @@ End Function
 
 ' Check rows read by RefImportRead against the library, writing nothing.
 ' Each row gets result ("add", "update", "unchanged" or "error"), note (why
-' an error), changes (what an update changes, comma separated) and id (the
-' library reference it updates). Library editors and Personnel admins only.
+' an error), changes (what an update changes, comma separated), id (the
+' library reference it updates), expect (a Document SHA-256 to keep) and
+' warning (a Document SHA-256 that isn't kept, and why). Library editors and Personnel admins only.
 Public Function RefImportCheck(ByVal rows As Collection) As Collection
     Dim row As Object, seen As Object, rs As DAO.Recordset, k As String, problem As String, ch As String
+    Dim link As String, held As String
     Dim dt As Variant, cur As Long, other As Object, libC As Long, fileC As Long, fileId As Long, fileFree As Boolean, target As Long
     If Not RefIsEditor() Then Err.Raise 5, "modReferences", "Only Library editors and Personnel admins can import references."
     Set seen = CreateObject("Scripting.Dictionary")
     For Each row In rows
-        row("result") = "add": row("note") = "": row("changes") = "": row("id") = 0
+        row("result") = "add": row("note") = "": row("changes") = "": row("id") = 0: row("expect") = "": row("warning") = ""
         row("title") = RefOneSpace(row("title")): row("publisher") = RefOneSpace(row("publisher"))
         row("link") = RefLinkText(row("link"))
         dt = RefImportDate(row("date"))
@@ -1264,6 +1281,15 @@ Public Function RefImportCheck(ByVal rows As Collection) As Collection
         End If
         If Len(problem) = 0 And row("status") = REF_SUPERSEDED And Len(row("sup")) = 0 Then _
             problem = "A superseded reference needs ""Superseded by"" (the short title of the one that replaced it)."
+        If Len(problem) = 0 And Len(row("sha256")) > 0 Then
+            link = row("link")
+            If Len(link) = 0 Then link = Nz(DLookup("doc_link", REF_TABLE, "ref_id=" & RefFindSame(row("number"), row("title"))), "")
+            If Not RefDocIsSha(row("sha256")) Then
+                problem = "Document SHA-256 must be 64 characters, 0-9 and a-f, as Export writes it (or blank)."
+            ElseIf Not RefDocIsFile(link) Then
+                problem = "Document SHA-256 is only for a document that is a file path; a web link (or no document) has no fingerprint."
+            End If
+        End If
         k = RefRowKey(row("number"), row("title"))
         If Len(problem) = 0 And seen.Exists(k) Then problem = "The same publication is on row " & seen(k) & " of this file."
         If Len(problem) > 0 Then
@@ -1296,6 +1322,22 @@ Public Function RefImportCheck(ByVal rows As Collection) As Collection
                 rs.Close
                 row("changes") = Mid$(ch, 2)
                 row("result") = IIf(Len(ch) > 0, "update", "unchanged")
+            End If
+            If Len(row("sha256")) > 0 Then
+                ' Kept where the library has no fingerprint for that link; never over one it has.
+                If cur > 0 Then held = RefDocSha(cur, link) Else held = ""
+                If Not RefDocsLinked() Then
+                    row("warning") = "Document SHA-256 can't be kept: this library file can't be changed to hold fingerprints from this PC."
+                ElseIf Len(held) = 0 Then
+                    row("expect") = row("sha256"): row("docLink") = link
+                    If cur > 0 Then
+                        row("changes") = row("changes") & IIf(Len(row("changes")) > 0, ",", "") & "document hash"
+                        row("result") = "update"
+                    End If
+                ElseIf held <> row("sha256") Then
+                    row("warning") = "Document SHA-256 differs: this file says " & Left$(row("sha256"), 12) & "..., the library has " & _
+                        Left$(held, 12) & "... for this document. The library keeps its own; check that both are the same edition."
+                End If
             End If
         End If
     Next
@@ -1372,14 +1414,30 @@ Public Function RefImportCount(ByVal checked As Collection, ByVal result As Stri
     Next
 End Function
 
+' How many rows that can go in have a warning (a Document SHA-256 that isn't kept).
+Public Function RefImportWarnings(ByVal checked As Collection) As Long
+    Dim row As Object
+    For Each row In checked
+        If row("result") <> "error" And Len(row("warning")) > 0 Then RefImportWarnings = RefImportWarnings + 1
+    Next
+End Function
+
 ' What a check found, for a message: the counts, then the problem rows (up
-' to 12) or the changes.
+' to 12) or the warnings and the changes.
 Public Function RefImportReport(ByVal checked As Collection) As String
     Dim row As Object, s As String, n As Long
     s = RefImportCount(checked, "add") & " new, " & RefImportCount(checked, "update") & " to change, " & _
         RefImportCount(checked, "unchanged") & " already there"
     If RefImportCount(checked, "error") > 0 Then s = s & ", " & RefImportCount(checked, "error") & " with a problem"
     s = s & "."
+    If RefImportCount(checked, "error") = 0 Then
+        For Each row In checked
+            If Len(row("warning")) > 0 Then
+                If n >= 6 Then s = s & vbCrLf & "... and " & (RefImportWarnings(checked) - 6) & " more with a Document SHA-256 that isn't kept.": Exit For
+                s = s & vbCrLf & "Row " & row("line") & ": " & row("warning"): n = n + 1
+            End If
+        Next
+    End If
     For Each row In checked
         If n >= 12 Then s = s & vbCrLf & "...": Exit For
         If row("result") = "error" Then
@@ -1427,18 +1485,20 @@ Public Function RefImportApply(ByVal checked As Collection) As String
             added = added + 1
         ElseIf row("result") = "update" Then
             ch = "," & row("changes") & ","
-            Set rs = db.OpenRecordset("SELECT * FROM " & REF_TABLE & " WHERE ref_id=" & row("id"), dbOpenDynaset)
-            rs.Edit
-            If InStr(ch, ",title,") > 0 Then rs!ref_title = row("title")
-            If InStr(ch, ",change,") > 0 Then rs!ref_revision = RefNull(Trim$(row("revision")))
-            If InStr(ch, ",date,") > 0 Then rs!pub_date = row("dateValue")
-            If InStr(ch, ",link,") > 0 Then rs!doc_link = RefNull(row("link"))
-            If InStr(ch, ",marking,") > 0 Then rs!ref_marking = RefMarkingText(row("marking"))
-            If InStr(ch, ",notes,") > 0 Then rs!ref_notes = RefNull(Trim$(row("notes")))
-            If InStr(ch, ",status,") > 0 Then rs!ref_status = row("status"): rs!superseded_by = Null
-            rs!row_version = rs!row_version + 1: rs!updated_by = who: rs!updated_at = Now()
-            rs.Update
-            rs.Close
+            If ch <> ",document hash," Then
+                Set rs = db.OpenRecordset("SELECT * FROM " & REF_TABLE & " WHERE ref_id=" & row("id"), dbOpenDynaset)
+                rs.Edit
+                If InStr(ch, ",title,") > 0 Then rs!ref_title = row("title")
+                If InStr(ch, ",change,") > 0 Then rs!ref_revision = RefNull(Trim$(row("revision")))
+                If InStr(ch, ",date,") > 0 Then rs!pub_date = row("dateValue")
+                If InStr(ch, ",link,") > 0 Then rs!doc_link = RefNull(row("link"))
+                If InStr(ch, ",marking,") > 0 Then rs!ref_marking = RefMarkingText(row("marking"))
+                If InStr(ch, ",notes,") > 0 Then rs!ref_notes = RefNull(Trim$(row("notes")))
+                If InStr(ch, ",status,") > 0 Then rs!ref_status = row("status"): rs!superseded_by = Null
+                rs!row_version = rs!row_version + 1: rs!updated_by = who: rs!updated_at = Now()
+                rs.Update
+                rs.Close
+            End If                              ' the reference itself changes only for more than its fingerprint
             If InStr(ch, ",publisher,") > 0 Or InStr(ch, ",edition,") > 0 Then
                 ' Blank cells keep what the library has.
                 RefSetDetail db, row("id"), IIf(Len(row("publisher")) > 0, row("publisher"), RefPublisher(row("id"))), _
@@ -1448,6 +1508,7 @@ Public Function RefImportApply(ByVal checked As Collection) As String
                 RefLabelOf(row("number"), row("title"), row("revision"), row("edition")) & ".", "import"
             changed = changed + 1
         End If
+        If row("result") <> "unchanged" And Len(row("expect")) > 0 Then RefDocExpect db, row("id"), row("docLink"), row("expect")
     Next
     ' What supersedes what: a row of this file first, else the library's (an active one first).
     For Each row In checked

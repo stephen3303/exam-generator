@@ -14,15 +14,25 @@ can cite it.
 - The columns are in the library's order: Short title, Title, Publisher, Classification, Edition, Change, Revised.
 - **Show retired** adds superseded and cancelled references. Citations to them still work.
 - **Document** says whether a file or web address is linked. **Open** shows it.
+- **Fingerprint** shows the first 8 characters of the linked file's fingerprint. Select a reference to see all of it, or why there is none.
 
 # Add a reference
 Anyone signed in can add one with **Add reference**. If the library already has
 the same publication (the same short title, however it is typed, whatever its
 edition or change), that one is used instead of adding it twice.
 
+# Fingerprints
+A fingerprint (SHA-256) is worked out from everything in a file, so the same file always has the same one, whatever it is called or wherever it is kept.
+- When you open this page, the library makes the fingerprint of every linked file that has none. The line under the list shows how many are left. You can keep working; if you close the page, it goes on the next time.
+- **None** means the file couldn't be read: it isn't at its link, this PC can't reach the drive, you have no right to it, it is locked, it is empty, or it is larger than 2 GB. Select the reference to see which. Each time the page opens it tries again. A drive that doesn't answer is tried again after 15 minutes; the page can stop responding for some seconds while Windows waits for it.
+- **Web link** has no fingerprint. Only a file on a drive or share gets one.
+- Opening the page never replaces a fingerprint that is already there.
+- **Changed** means the file at the link isn't the one with the fingerprint that was kept. A Library editor opens the reference and chooses **Save**, then says whether to use the file as it is now, or links the right file.
+
 # Import and export
-- **Export** saves the whole library as an Excel workbook or CSV file, in these columns: Short Title (Publication Number), Title, Publisher, Classification, Current Edition, Current Change, Date of current Revision, then Document, Notes, Status and Superseded by. The web's Reference library page uses the same layout.
+- **Export** saves the whole library as an Excel workbook or CSV file, in these columns: Short Title (Publication Number), Title, Publisher, Classification, Current Edition, Current Change, Date of current Revision, then Document, Document SHA-256 (the fingerprint), Notes, Status and Superseded by. The web's Reference library page uses the same layout.
 - **Import** (Library editors) reads a sheet in that layout. It checks every row first and says what it would add and change. A row whose short title is already in the library updates that record; a blank cell keeps what the library has.
+- **Document SHA-256** can be left out or blank. Import keeps it where the library has no fingerprint for that file, then this page compares it with the file. It never replaces a fingerprint the library has: Import says when the two differ.
 - If any row has a problem, nothing is imported: fix the rows it names and import again.
 
 # Change or retire a reference
@@ -39,6 +49,7 @@ editors**.
 - **Date of current revision** is the date of the edition or change it is at.
 - **Document** is a file on the shared drive (\\server\share\... or S:\...) or a web address. **Browse** opens the Windows file picker. Choose the copy on the shared drive, so everyone can open it.
 - A PDF opens at the page a citation names. Other documents open in their usual program. Programs and scripts are never opened from the library.
+- If the file at the link has changed since its fingerprint was made, **Save** asks whether to use the file as it is now. **Yes** makes a new fingerprint, and comments that cited the old file show up in a check of their citations. **No** keeps the old one and marks the reference **Changed**.
 
 # Retire a reference
 Set **Status** to superseded (and choose what replaced it in **Superseded by**)
