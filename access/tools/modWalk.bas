@@ -26,6 +26,7 @@ Private Declare PtrSafe Function SetTimer Lib "user32" (ByVal hwnd As LongPtr, B
     ByVal uElapse As Long, ByVal lpTimerFunc As LongPtr) As LongPtr
 Private Declare PtrSafe Function KillTimer Lib "user32" (ByVal hwnd As LongPtr, ByVal nIDEvent As LongPtr) As Long
 Private Declare PtrSafe Function GetFocus Lib "user32" () As LongPtr
+Private Declare PtrSafe Function SetActiveWindow Lib "user32" (ByVal hwnd As LongPtr) As LongPtr
 Private Declare PtrSafe Function PostMessageW Lib "user32" (ByVal hwnd As LongPtr, ByVal msg As Long, _
     ByVal wParam As LongPtr, ByVal lParam As LongPtr) As Long
 
@@ -102,6 +103,11 @@ Private Sub PressNow(frm As Form, ByVal name As String)
         End If
     Else
         h = GetFocus()
+        If h = 0 Then                       ' Access isn't the window in front: give it back its keyboard focus
+            SetActiveWindow Application.hWndAccessApp
+            FocusOn m_where, name
+            h = GetFocus()
+        End If
         If h = 0 Then Err.Raise 5, "modWalk", "no window has the keyboard"
         PostMessageW h, WM_KEYDOWN, VK_SPACE, &H390001
         PostMessageW h, WM_KEYUP, VK_SPACE, &HC0390001

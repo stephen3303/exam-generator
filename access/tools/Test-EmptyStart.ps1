@@ -109,23 +109,33 @@ function Wait-That([scriptblock]$test, [string]$what, [int]$seconds = 45, [switc
     throw "not so in $seconds seconds: $what. Page: $page. $state Last error: $last"
 }
 
-function Push-Button([string]$where, [string]$name) { Invoke-App 'WalkClick' @($where, $name); Start-Sleep -Milliseconds 250 }
-# Press a switch or a segment, a see-through button over a picture, until $test gives true.
-# Access may not run such a button's default action, so the space bar goes first.
-function Push-Switch([string]$where, [string]$name, [scriptblock]$test) {
-    try {
-        foreach ($way in 1, 0, 2) {
-            Read-App 'WalkHow' @($way) | Out-Null
-            if ($way -ne 1) { Write-Host "note  $name didn't take the press, trying another way ($way). $(Read-App 'WalkState')" }
-            Push-Button $where $name
-            for ($i = 0; $i -lt 20; $i++) {
-                if (& $test) { return }
-                Start-Sleep -Milliseconds 250
-            }
-        }
-        throw "$name does nothing when it is pressed. $(Read-App 'WalkState')"
-    } finally { Read-App 'WalkHow' @($script:how) | Out-Null }
+# Press a button once. Windows of the app take presses the way the first one did ($how),
+# pages the way that last worked there ($pageHow).
+function Push-Button([string]$where, [string]$name) {
+    Invoke-App 'WalkHow' @($(if ($where -like 'dlg*') { $script:how } else { $script:pageHow }))
+    Invoke-App 'WalkClick' @($where, $name)
+    Start-Sleep -Milliseconds 250
 }
+# Press a button on a page until $test gives true: when nothing comes of it, again in another
+# way (the space bar; a switch's own function). Only for buttons that may be pressed twice.
+# Whoever calls checks what came of it, and says so when it is nothing.
+function Push-Until([string]$where, [string]$name, [scriptblock]$test) {
+    $first = $script:pageHow
+    foreach ($way in @($first) + @(0, 1, 2 | Where-Object { $_ -ne $first })) {
+        if ($way -ne $first) { Write-Host "note  $name didn't take the press, trying another way ($way). $(Read-App 'WalkState')" }
+        Invoke-App 'WalkHow' @($way)
+        Invoke-App 'WalkClick' @($where, $name)
+        $until = (Get-Date).AddSeconds(8)
+        do {
+            Start-Sleep -Milliseconds 250
+            try {
+                if (& $test) { if ($way -ne 2) { $script:pageHow = $way }; return }
+                if (Read-App 'WalkMessage') { return }
+            } catch { if ($watch.Killed) { throw } }
+        } while ((Get-Date) -lt $until)
+    }
+}
+$asks = { (Read-App 'WalkPrompt') -or (Read-App 'WalkMessage') }        # a question or message shows
 function Set-Box([string]$where, [string]$name, [string]$text) { Invoke-App 'WalkType' @($where, $name, $text) }
 function Select-Pick([string]$where, [string]$name, [string]$text) { Invoke-App 'WalkPick' @($where, $name, $text) }
 function Select-Row([string]$where, [string]$sf, [int]$id) { Invoke-App 'WalkRow' @($where, $sf, $id) }
@@ -175,13 +185,14 @@ function Save-Screen([string]$name) {
 # What people do
 # ---------------------------------------------------------------------------
 
-$script:how = 0                 # how buttons are pressed (modWalk.m_how)
+$script:how = 0                 # how buttons are pressed (modWalk.m_how): in windows of the app
+$script:pageHow = 0             # and on pages
 $script:known = @()             # who has signed in before
 # Sign out in My settings and sign in as $user, who chooses their own password the first time.
 function Switch-Person([string]$user) {
     Write-Step "signing in as $user"
     Open-Page 'settings' 'pgMySettings'
-    Push-Button 'page' 'btnSignOut'
+    Push-Until 'page' 'btnSignOut' { Test-Open 'dlgSignIn' }
     Wait-That { Test-Open 'dlgSignIn' } 'Sign out shows the sign-in screen'
     $first = $script:known -notcontains $user
     Set-Box 'dlgSignIn' 'txtUser' $user
@@ -224,11 +235,11 @@ function New-Question([hashtable]$q, [string]$goesTo) {
     Write-Step "writing a question: $($q.Text)"
     $before = Get-Count 'tblQuestions'
     Open-Page 'questions' 'pgQuestions'
-    Push-Button 'page' 'btnNew'
+    Push-Until 'page' 'btnNew' { (Read-App 'WalkPage') -eq 'pgQuestionEdit' }
     Wait-That { (Read-App 'WalkPage') -eq 'pgQuestionEdit' } 'New question opens the editor'
     Set-Box 'page' 'cboTopic' $q.Topic
     if ((Get-Shown 'page' 'segType_val') -ne $q.Type) {
-        Push-Switch 'page' ('segType_b' + @{ mc = 0; tf = 1; sa = 2 }[$q.Type]) { (Get-Shown 'page' 'segType_val') -eq $q.Type }
+        Push-Until 'page' ('segType_b' + @{ mc = 0; tf = 1; sa = 2 }[$q.Type]) { (Get-Shown 'page' 'segType_val') -eq $q.Type }
     }
     Wait-That { (Get-Shown 'page' 'segType_val') -eq $q.Type } "its type is $($q.Type)"
     Set-Box 'page' 'cboDiff' $q.Level
@@ -240,7 +251,7 @@ function New-Question([hashtable]$q, [string]$goesTo) {
         Select-Tab 1
         foreach ($part in $q.Parts) {
             $n = Get-Count 'wq_part'
-            Push-Button 'page' 'btnAddPart'
+            Push-Until 'page' 'btnAddPart' { Test-Open 'dlgPart' }
             Wait-That { Test-Open 'dlgPart' } 'Add part opens'
             Set-Box 'dlgPart' 'txtPartPoints' $part[0]
             Set-Box 'dlgPart' 'cboPartMark' 'UNCLASSIFIED'
@@ -253,17 +264,17 @@ function New-Question([hashtable]$q, [string]$goesTo) {
     if ($q.Options) {
         Select-Tab 2
         foreach ($o in $q.Options) {
-            Push-Button 'page' 'btnAddOption'
+            Push-Until 'page' 'btnAddOption' $asks
             Send-Text 'Text of option*' $o
         }
         Wait-That { (Get-Count 'wq_option') -eq $q.Options.Count } "it has $($q.Options.Count) answer options"
         Select-Row 'page' 'sfOptions' ([int]$acc.DMin('id', 'wq_option'))
-        Push-Button 'page' 'btnCorrectOption'
+        Push-Until 'page' 'btnCorrectOption' { (Get-Count 'wq_option' 'IsCorrect') -eq 1 }
         Wait-That { (Get-Count 'wq_option' 'IsCorrect') -eq 1 } 'and one is marked correct'
         Save-Screen 'question-options'
     }
     Select-Tab 3
-    Push-Button 'page' 'btnAddRef'
+    Push-Until 'page' 'btnAddRef' { Test-Open 'dlgCite' }
     Wait-That { Test-Open 'dlgCite' } 'Cite a reference opens'
     Select-Pick 'dlgCite' 'txtRef' 'handbook'
     Set-Box 'dlgCite' 'txtPara' $q.Para
@@ -272,9 +283,9 @@ function New-Question([hashtable]$q, [string]$goesTo) {
     Select-Tab 4
     Set-Box 'page' 'txtRefAns' $q.Answer
     Select-Tab 0
-    Push-Button 'page' 'btnSave'
+    Push-Until 'page' 'btnSave' { (Get-Count 'tblQuestions') -eq $before + 1 }
     Wait-That { (Get-Count 'tblQuestions') -eq $before + 1 -and (Get-Shown 'page' 'lblSubtitle' 'Caption') -notlike '*nsaved*' } 'Save keeps it as a draft'
-    Push-Button 'page' 'btnSubmit'
+    Push-Until 'page' 'btnSubmit' $asks
     Send-Answer 'Submit *for approval?*' 'OK'
     Wait-That { (Get-Shown 'page' 'lblSubtitle' 'Caption') -like "*Waiting on $goesTo*" } "Submit sends it to $goesTo"
     Save-Screen 'question-submitted'
@@ -289,7 +300,7 @@ function Approve-Questions([int]$n, [string]$as) {
     Save-Screen "approvals-questions-$as"
     for ($i = $have; $i -gt 0; $i--) {
         $ref = Get-Shown 'page' 'lblQRef' 'Caption'
-        Push-Button 'page' 'btnApprove'
+        Push-Until 'page' 'btnApprove' { [int]$acc.Run('ApprovalCount') -eq $i - 1 }
         Wait-That { [int]$acc.Run('ApprovalCount') -eq $i - 1 } "the $as approves $ref"
         Start-Sleep -Milliseconds 1600      # a second press within a second is taken as a double-click
     }
@@ -327,7 +338,7 @@ function Approve-Topic([string]$topic) {
     $qs = @((Read-App 'WalkRows' @('page', 'sfQs')) -split ',')
     Test-That ($qs.Count -eq 2) "with its 2 questions ($($qs.Count))"
     Save-Screen 'my-reviews'
-    Push-Button 'page' 'btnSignOff'
+    Push-Until 'page' 'btnSignOff' $asks
     Send-Answer "Sign off *$topic*" 'OK'
     Wait-That { (Get-Count 'tblExamTopics' 'SignedOffByPersonID Is Not Null') -eq $n + 1 } "$topic is signed off"
     Save-Screen 'my-reviews-done'
@@ -432,9 +443,9 @@ try {
     foreach ($p in @('Hale', 'dhale', 'DH'), @('Oren', 'xoren', 'XO'), @('Stone', 'mstone', 'SM')) {
         $id = Get-Person $p[1]
         Select-Pick 'page' 'txtPerson' $p[0]
-        Push-Button 'page' 'btnAdd'
+        Push-Until 'page' 'btnAdd' { (Get-Shown 'page' 'lblName' 'Caption') -like "*$($p[0])" }
         Wait-That { (Get-Shown 'page' 'lblName' 'Caption') -like "*$($p[0])" } "$($p[1]) is listed and open"
-        Push-Switch 'page' "tg$($p[2])" { (Get-Shown 'page' "tg$($p[2])_val") -in '-1', 'True' }
+        Push-Until 'page' "tg$($p[2])" { (Get-Shown 'page' "tg$($p[2])_val") -in '-1', 'True' }
         Wait-That { (Get-Shown 'page' "lblRoute$($p[2])" 'Caption') -like "*$($p[0])*" } "and holds the $($p[2]) step"
     }
     Save-Screen 'people-and-routing'
@@ -442,14 +453,14 @@ try {
     Write-Step 'topics'
     Open-Page 'topics' 'pgAdmTopics'
     foreach ($t in @($TOPIC1, 'Baker', 'sbaker'), @($TOPIC2, 'Rivers', 'privers')) {
-        Push-Button 'page' 'btnNew'
+        Push-Until 'page' 'btnNew' $asks
         Send-Text 'Name of the new topic*' $t[0]
         Wait-That { (Get-Shown 'page/sfDetail' 'txtName') -eq $t[0] } "$($t[0]) is added and open"
         Set-Box 'page/sfDetail' 'txtCount' '2'
-        Push-Button 'page/sfDetail' 'btnSave'
+        Push-Until 'page/sfDetail' 'btnSave' { (Get-Value 'DefaultCount' 'tblTopics' "TopicName='$($t[0])'") -eq '2' }
         Wait-That { (Get-Value 'DefaultCount' 'tblTopics' "TopicName='$($t[0])'") -eq '2' } 'with 2 questions an exam'
         Select-Pick 'page' 'txtSME' $t[1]
-        Push-Button 'page' 'btnAddSME'
+        Push-Until 'page' 'btnAddSME' { (Get-Count 'tblTopicSMEs' "PersonID=$(Get-Person $t[2])") -eq 1 }
         $id = Get-Person $t[2]
         Wait-That { (Get-Count 'tblTopicSMEs' "PersonID=$id") -eq 1 } "and $($t[2]) as its SME"
     }
@@ -457,12 +468,12 @@ try {
 
     Write-Step 'a template'
     Open-Page 'templates' 'pgAdmTemplates'
-    Push-Button 'page' 'btnNew'
+    Push-Until 'page' 'btnNew' $asks
     Send-Text 'Name of the new template*' $TEMPLATE
     Wait-That { (Get-Shown 'page/sfDetail' 'txtName') -eq $TEMPLATE } 'it is added and open'
     foreach ($t in $TOPIC1, $TOPIC2) {
         $n = Get-Count 'tblTemplateTopics'
-        Push-Button 'page' 'btnAddTopic'
+        Push-Until 'page' 'btnAddTopic' { Test-Open 'dlgTemplateTopic' }
         Wait-That { Test-Open 'dlgTemplateTopic' } 'Add topic opens'
         Select-Pick 'dlgTemplateTopic' 'txtTopic' $t
         Wait-That { (Get-Shown 'dlgTemplateTopic' 'sldCount_val') -eq '2' } 'and starts at the topic''s 2 questions'
@@ -509,7 +520,7 @@ try {
     Switch-Person 'dhale'
     Write-Step 'the exam'
     Open-Page 'exams' 'pgExams'
-    Push-Button 'page' 'btnNew'
+    Push-Until 'page' 'btnNew' { Test-Open 'dlgNewExam' }
     Wait-That { Test-Open 'dlgNewExam' } 'New exam opens'
     Set-Box 'dlgNewExam' 'cboTemplate' $TEMPLATE
     Set-Box 'dlgNewExam' 'txtRecipient' $FOR
@@ -539,7 +550,7 @@ try {
     Test-That ((Get-Shown 'page' 'lblState' 'Caption') -like 'Approved on *') "the Exams page says it is approved ($(Get-Shown 'page' 'lblState' 'Caption'))"
     Test-That ((Get-Shown 'page' 'btnDownload' 'Enabled') -eq 'True') 'and offers a copy'
     Save-Screen 'exam-approved'
-    Push-Button 'page' 'btnHistory'
+    Push-Until 'page' 'btnHistory' { Test-Open 'dlgHistory' }
     Wait-That { Test-Open 'dlgHistory' } 'its History opens'
     Save-Screen 'exam-history'
     $form = 'dlgHistory'
