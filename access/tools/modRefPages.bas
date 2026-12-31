@@ -14,6 +14,9 @@ Option Explicit
 ' ---------------------------------------------------------------------------
 
 Private m_errors As Long        ' rows in the error log when the app had started
+Private m_id As Long            ' the publication given a linked document, and the link it had
+Private m_oldLink As String
+Private m_doc As String         ' the document's path
 
 Public Function RefPageIs(ByVal state As String) As String
     Dim says As String
@@ -23,6 +26,11 @@ Public Function RefPageIs(ByVal state As String) As String
             If IsFormOpen("frmSplash") Or Not IsFormOpen("frmMain") Then says = "the app is still starting" Else says = PageIs("dash")
         Case "library": says = FormIs(REFS_FORM, True)
         Case "library closed": says = FormIs(REFS_FORM, False)
+        Case "fingerprints made"
+            says = FormIs(REFS_FORM, True)
+            If says = "yes" Then
+                If Forms(REFS_FORM).TimerInterval <> 0 Then says = "the page says: " & Forms(REFS_FORM).Controls("lblPrints").Caption
+            End If
         Case "cite": says = FormIs("dlgCite", True)
         Case Else: says = PageIs(state)
     End Select
@@ -60,6 +68,19 @@ Public Function RefPageDo(ByVal act As String) As String
             RefPageDo = ResultLine(n = 7, "its References tab lists the library's 7 publications (" & n & ")") & _
                 ResultLine(F.Controls("sfRefs").Visible And F.Controls("lblRListHdr").Caption = "References", "and says the library is connected") & _
                 ResultLine(Len(F.Controls("lblRefTitle").Caption) > 0, "and shows one: " & F.Controls("lblRefTitle").Caption)
+        Case "link document"
+            m_doc = CurrentProject.path & "\linked document.txt"
+            WriteTextFile m_doc, "A document linked to a publication, for its fingerprint."
+            m_id = DMin("ref_id", REF_TABLE, "ref_status='" & REF_ACTIVE & "'")
+            m_oldLink = Nz(DLookup("doc_link", REF_TABLE, "ref_id=" & m_id), "")
+            SetLink m_doc
+        Case "fingerprints"
+            Set F = Forms(REFS_FORM)
+            RefPageDo = ResultLine(RefDocSha(m_id, m_doc) = Sha256File(m_doc), "the open library page makes the linked document's fingerprint") & _
+                ResultLine(PrintShown(F.Controls("lstRefs")) = Left$(Sha256File(m_doc), 8), "and shows it in the list: " & PrintShown(F.Controls("lstRefs"))) & _
+                ResultLine(InStr(F.Controls("lblPrints").Caption, "fingerprint") > 0, "and says how they stand: " & F.Controls("lblPrints").Caption)
+        Case "unlink document"
+            SetLink m_oldLink
         Case "open library"        ' what the sidebar's item runs, without waiting for the window
             ShellRunLater Forms("frmMain"), "OpenReferenceLibrary()"
         Case "close library"
@@ -79,6 +100,22 @@ Public Function RefPageDo(ByVal act As String) As String
     Exit Function
 Fail:
     RefPageDo = "FAIL  " & act & ": error " & Err.Number & ", " & Err.Description & vbCrLf
+End Function
+
+' Link the publication to path, with no fingerprint kept.
+Private Sub SetLink(ByVal path As String)
+    CurrentDb.Execute "UPDATE " & REF_TABLE & " SET doc_link=" & IIf(Len(path) > 0, "'" & Replace(path, "'", "''") & "'", "Null") & _
+        " WHERE ref_id=" & m_id, dbFailOnError
+    CurrentDb.Execute "DELETE FROM " & REF_DOC_TABLE & " WHERE ref_id=" & m_id, dbFailOnError
+End Sub
+
+' The library page's Fingerprint column for the publication.
+Private Function PrintShown(c As Control) As String
+    Dim i As Long
+    PrintShown = "it isn't in the list"
+    For i = 1 To c.ListCount - 1        ' row 0 is the headings
+        If CStr(c.ItemData(i)) = CStr(m_id) Then PrintShown = Nz(c.Column(10, i), ""): Exit Function
+    Next
 End Function
 
 Private Function ResultLine(ByVal ok As Boolean, ByVal what As String) As String

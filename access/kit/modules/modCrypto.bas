@@ -15,6 +15,15 @@ Private Declare PtrSafe Function BCryptHash Lib "bcrypt.dll" ( _
 Private Declare PtrSafe Function BCryptGenRandom Lib "bcrypt.dll" ( _
     ByVal hAlgorithm As LongPtr, ByVal pbBuffer As LongPtr, ByVal cbBuffer As Long, ByVal dwFlags As Long) As Long
 
+Private Declare PtrSafe Function BCryptCreateHash Lib "bcrypt.dll" ( _
+    ByVal hAlgorithm As LongPtr, ByRef phHash As LongPtr, ByVal pbHashObject As LongPtr, ByVal cbHashObject As Long, _
+    ByVal pbSecret As LongPtr, ByVal cbSecret As Long, ByVal dwFlags As Long) As Long
+Private Declare PtrSafe Function BCryptHashData Lib "bcrypt.dll" ( _
+    ByVal hHash As LongPtr, ByVal pbInput As LongPtr, ByVal cbInput As Long, ByVal dwFlags As Long) As Long
+Private Declare PtrSafe Function BCryptFinishHash Lib "bcrypt.dll" ( _
+    ByVal hHash As LongPtr, ByVal pbOutput As LongPtr, ByVal cbOutput As Long, ByVal dwFlags As Long) As Long
+Private Declare PtrSafe Function BCryptDestroyHash Lib "bcrypt.dll" (ByVal hHash As LongPtr) As Long
+
 Private Const BCRYPT_USE_SYSTEM_PREFERRED_RNG As Long = 2
 Private Const HASH_ROUNDS As Long = 10000
 
@@ -101,6 +110,38 @@ Public Function Sha256File(ByVal path As String) As String
     Close #f
     Sha256File = ToHex(Sha256Bytes(b, n))
 End Function
+
+' SHA-256 of data that comes in parts (a large file, read a part at a time):
+' h = Sha256Start(), Sha256Add h, part, length for each part, then
+' Sha256Finish(h) gives the hex and frees h. Sha256Drop h frees one that
+' won't be finished.
+Public Function Sha256Start() As LongPtr
+    Dim rc As Long, h As LongPtr
+    rc = BCryptCreateHash(AlgHandle(), h, 0, 0, 0, 0, 0)
+    If rc <> 0 Then Err.Raise vbObjectError + 102, , "BCryptCreateHash failed: " & Hex$(rc)
+    Sha256Start = h
+End Function
+
+Public Sub Sha256Add(ByVal hHash As LongPtr, data() As Byte, ByVal dataLen As Long)
+    Dim rc As Long
+    If dataLen <= 0 Then Exit Sub
+    rc = BCryptHashData(hHash, VarPtr(data(LBound(data))), dataLen, 0)
+    If rc <> 0 Then Err.Raise vbObjectError + 103, , "BCryptHashData failed: " & Hex$(rc)
+End Sub
+
+Public Function Sha256Finish(hHash As LongPtr) As String
+    Dim out(0 To 31) As Byte, rc As Long, b() As Byte
+    rc = BCryptFinishHash(hHash, VarPtr(out(0)), 32, 0)
+    BCryptDestroyHash hHash
+    hHash = 0
+    If rc <> 0 Then Err.Raise vbObjectError + 104, , "BCryptFinishHash failed: " & Hex$(rc)
+    b = out
+    Sha256Finish = ToHex(b)
+End Function
+
+Public Sub Sha256Drop(ByVal hHash As LongPtr)
+    If hHash <> 0 Then BCryptDestroyHash hHash
+End Sub
 
 ' nBytes of cryptographically random data, as hex (password salts).
 Public Function RandomHex(ByVal nBytes As Long) As String

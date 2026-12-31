@@ -34,6 +34,7 @@ Option Explicit
 ' modKitBackend, modKitUser, modPersonnel.
 
 Private Const LIB_TABLE As String = "kit_reference"            ' modReferences.REF_TABLE
+Private Const LIB_PRINTS As String = "kit_reference_doc"       ' modRefDocs.REF_DOC_TABLE
 Private Const LIB_FILE As String = "References_be.accdb"       ' modReferences.REF_FILE
 Private Const KNOWN_PROP As String = "DataFilesKnown"          ' a property of this front end: "data file|Personnel file|library" lines
 Private Const KNOWN_MAX As Long = 10
@@ -443,8 +444,8 @@ Public Sub DataFileUse(ByVal key As String, ByVal path As String)
             If AllAt(path, PersonnelTables()) Then Exit Sub
             If Len(path) = 0 Then RemoveLinks PersonnelTables() Else LinkPersonnelFile path
         Case "library"
+            If Len(path) = 0 Then RemoveLinks LibraryTables(): RemoveLinks Array(LIB_PRINTS): Exit Sub
             If AllAt(path, LibraryTables()) Then Exit Sub
-            If Len(path) = 0 Then RemoveLinks LibraryTables(): Exit Sub
             Application.Run "LinkReferencesFile", path
             If Not AllAt(path, LibraryTables()) Then Err.Raise 5, "modDataFilesApp", "The Reference library couldn't be linked."
     End Select
@@ -454,7 +455,8 @@ Private Function PersonnelTables() As Variant
     PersonnelTables = Array(PERSON_TABLE, PERSON_APP_TABLE)
 End Function
 
-' The tables modReferences.LinkReferencesFile links.
+' The tables modReferences.LinkReferencesFile always links. It links the
+' documents' fingerprints (LIB_PRINTS) too, when the file can hold them.
 Private Function LibraryTables() As Variant
     LibraryTables = Array(LIB_TABLE, LIB_TABLE & "_editor", LIB_TABLE & "_audit", LIB_TABLE & "_detail")
 End Function
