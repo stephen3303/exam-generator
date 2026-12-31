@@ -158,7 +158,7 @@ Public Sub DataFilesShow(frm As Form)
     strays = StrayFiles()
     If Len(strays) > 0 Then
         ShowAlert frm, "alNote", "Some tables are still linked to " & Replace(ShortText(strays, 150), "&", "&&") & _
-            ". On each card, choose Change and pick the same file again.", "warning"
+            ". An admin can fix this: on each card, choose Change and pick the same file again.", "warning"
     ElseIf m_changed Then
         ShowAlert frm, "alNote", "This copy now uses the file you chose.", "success"
     Else

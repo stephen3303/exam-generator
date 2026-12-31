@@ -305,9 +305,11 @@ try {
     $said = Invoke-Change 'personnel' (Get-People 'moved') $true
     Test-That (($sme -gt 0) -and ($said -like 'MSG: *Only a Personnel admin*') -and (Get-Linked 'kit_person') -eq (Get-People 'older')) 'someone who isn''t a Personnel admin can''t change it'
     $said = Invoke-Change 'data' (Get-Data 'moved') $true
-    Test-That (($said -like 'MSG: *Only a Personnel admin*asks you for the new one*') -and (Test-AllLinked (Get-Data 'older'))) "nor the data file, and is told who can ($($said.Trim()))"
-    $page = Get-Prop 'txtPath1' 'Value'
-    Test-That ($page -eq (Get-Data 'older')) 'but still sees which one is linked'
+    Test-That (($said -like 'MSG: *Only a Personnel admin*still opens the old one*asks you for the new one*') -and (Test-AllLinked (Get-Data 'older'))) "nor the data file, and is told who can ($($said.Trim()))"
+    $seen = @(for ($i = 1; $i -le $n; $i++) { Get-Prop "txtPath$i" 'Value' })
+    $want = @((Get-Data 'older'), (Get-People 'older'))
+    if ($hasLib) { $want += Get-Linked 'kit_reference' }
+    Test-That (($seen -join '|') -eq ($want -join '|')) "but still sees each linked file ($($seen -join '; '))"
     Set-Person $me
     $said = Invoke-Change 'personnel' (Get-People 'moved') $true
     Test-That (($said -like 'ASK: *') -and ($said -notlike '*different people*')) 'a copy of the same Personnel file comes without one'

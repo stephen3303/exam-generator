@@ -13,7 +13,8 @@ Option Explicit
 '
 ' Who may change them. Everyone sees the page, and only a Personnel admin may
 ' pick another file. The links are in each copy, so the admin signs in on that
-' computer to do it (My settings' Sign out). A file that isn't there any more
+' computer to do it (My settings' Sign out), which takes an app password and a
+' role in the data file linked now. A file that isn't there any more
 ' doesn't wait for one: the app asks whoever opens it for the file as it
 ' starts (modSignIn.AppStartUp), without coming through here. As for the error
 ' log, this keeps people from mistakes: who can open the files' folders is
@@ -65,8 +66,8 @@ Public Function DataFileWho(ByVal key As String) As String
         DataFileWho = "The Personnel file can't be opened, so " & APP_NAME & " can't check who may change this. Close " & APP_NAME & _
             " and open it again: it helps you find the Personnel file as it starts."
     ElseIf Not PersonnelIsAdminNow() Then
-        DataFileWho = "Only a Personnel admin can change this file. Ask one" & PersonnelAdminNames() & " to do it on this computer: " & _
-            "Sign out on My settings lets them sign in here."
+        DataFileWho = "Only a Personnel admin can change this file. Ask one" & PersonnelAdminNames() & " to do it on this computer. " & _
+            "If they have a role in this data file and an app password, Sign out on My settings lets them sign in here."
         If key = "data" And DataFileState("data") = "ok" Then
             DataFileWho = DataFileWho & vbCrLf & vbCrLf & "If the data file has moved, tell them that this copy still opens the old one. " & _
                 "Once that is taken away, " & APP_NAME & " asks you for the new one as it starts."
