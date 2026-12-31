@@ -36,16 +36,17 @@ Option Explicit
 ' approval chain like any other. A question whose text is already in the
 ' bank in the same topic (any version that isn't retired, compared with
 ' spaces and case ignored) is skipped and listed, as is a second copy in the
-' file. A reference with the title and number of one in the bank is that
-' one; any other is added to the shared list. Each imported question, each
-' reference added and the import itself get audit rows.
+' file. A reference that is a publication in the shared Reference library
+' (modRefLibrary's RefMatch) is that one; any other is added to the library.
+' Each imported question, each reference first cited here and the import
+' itself get audit rows.
 '
 ' Only an active admin may export or import, checked in the data file at
 ' the moment of each (RequireExamAdmin).
 '
 ' Owner: the question bank's export and import. Depends on: modAdmin,
-' modErrors, modGlobals, modQuestions, modSignIn; the kit's modKitLocks,
-' modKitUI, modPersonnel.
+' modErrors, modGlobals, modQuestions, modRefLibrary, modSignIn; the kit's
+' modKitLocks, modKitUI, modPersonnel, modReferences.
 
 Public Const BANK_FORMAT As String = "Exam Generator question bank 1"   ' Read me!B3: the file's layout
 Public Const ITEM_BANK As String = "Bank"       ' tblAuditTrail.ItemType of an export or import (ItemID 0)
@@ -119,7 +120,7 @@ Public Function ExportBank(ByVal path As String, ByVal topicIds As String, ByRef
     Dim xl As Object, wb As Object, db As DAO.Database, rs As DAO.Recordset, keys As Object
     Dim where As String, qd As Variant, pd As Variant, od As Variant, rd As Variant, cd As Variant
     Dim nQ As Long, nP As Long, nO As Long, nR As Long, nC As Long, i As Long, top As Long, problem As String
-    Dim num As Long, desc As String, src As String, fileName As String, marking As String, saved As Boolean
+    Dim num As Long, desc As String, src As String, fileName As String, marking As String, saved As Boolean, prevCite As String
     n = 0
     RequireExamAdmin
     If Len(topicIds) = 0 Then ExportBank = "Pick at least one topic to export.": Exit Function
@@ -209,10 +210,13 @@ Public Function ExportBank(ByVal path As String, ByVal topicIds As String, ByRef
     Loop
     rs.Close
 
-    ' The references they cite, and the citations.
+    ' The references they cite, and the citations. Two that are one
+    ' publication in the shared library are written once (RefCanonSql); a
+    ' question citing both gets one citation with both paragraphs, whole even
+    ' when they are longer together than one may be: import then says so.
     Set rs = db.OpenRecordset("SELECT r.RefID, r.RefTitle, r.RefNumber, r.Revision FROM tblSourceRefs AS r " & _
-        "WHERE r.RefID IN (SELECT qr.RefID FROM tblQuestionRefs AS qr WHERE qr.QuestionID IN " & _
-        "(SELECT q.QuestionID FROM tblQuestions AS q WHERE " & where & ")) ORDER BY r.RefTitle, r.RefNumber", dbOpenSnapshot)
+        "WHERE r.RefID IN (SELECT cr.rid FROM (" & RefCanonSql() & ") AS cr INNER JOIN tblQuestionRefs AS qr ON cr.RefID=qr.RefID " & _
+        "WHERE qr.QuestionID IN (SELECT q.QuestionID FROM tblQuestions AS q WHERE " & where & ")) ORDER BY r.RefTitle, r.RefNumber", dbOpenSnapshot)
     nR = RowCount(rs)
     If nR > 0 Then ReDim rd(1 To nR, 1 To 4)
     i = 0
@@ -225,19 +229,26 @@ Public Function ExportBank(ByVal path As String, ByVal topicIds As String, ByRef
         rs.MoveNext
     Loop
     rs.Close
-    Set rs = db.OpenRecordset("SELECT qr.QuestionID, qr.RefID, qr.Paragraph FROM tblQuestionRefs AS qr " & _
-        "WHERE qr.QuestionID IN (SELECT q.QuestionID FROM tblQuestions AS q WHERE " & where & ") " & _
-        "ORDER BY qr.QuestionID, qr.RefID", dbOpenSnapshot)
+    Set rs = db.OpenRecordset("SELECT qr.QuestionID, cr.rid, qr.Paragraph FROM tblQuestionRefs AS qr INNER JOIN (" & _
+        RefCanonSql() & ") AS cr ON qr.RefID=cr.RefID WHERE qr.QuestionID IN (SELECT q.QuestionID FROM tblQuestions AS q WHERE " & _
+        where & ") ORDER BY qr.QuestionID, cr.rid, qr.RefID", dbOpenSnapshot)
     nC = RowCount(rs)
     If nC > 0 Then ReDim cd(1 To nC, 1 To 3)
     i = 0
+    prevCite = ""
     Do While Not rs.EOF
-        i = i + 1
-        cd(i, 1) = CStr(keys(CLng(rs!QuestionID)))
-        cd(i, 2) = CStr(rs!RefID)
-        cd(i, 3) = rs!Paragraph
+        If prevCite = rs!QuestionID & "|" & rs!rid Then
+            cd(i, 3) = Nz(cd(i, 3), "") & IIf(Len(Nz(cd(i, 3), "")) > 0 And Not IsNull(rs!Paragraph), "; ", "") & Nz(rs!Paragraph, "")
+        Else
+            i = i + 1
+            cd(i, 1) = CStr(keys(CLng(rs!QuestionID)))
+            cd(i, 2) = CStr(rs!rid)
+            cd(i, 3) = rs!Paragraph
+            prevCite = rs!QuestionID & "|" & rs!rid
+        End If
         rs.MoveNext
     Loop
+    nC = i                                  ' the array's last rows stay empty when two were joined
     rs.Close
     Set rs = Nothing
 
@@ -527,8 +538,8 @@ Private Sub WriteReadMe(ws As Object, ByVal nQ As Long, ByVal topicIds As String
             "is left empty).", _
         "Options: the answer options of multiple choice questions only. Part is empty for a question without parts. Mark exactly " & _
             "one option Yes under Correct in each question or part.", _
-        "References: one row per reference document. Reference ID is this file's own number. On import a reference with the same " & _
-            "title and number as one in the bank is matched to it; any other is added to the bank's list.", _
+        "References: one row per reference document. Reference ID is this file's own number. On import a reference that is already " & _
+            "in the shared Reference library (the same number, however it is typed) is that one; any other is added to the library.", _
         "Citations: which questions cite which references, with the paragraph (optional).", _
         "Lists: the topics, types, difficulties and markings the bank had when this file was made. Topic, Type, Difficulty and " & _
             "Marking must use these names exactly.", _
@@ -801,6 +812,7 @@ Private Sub CheckRows(sheets As Object, ByVal fileName As String, probs As Colle
     Dim qs As New Collection, byId As Object, refs As Object, d As Variant, qn As Object, p As Object, o As Object
     Dim id As String, s As String, k As Variant, g As Variant, seen As Object, bank As Object, key As String
     Dim plbl As String, n As Long, nCorrect As Long, sum As Double, top As Long, pt As String, refId As String, para As String
+    Dim same As Object, rev As String
     Set byId = CreateObject("Scripting.Dictionary")
     Set refs = CreateObject("Scripting.Dictionary")
 
@@ -947,7 +959,7 @@ Private Sub CheckRows(sheets As Object, ByVal fileName As String, probs As Colle
                 End If
             End If
         Next
-        p("bankId") = Nz(DLookup("RefID", "tblSourceRefs", "RefTitle=" & Q(p("title")) & " AND Nz(RefNumber,'')=" & Q(p("number"))), 0)
+        FindBankRef p
         p("used") = False
     Next
 
@@ -1036,20 +1048,29 @@ Private Sub CheckRows(sheets As Object, ByVal fileName As String, probs As Colle
         End If
     Next
 
-    ' A topic turned off, or a reference turned off in the bank, takes no
-    ' new question (the editor offers neither); a skipped one is no problem.
+    ' A topic turned off, or a reference retired in the library, takes no new
+    ' question (the editor offers neither); a skipped one is no problem.
     For Each qn In qs
         If Len(qn("skip")) = 0 Then
+            Set same = CreateObject("Scripting.Dictionary")
             s = SH_Q & " row " & qn("row") & " (question " & qn("id") & "): "
             If qn("topicOff") Then probs.Add s & "Topic """ & ClipText(qn("topicText"), 60) & """ is turned off. Turn it on " & _
                 "(Topics page) or use another topic."
             For Each o In qn("cites")
-                If refs(o("ref"))("bankId") <> 0 Then
-                    If Not Nz(DLookup("IsActive", "tblSourceRefs", "RefID=" & refs(o("ref"))("bankId")), True) Then
-                        probs.Add s & "it cites reference " & o("ref") & " (" & ClipText(refs(o("ref"))("title"), 60) & _
-                            "), which is turned off in the bank, so a new question can't cite it. Turn it on (References tab) " & _
-                            "or take the citation out."
-                    End If
+                If BankRefRetired(refs(o("ref"))) Then
+                    probs.Add s & "it cites reference " & o("ref") & " (" & ClipText(refs(o("ref"))("title"), 60) & _
+                        "), which is retired in the Reference library, so a new question can't cite it. Cite what replaced it, " & _
+                        "or take the citation out."
+                ElseIf refs(o("ref"))("bankId") = 0 And refs(o("ref"))("libId") = 0 And Not ReferencesReady() Then
+                    probs.Add s & "it cites reference " & o("ref") & " (" & ClipText(refs(o("ref"))("title"), 60) & _
+                        "), which isn't in the bank, and the shared Reference library can't be reached to look for it or add it."
+                End If
+                key = PublicationKey(refs, o("ref"))
+                If same.Exists(key) Then
+                    probs.Add s & "its references " & same(key) & " and " & o("ref") & " are the same publication in the Reference " & _
+                        "library. Cite it once."
+                Else
+                    same.Add key, o("ref")
                 End If
             Next
         End If
@@ -1075,12 +1096,32 @@ Private Sub CheckRows(sheets As Object, ByVal fileName As String, probs As Colle
             Next
         End If
     Next
+    ' Two new ones with one number would become one publication in the library.
     For Each k In refs.Keys
-        If refs(k)("used") And refs(k)("bankId") <> 0 Then
-            If LCase$(Nz(DLookup("Revision", "tblSourceRefs", "RefID=" & refs(k)("bankId")), "")) <> LCase$(refs(k)("rev")) Then
-                warns.Add "Reference " & k & " (" & ClipText(refs(k)("title"), 60) & ") is cited as the bank has it, revision " & _
-                    Nz(DLookup("Revision", "tblSourceRefs", "RefID=" & refs(k)("bankId")), "(none)") & "; the file says " & _
-                    IIf(Len(refs(k)("rev")) > 0, refs(k)("rev"), "(none)") & "."
+        If refs(k)("used") And refs(k)("bankId") = 0 And refs(k)("libId") = 0 Then
+            For Each g In refs.Keys
+                If g = k Then Exit For
+                If refs(g)("used") And refs(g)("bankId") = 0 And refs(g)("libId") = 0 Then
+                    If SameNumber(refs(g)("number"), refs(g)("rev"), refs(k)("number"), refs(k)("rev")) And _
+                       RefTitleKey(refs(g)("title")) <> RefTitleKey(refs(k)("title")) Then
+                        probs.Add SH_R & " row " & refs(k)("row") & ": reference " & k & " has the same number as reference " & g & _
+                            " but another title. The library keeps one publication for a number: give each its own."
+                        Exit For
+                    End If
+                End If
+            Next
+        End If
+    Next
+    For Each k In refs.Keys
+        If refs(k)("used") And (refs(k)("bankId") <> 0 Or refs(k)("libId") <> 0) Then
+            If RefTitleKey(BankRefField(refs(k), "title")) <> RefTitleKey(refs(k)("title")) Then
+                warns.Add "Reference " & k & " (" & ClipText(refs(k)("title"), 60) & ") has the number of a publication the library " & _
+                    "calls " & ClipText(BankRefField(refs(k), "title"), 60) & ", and is cited as that."
+            End If
+            rev = BankRefField(refs(k), "rev")
+            If LCase$(RevisionAsKept(rev)) <> LCase$(RevisionAsKept(refs(k)("rev"))) Then
+                warns.Add "Reference " & k & " (" & ClipText(refs(k)("title"), 60) & ") is cited as the library has it, revision " & _
+                    IIf(Len(rev) > 0, rev, "(none)") & "; the file says " & IIf(Len(refs(k)("rev")) > 0, refs(k)("rev"), "(none)") & "."
             End If
         End If
     Next
@@ -1193,17 +1234,17 @@ Private Function NumberOrNull(ByVal v As String) As Variant
     End If
 End Function
 
-' A reference's fields' sizes and its title, as RefProblem, without its
-' look in the bank for the same reference (import matches that one).
+' What is wrong with a reference's title and the sizes of its fields, "" when
+' fine. They fit the shared Reference library.
 Private Function RefFieldProblem(ByVal title As String, ByVal number As String, ByVal rev As String) As String
     If Len(title) = 0 Then
         RefFieldProblem = "Title is empty."
-    ElseIf Len(title) > 200 Then
-        RefFieldProblem = "Title can be at most 200 characters; it is " & Len(title) & "."
+    ElseIf Len(title) > 255 Then
+        RefFieldProblem = "Title can be at most 255 characters; it is " & Len(title) & "."
     ElseIf Len(number) > 100 Then
         RefFieldProblem = "Number can be at most 100 characters; it is " & Len(number) & "."
-    ElseIf Len(rev) > 50 Then
-        RefFieldProblem = "Revision can be at most 50 characters."
+    ElseIf Len(rev) > 80 Then
+        RefFieldProblem = "Revision can be at most 80 characters."
     End If
 End Function
 
@@ -1355,8 +1396,9 @@ End Function
 ' Errors: the engine's.
 Public Function BankImportSummary() As String
     Dim qn As Variant, k As Variant, nNew As Long, nSkip As Long, topics As Object, s As String, skipped As String
-    Dim matched As Long, added As Long, refs As Object, warns As Collection, t As Variant, i As Long
+    Dim matched As Long, added As Long, refs As Object, warns As Collection, t As Variant, i As Long, counted As Object
     If m_plan Is Nothing Then Exit Function
+    Set counted = CreateObject("Scripting.Dictionary")
     Set topics = CreateObject("Scripting.Dictionary")
     For Each qn In m_plan("Qs")
         If Len(qn("skip")) = 0 Then
@@ -1372,7 +1414,10 @@ Public Function BankImportSummary() As String
     Set refs = m_plan("Refs")
     For Each k In refs.Keys
         If refs(k)("used") Then
-            If refs(k)("bankId") <> 0 Then matched = matched + 1 Else added = added + 1
+            If Not counted.Exists(PublicationKey(refs, k)) Then
+                counted.Add PublicationKey(refs, k), True
+                If refs(k)("bankId") <> 0 Or refs(k)("libId") <> 0 Then matched = matched + 1 Else added = added + 1
+            End If
         End If
     Next
     If nNew = 0 Then
@@ -1387,8 +1432,8 @@ Public Function BankImportSummary() As String
         s = s & vbCrLf & "- " & t & ": " & topics(t)
     Next
     If matched + added > 0 Then
-        s = s & vbCrLf & vbCrLf & "References: " & IIf(matched > 0, matched & " already in the bank", "") & _
-            IIf(matched > 0 And added > 0, ", ", "") & IIf(added > 0, added & " new, added to the shared list", "") & "."
+        s = s & vbCrLf & vbCrLf & "References: " & IIf(matched > 0, matched & " already in the Reference library", "") & _
+            IIf(matched > 0 And added > 0, ", ", "") & IIf(added > 0, added & " new, added to it", "") & "."
     End If
     If nSkip > 0 Then s = s & vbCrLf & vbCrLf & "Skipped, " & nSkip & ":" & skipped
     Set warns = m_plan("Warnings")
@@ -1418,11 +1463,12 @@ End Sub
 ' Write the file CheckBankFile last passed into the bank, in one
 ' transaction: each question that isn't skipped as a new draft (version 1,
 ' the signed-in admin its author) with its parts, options and citations,
-' the references it cites that the bank doesn't have added to the shared
-' list, an Imported audit row per question, an Added row per reference and
-' one Imported row for the file. Duplicates are looked for again inside the
-' transaction, so a question saved meanwhile is skipped too; a topic or a
-' reference turned off meanwhile stops the whole import.
+' the references it cites that the shared Reference library doesn't have
+' added to it, an Imported audit row per question, an Added row per
+' reference first cited here and one Imported row for the file. Duplicates
+' are looked for again inside the transaction, so a question saved meanwhile
+' is skipped too; a topic turned off or a reference retired meanwhile stops
+' the whole import.
 '   skippedNow   returns how many were skipped only now (saved meanwhile)
 '   problem      returns "" or, when nothing was imported because something
 '                changed since the check, why, for the user
@@ -1433,7 +1479,7 @@ End Sub
 Public Function ImportCheckedBank(ByRef skippedNow As Long, ByRef problem As String) As Long
     Dim ws As DAO.Workspace, db As DAO.Database, rs As DAO.Recordset, inTrans As Boolean, plan As Object
     Dim qn As Variant, p As Variant, o As Variant, g As Variant, refs As Object, k As Variant, bank As Object
-    Dim qid As Long, partIds As Object, n As Long, pos As Long, pid As Long, fileName As String, key As String
+    Dim qid As Long, partIds As Object, n As Long, pos As Long, pid As Long, fileName As String, key As String, both As String, cited As Boolean
     Dim num As Long, desc As String, src As String
     skippedNow = 0
     problem = ""
@@ -1452,13 +1498,10 @@ Public Function ImportCheckedBank(ByRef skippedNow As Long, ByRef problem As Str
     DBEngine.SetOption dbMaxLocksPerFile, 500000
     ws.BeginTrans: inTrans = True
     Set bank = BankTexts(plan("Qs"))
-    ' The references cited: the bank's own when it has them (looked up again),
-    ' else added now.
+    ' The references cited, looked up again; one that isn't there is added when
+    ' the first question citing it is written.
     For Each k In refs.Keys
-        If refs(k)("used") Then
-            refs(k)("bankId") = Nz(DLookup("RefID", "tblSourceRefs", "RefTitle=" & Q(refs(k)("title")) & " AND Nz(RefNumber,'')=" & _
-                Q(refs(k)("number"))), 0)
-        End If
+        If refs(k)("used") Then FindBankRef refs(k)
     Next
     For Each qn In plan("Qs")
         If Len(qn("skip")) = 0 Then
@@ -1474,18 +1517,16 @@ Public Function ImportCheckedBank(ByRef skippedNow As Long, ByRef problem As Str
             Else
                 bank(key) = "imported"
                 For Each o In qn("cites")
-                    If refs(o("ref"))("bankId") <> 0 Then
-                        If Not Nz(DLookup("IsActive", "tblSourceRefs", "RefID=" & refs(o("ref"))("bankId")), True) Then
-                            problem = "Reference """ & refs(o("ref"))("title") & """ was turned off after the file was checked, so " & _
-                                "nothing was imported. Turn it on (References tab) and import the file again."
-                            ws.Rollback: inTrans = False
-                            ImportCheckedBank = 0: skippedNow = 0
-                            Exit Function
-                        End If
+                    If BankRefRetired(refs(o("ref"))) Then
+                        problem = "Reference """ & refs(o("ref"))("title") & """ was retired in the Reference library after the file " & _
+                            "was checked, so nothing was imported. Cite what replaced it and import the file again."
+                        ws.Rollback: inTrans = False
+                        ImportCheckedBank = 0: skippedNow = 0
+                        Exit Function
                     End If
                 Next
                 For Each o In qn("cites")
-                    If refs(o("ref"))("bankId") = 0 Then refs(o("ref"))("bankId") = AddImportedRef(db, refs(o("ref")), fileName)
+                    If refs(o("ref"))("bankId") = 0 Then AddImportedRef refs(o("ref"))
                 Next
                 qid = WriteQuestion(db, qn, pid)
                 ' Parts, then options lettered in their order, then citations.
@@ -1525,8 +1566,29 @@ Public Function ImportCheckedBank(ByRef skippedNow As Long, ByRef problem As Str
                 rs.Close
                 Set rs = Nothing
                 For Each o In qn("cites")
-                    db.Execute "INSERT INTO tblQuestionRefs (QuestionID, RefID, Paragraph) VALUES (" & qid & ", " & _
-                        refs(o("ref"))("bankId") & ", " & IIf(IsNull(o("para")), "Null", Q(o("para"))) & ")", dbFailOnError
+                    ' Two of the file's references can turn out to be one
+                    ' publication once added: one citation, both paragraphs.
+                    key = "QuestionID=" & qid & " AND RefID=" & refs(o("ref"))("bankId")
+                    ' Read through db: DCount wouldn't see one this import just made.
+                    Set rs = db.OpenRecordset("SELECT Paragraph FROM tblQuestionRefs WHERE " & key, dbOpenSnapshot)
+                    cited = Not rs.EOF
+                    If cited Then both = Nz(rs!Paragraph, "")
+                    rs.Close
+                    Set rs = Nothing
+                    If Not cited Then
+                        db.Execute "INSERT INTO tblQuestionRefs (QuestionID, RefID, Paragraph) VALUES (" & qid & ", " & _
+                            refs(o("ref"))("bankId") & ", " & IIf(IsNull(o("para")), "Null", Q(o("para"))) & ")", dbFailOnError
+                    ElseIf Not IsNull(o("para")) Then
+                        both = both & IIf(Len(both) > 0, "; ", "") & o("para")
+                        If Len(both) > MAX_PARAGRAPH Then
+                            problem = "Question " & qn("id") & " cites " & RefText(refs(o("ref"))("bankId")) & " twice, and its two paragraphs " & _
+                                "are longer together than " & MAX_PARAGRAPH & " characters, so nothing was imported. Cite it once in the file."
+                            ws.Rollback: inTrans = False
+                            ImportCheckedBank = 0: skippedNow = 0
+                            Exit Function
+                        End If
+                        db.Execute "UPDATE tblQuestionRefs SET Paragraph=" & Q(both) & " WHERE " & key, dbFailOnError
+                    End If
                 Next
                 AddAudit ITEM_QUESTION, qid, 1, AU_IMPORTED, , "From " & fileName & ", question " & qn("id") & " (Questions row " & qn("row") & ")"
                 ImportCheckedBank = ImportCheckedBank + 1
@@ -1578,20 +1640,63 @@ Private Function WriteQuestion(db As DAO.Database, qn As Variant, ByVal pid As L
     rs.Close
 End Function
 
-' Add a reference the file cites that the bank doesn't have, turned on, with
-' an Added audit row (inside ImportCheckedBank's transaction). Returns its
-' RefID.
-Private Function AddImportedRef(db As DAO.Database, r As Object, ByVal fileName As String) As Long
-    Dim rs As DAO.Recordset
-    Set rs = db.OpenRecordset("SELECT * FROM tblSourceRefs WHERE False", dbOpenDynaset)
-    rs.AddNew
-    rs!RefTitle = r("title")
-    rs!RefNumber = NullIfEmpty(r("number"))
-    rs!Revision = NullIfEmpty(r("rev"))
-    rs!IsActive = True
-    rs.Update
-    rs.Bookmark = rs.LastModified
-    AddImportedRef = rs!RefID
-    rs.Close
-    AddAudit ITEM_REFERENCE, AddImportedRef, Null, AU_ADDED, , RefText(AddImportedRef) & " (imported from " & fileName & ")"
+' Look a file's reference r up: libId is its entry in the shared Reference
+' library (0: none, or the library can't be used), bankId the RefID its
+' citations use (0: not cited here yet).
+' Errors: RowFor's, and the engine's.
+Private Sub FindBankRef(ByVal r As Object)
+    ' The very reference questions here cite comes first: another publication
+    ' may share its number (modRefLibrary).
+    r("libId") = 0
+    r("bankId") = Nz(DMin("RefID", "tblSourceRefs", "RefTitle=" & Q(r("title")) & " AND Nz(RefNumber,'')=" & Q(r("number"))), 0)
+    If r("bankId") <> 0 Then
+        If ReferencesReady() Then r("libId") = EntryOf(r("bankId"))
+        Exit Sub
+    End If
+    If ReferencesReady() Then r("libId") = RefMatch(r("number"), r("title"), r("rev"))
+    If r("libId") <> 0 Then r("bankId") = RowFor(r("libId"))
+End Sub
+
+' True when a reference FindBankRef found can't be cited by a new question:
+' its library entry is retired (or, without the library, was when last read).
+Private Function BankRefRetired(ByVal r As Object) As Boolean
+    If r("libId") <> 0 Then
+        BankRefRetired = (Nz(DLookup("ref_status", REF_TABLE, "ref_id=" & r("libId")), REF_ACTIVE) <> REF_ACTIVE)
+    ElseIf r("bankId") <> 0 Then
+        BankRefRetired = Not CBool(Nz(DLookup("IsActive", "tblSourceRefs", "RefID=" & r("bankId")), True))
+    End If
 End Function
+
+' A field ("title", "rev") of a reference FindBankRef found, as it is now.
+Private Function BankRefField(ByVal r As Object, ByVal fld As String) As String
+    Dim d As Object
+    If r("libId") <> 0 Then Set d = RefDetail(r("libId")) Else Set d = RefDetail(-r("bankId"))
+    If Not d Is Nothing Then BankRefField = d(fld)
+End Function
+
+' What tells reference k of the file's from another publication: the
+' library's entry, else the reference cited here, else the first of the
+' file's new references that is the same publication by the library's rule
+' (the number, or the title when there is none).
+Private Function PublicationKey(ByVal refs As Object, ByVal k As String) As String
+    Dim r As Object, j As Variant
+    Set r = refs(k)
+    If r("libId") <> 0 Then PublicationKey = "L" & r("libId"): Exit Function
+    If r("bankId") <> 0 Then PublicationKey = "B" & r("bankId"): Exit Function
+    For Each j In refs.Keys
+        If j = k Then Exit For
+        If refs(j)("libId") = 0 And refs(j)("bankId") = 0 Then
+            If SameNumber(refs(j)("number"), refs(j)("rev"), r("number"), r("rev")) Then PublicationKey = "F" & j: Exit Function
+            If Len(RealNumber(refs(j)("number"))) = 0 And Len(RealNumber(r("number"))) = 0 And _
+               RefTitleKey(refs(j)("title")) = RefTitleKey(r("title")) Then PublicationKey = "F" & j: Exit Function
+        End If
+    Next
+    PublicationKey = "F" & k
+End Function
+
+' Give a reference the file cites its RefID, adding it to the shared library
+' when it isn't there (AddReference; inside ImportCheckedBank's transaction).
+' Another of the file's references may have just added the same publication.
+Private Sub AddImportedRef(ByVal r As Object)
+    If r("libId") <> 0 Then r("bankId") = LocalRefFor(r("libId")) Else r("bankId") = AddReference(r("title"), r("number"), r("rev"))
+End Sub

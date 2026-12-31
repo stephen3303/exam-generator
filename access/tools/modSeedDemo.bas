@@ -84,6 +84,7 @@ Public Function SeedDemoRun(ByVal bePath As String, ByVal ownerUser As String, B
         Note "Personnel file named: " & personnelFile
     End If
     owner = SetUpOwner(ownerUser, ownerFirst, ownerLast, ownerRank, demoPassword)
+    m_step = "the Reference library": SetUpLibrary
     m_step = "people": AddPeople owner, demoPassword
     m_step = "topics and templates": AddTopicsAndTemplates
     m_step = "references": AddReferences
@@ -193,6 +194,20 @@ Private Function SetUpOwner(ByVal ownerUser As String, ByVal ownerFirst As Strin
         "), Exam Generator admin with DH, XO and SM" & IIf(made, ", signed in by this Windows account.", ".")
     SetUpOwner = pid
 End Function
+
+' The shared Reference library, beside the Personnel file: linked, or made
+' there by the owner as the app offers a Personnel admin to.
+Private Sub SetUpLibrary()
+    Select Case KitReferencesStart(APP_CODE)
+        Case REFS_READY
+            Note "Reference library: " & ReferencesPath()
+        Case REFS_NOT_SET_UP
+            CreateReferencesFile ReferencesDefaultPath()
+            Note "Reference library made: " & ReferencesPath()
+        Case Else
+            Err.Raise 5, "modSeedDemo", "The shared Reference library can't be reached."
+    End Select
+End Sub
 
 ' ---------------------------------------------------------------------------
 ' Signing in as someone
@@ -340,7 +355,8 @@ Private Sub AddTemplateTopic(ByVal tplId As Long, ByVal code As String, ByVal n 
         m_topics(code) & ", " & n & ", " & NextOrder("tblTemplateTopics", "SortOrder", "TemplateID=" & tplId) & ")"
 End Sub
 
-' Made-up references, added by an SME as the question editor does.
+' Made-up references, added to the shared Reference library by an SME, as the
+' question editor does (one already there from an earlier seed is reused).
 Private Sub AddReferences()
     ActAs "achen"
     m_refs("DCTM") = AddReference("Damage Control Training Manual (demo)", "DCTM-100", "B")
@@ -350,7 +366,7 @@ Private Sub AddReferences()
     m_refs("CPG") = AddReference("Communications Procedures Guide (demo)", "CPG-12", "2")
     m_refs("SH") = AddReference("Seamanship Handbook (demo)", "SH-3", "4")
     m_refs("HMC") = AddReference("Hazardous Material Control Guide (demo)", "HMC-5", "B")
-    Note "References: 7 made-up references."
+    Note "References: 7 made-up references, in the shared Reference library."
 End Sub
 
 ' ---------------------------------------------------------------------------
