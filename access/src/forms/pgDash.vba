@@ -6,7 +6,8 @@ Option Explicit
 ' now (modNotify.DashApprovalCount), their questions sent back
 ' (ReturnedCount), and the topics short of approved questions for the
 ' templates (modAdmin.TopicsShortText, the same rule as Admin: Topics), with
-' those topics in the alert under the tiles. Then everything waiting on
+' those topics in the alert under the tiles, or what the admin still has to
+' set up (modAdmin.SetupLeft). Then everything waiting on
 ' them, the longest waiting first (modNotify.WaitingSql), and the last 20
 ' audit rows the person may see (RecentActivitySql: an admin sees the whole
 ' app's, anyone else what they had a hand in).
@@ -166,17 +167,31 @@ Private Sub SetTile(ByVal nm As String, ByVal v As Variant, ByVal cap As String)
 End Sub
 
 ' The topics short of approved questions: their count on the tile and their
-' lines in the alert, or that every topic has enough.
+' lines in the alert, or that every topic has enough. What the admin still
+' has to set up (SetupLeft) comes before them in the alert: until it is done
+' no exam can be generated, however many questions there are.
 Private Sub ShowShortTopics()
-    Dim n As Long, s As String
+    Dim n As Long, s As String, todo As String, noTopics As Boolean
     s = TopicsShortText(OverlapPct(), OverlapWindow(), n, 2, 32)    ' two lines, long names cut short, fit the titled alert's one line
-    If n = 0 Then
+    noTopics = Not AnyTemplateHasTopics()   ' then none can be short, but none has enough either
+    If n = 0 And noTopics Then
+        SetTile "tileShort", 0, "no active template has topics"
+        ShowAlert Me, "alShort", "No active template has topics, so no topic needs approved questions yet.", "info"
+    ElseIf n = 0 Then
         SetTile "tileShort", 0, "every active topic has enough"
         ShowAlert Me, "alShort", "Every active topic has enough approved questions for the templates that use it.", "success"
     Else
         SetTile "tileShort", n, IIf(n = 1, "topic needs", "topics need") & " more approved questions"
         ShowAlert Me, "alShort", Replace(Replace(s, "&", "&&"), vbCrLf, "; "), "warning", "Topics short of approved questions"
     End If
+    If IsExamAdmin() Then todo = SetupLeft()
+    If Len(todo) > 0 Then ShowAlert Me, "alShort", todo & ".", "info", "Still to set up, in this order"
+End Sub
+
+' The shared Reference library changed (modRefLibrary.AfterLibraryChange): it
+' may have been the last thing to set up. Its caller handles errors.
+Public Sub LibraryChanged()
+    If DataLinked() Then ShowShortTopics
 End Sub
 
 ' Everything waiting on the person, or why the list is empty.

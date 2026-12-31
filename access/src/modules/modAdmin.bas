@@ -184,6 +184,32 @@ Public Function TopicsShortText(ByVal pct As Long, ByVal window As Long, Optiona
     TopicsShortText = s
 End Function
 
+' What still has to be set up before a question can be approved and an exam
+' generated, each by the page it is done on, in the order to do it: "People
+' and routing: nobody holds DH, XO; Topics: none with an SME". "" when
+' nothing is left. The Dashboard shows it to the admin (pgDash): with a new
+' data file every page is empty, and nothing else says where to start.
+' Errors: the engine's.
+Public Function SetupLeft() As String
+    Dim code As Variant, roles As String, refs As String, s As String
+    For Each code In Array("DH", "XO", "SM")
+        If Len(RoleHolders(CStr(code))) = 0 Then roles = roles & ", " & code
+    Next
+    If Len(roles) > 0 Then s = "; People and routing: nobody holds " & Mid$(roles, 3)
+    If DCount("*", "tblTopics", "IsActive AND TopicID IN (SELECT TopicID FROM tblTopicSMEs)") = 0 Then s = s & "; Topics: none with an SME"
+    If Not AnyTemplateHasTopics() Then s = s & "; Templates: none with topics"
+    ' Looked for only: ReferencesStatus would link the file and can fail on it, and start-up has done that.
+    refs = ReferencesDefaultPath()
+    If Len(ReferencesPath()) = 0 And Len(refs) > 0 And Not FileExists(refs) Then s = s & "; Reference library: not made yet"
+    SetupLeft = Mid$(s, 3)
+End Function
+
+' Whether an active template has topics, so an exam can be generated from it.
+' Errors: the engine's.
+Public Function AnyTemplateHasTopics() As Boolean
+    AnyTemplateHasTopics = (DCount("*", "tblTemplates", "IsActive AND TemplateID IN (SELECT TemplateID FROM tblTemplateTopics)") > 0)
+End Function
+
 ' ---------------------------------------------------------------------------
 ' People and roles
 ' ---------------------------------------------------------------------------

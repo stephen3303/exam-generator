@@ -14,7 +14,9 @@
 #              itself a new question's Topic list (tools\Test-TopicList.ps1), and
 #              on copies the Data files page (tools\Test-DataFiles.ps1)
 #   seed-docs  the same with the Word documents made (exam documents, page
-#              markings), so Word must be installed
+#              markings), so Word must be installed, and then a second, empty data
+#              file taken through the app's pages from nothing to an approved exam
+#              (tools\Test-EmptyStart.ps1)
 #   release    builds the locked .accde users get (build.ps1 -Release), which
 #              also checks the release lock settings stick
 #
@@ -39,7 +41,7 @@ $Out = (Resolve-Path -LiteralPath $Out).Path
 # A retest of the same commit reuses the folder: start from nothing, or the new
 # data file would refuse to be made over the old one. A file still locked stops
 # the test here, which is right.
-foreach ($d in 'data', 'Personnel', 'fe', 'refcheck', 'datafiles') {
+foreach ($d in 'data', 'Personnel', 'fe', 'refcheck', 'datafiles', 'empty') {
     $p = Join-Path $Out $d
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
 }
@@ -113,6 +115,19 @@ switch ($Name) {
         $l = Invoke-Step 'data-files' 'tools\Test-DataFiles.ps1' @('-FrontEnd', (Join-Path $Out 'fe\ExamGenerator.accdb'), '-BackEnd', $be,
             '-Personnel', (Join-Path $Out 'Personnel'), '-Work', (Join-Path $Out 'datafiles'))
         Expect $l 'Data files page: PASS' 'the Data files page checks did not pass'
+        if ($Name -eq 'seed-docs') {
+            # From nothing: a new data file, no Personnel file, and the app's own pages. Pictures
+            # are left in <Out>\empty\screens, the exam in <Out>\empty\exam.docx.
+            $be = Join-Path $Out 'empty\data\ExamGen_BE.accdb'
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $be) | Out-Null
+            $l = Invoke-Step 'empty-backend' 'backend\new-backend.ps1' @('-Path', $be)
+            Expect $l 'Created:' 'the empty data file was not made'
+            $l = Invoke-Step 'empty-build' 'build.ps1' @('-OutDir', (Join-Path $Out 'empty\fe'), '-BackEnd', $be)
+            Expect $l 'Built:' 'the build on the empty data file did not finish'
+            $l = Invoke-Step 'empty-start' 'tools\Test-EmptyStart.ps1' @('-FrontEnd', (Join-Path $Out 'empty\fe\ExamGenerator.accdb'), '-BackEnd', $be,
+                '-Work', (Join-Path $Out 'empty'))
+            Expect $l 'Empty start: PASS' 'the walk from an empty data file to an approved exam did not pass'
+        }
     }
 }
 Write-Host "PASS: $Name"

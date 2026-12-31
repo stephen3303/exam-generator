@@ -10,7 +10,7 @@
     },
     "seed-docs": {
       "run": "powershell -NoProfile -ExecutionPolicy Bypass -File access\\tools\\Invoke-VmTest.ps1 -Name seed-docs -Out \"{out}\"; exit $LASTEXITCODE",
-      "timeoutMinutes": 60
+      "timeoutMinutes": 90
     },
     "release": {
       "run": "powershell -NoProfile -ExecutionPolicy Bypass -File access\\tools\\Invoke-VmTest.ps1 -Name release -Out \"{out}\"; exit $LASTEXITCODE",
@@ -23,7 +23,9 @@
         "access/src/modules/modExamDoc.bas",
         "access/src/modules/modExams.bas",
         "access/src/modules/modExamApprovals.bas",
+        "access/tools/Test-EmptyStart.ps1",
         "access/tools/modSeedDemo.bas",
+        "access/tools/modWalk.bas",
         "access/tools/seed-demo.ps1"
       ],
       "tests": [
