@@ -36,7 +36,7 @@ Private Const VK_SPACE As Long = &H20
 Private m_where As String       ' the press that waits for its timer
 Private m_name As String
 Private m_late As String        ' why the last press failed after WalkClick returned
-Private m_how As Long           ' how a button is pressed: 0 its default action, 1 the space bar
+Private m_how As Long           ' how a button is pressed: 0 its default action, 1 the space bar, 2 its click's function
 
 ' ---------------------------------------------------------------------------
 ' Doing
@@ -90,6 +90,16 @@ Private Sub PressNow(frm As Form, ByVal name As String)
     If m_how = 0 Then
         Set o = c
         o.accDoDefaultAction 0&
+    ElseIf m_how = 2 Then
+        ' "=ToggleSwitch([Form],""tgDH"")" or "=SegmentClick([Form],""segType"",""tf"")"
+        act = c.OnClick & ""
+        If act Like "=ToggleSwitch(*" Then
+            ToggleSwitch frm, Split(act, """")(1)
+        ElseIf act Like "=SegmentClick(*" Then
+            SegmentClick frm, Split(act, """")(1), Split(act, """")(3)
+        Else
+            Err.Raise 5, "modWalk", "its click runs " & act
+        End If
     Else
         h = GetFocus()
         If h = 0 Then Err.Raise 5, "modWalk", "no window has the keyboard"

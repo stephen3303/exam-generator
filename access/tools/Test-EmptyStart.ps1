@@ -110,6 +110,22 @@ function Wait-That([scriptblock]$test, [string]$what, [int]$seconds = 45, [switc
 }
 
 function Push-Button([string]$where, [string]$name) { Invoke-App 'WalkClick' @($where, $name); Start-Sleep -Milliseconds 250 }
+# Press a switch or a segment, a see-through button over a picture, until $test gives true.
+# Access may not run such a button's default action, so the space bar goes first.
+function Push-Switch([string]$where, [string]$name, [scriptblock]$test) {
+    try {
+        foreach ($way in 1, 0, 2) {
+            Read-App 'WalkHow' @($way) | Out-Null
+            if ($way -ne 1) { Write-Host "note  $name didn't take the press, trying another way ($way). $(Read-App 'WalkState')" }
+            Push-Button $where $name
+            for ($i = 0; $i -lt 20; $i++) {
+                if (& $test) { return }
+                Start-Sleep -Milliseconds 250
+            }
+        }
+        throw "$name does nothing when it is pressed. $(Read-App 'WalkState')"
+    } finally { Read-App 'WalkHow' @($script:how) | Out-Null }
+}
 function Set-Box([string]$where, [string]$name, [string]$text) { Invoke-App 'WalkType' @($where, $name, $text) }
 function Select-Pick([string]$where, [string]$name, [string]$text) { Invoke-App 'WalkPick' @($where, $name, $text) }
 function Select-Row([string]$where, [string]$sf, [int]$id) { Invoke-App 'WalkRow' @($where, $sf, $id) }
@@ -159,6 +175,7 @@ function Save-Screen([string]$name) {
 # What people do
 # ---------------------------------------------------------------------------
 
+$script:how = 0                 # how buttons are pressed (modWalk.m_how)
 $script:known = @()             # who has signed in before
 # Sign out in My settings and sign in as $user, who chooses their own password the first time.
 function Switch-Person([string]$user) {
@@ -210,7 +227,9 @@ function New-Question([hashtable]$q, [string]$goesTo) {
     Push-Button 'page' 'btnNew'
     Wait-That { (Read-App 'WalkPage') -eq 'pgQuestionEdit' } 'New question opens the editor'
     if ((Get-Shown 'page' 'cboTopic' 'Name') -eq 'cboTopic') { Set-Box 'page' 'cboTopic' $q.Topic } else { Select-Pick 'page' 'txtTopic' $q.Topic }
-    Push-Button 'page' ('segType_b' + @{ mc = 0; tf = 1; sa = 2 }[$q.Type])
+    if ((Get-Shown 'page' 'segType_val') -ne $q.Type) {
+        Push-Switch 'page' ('segType_b' + @{ mc = 0; tf = 1; sa = 2 }[$q.Type]) { (Get-Shown 'page' 'segType_val') -eq $q.Type }
+    }
     Wait-That { (Get-Shown 'page' 'segType_val') -eq $q.Type } "its type is $($q.Type)"
     Set-Box 'page' 'cboDiff' $q.Level
     Set-Box 'page' 'txtPoints' $q.Points
@@ -354,8 +373,8 @@ try {
     for ($i = 0; $i -lt 20 -and -not (& $shown); $i++) { Start-Sleep -Milliseconds 300 }
     if (-not (& $shown)) {
         Write-Host "note  a button's default action does nothing here, so buttons are pressed with the space bar. $(Read-App 'WalkState')"
-        $how = 1
-        Invoke-App 'WalkHow' @($how)
+        $script:how = 1
+        Invoke-App 'WalkHow' @($script:how)
         if ((Get-Shown 'dlgPersonnelSetup' 'btnCreate' 'Visible') -eq 'True') { Push-Button 'dlgPersonnelSetup' 'btnCreate' }
     }
     Wait-That $shown 'Create asks who the first admin is'
@@ -415,7 +434,7 @@ try {
         Select-Pick 'page' 'txtPerson' $p[0]
         Push-Button 'page' 'btnAdd'
         Wait-That { (Get-Shown 'page' 'lblName' 'Caption') -like "*$($p[0])" } "$($p[1]) is listed and open"
-        Push-Button 'page' "tg$($p[2])"
+        Push-Switch 'page' "tg$($p[2])" { (Get-Shown 'page' "tg$($p[2])_val") -in '-1', 'True' }
         Wait-That { (Get-Shown 'page' "lblRoute$($p[2])" 'Caption') -like "*$($p[0])*" } "and holds the $($p[2]) step"
     }
     Save-Screen 'people-and-routing'
