@@ -1643,17 +1643,18 @@ End Function
 ' Look a file's reference r up: libId is its entry in the shared Reference
 ' library (0: none, or the library can't be used), bankId the RefID its
 ' citations use (0: not cited here yet).
+' Errors: RowFor's, and the engine's.
 Private Sub FindBankRef(ByVal r As Object)
     ' The very reference questions here cite comes first: another publication
     ' may share its number (modRefLibrary).
     r("libId") = 0
     r("bankId") = Nz(DMin("RefID", "tblSourceRefs", "RefTitle=" & Q(r("title")) & " AND Nz(RefNumber,'')=" & Q(r("number"))), 0)
     If r("bankId") <> 0 Then
-        If ReferencesReady() Then r("libId") = Nz(DLookup("LibRefID", "tblSourceRefs", "RefID=" & r("bankId")), 0)
+        If ReferencesReady() Then r("libId") = EntryOf(r("bankId"))
         Exit Sub
     End If
     If ReferencesReady() Then r("libId") = RefMatch(r("number"), r("title"), r("rev"))
-    If r("libId") <> 0 Then r("bankId") = Nz(DMin("RefID", "tblSourceRefs", "LibRefID=" & r("libId")), 0)
+    If r("libId") <> 0 Then r("bankId") = RowFor(r("libId"))
 End Sub
 
 ' True when a reference FindBankRef found can't be cited by a new question:

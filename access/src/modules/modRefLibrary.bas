@@ -462,10 +462,11 @@ End Function
 
 ' The RefID a citation of library entry libId uses: its row, made now the
 ' first time it is cited here, with an Added audit row.
-' Errors: ERR_NOT_ALLOWED unless the signed-in person may write questions
-'   now; 5, with the reason for the user, when the library has no such entry
-'   or it is retired there; others pass up through RaiseAgain after the
-'   rollback.
+' Errors: ERR_NOT_ALLOWED, with the reason for the user, unless the signed-in
+'   person may write questions now, and when another copy has matched the
+'   rows to another library (RowFor); 5, with the reason too, when the
+'   library has no such entry or it is retired there; others pass up through
+'   RaiseAgain after the rollback.
 Public Function LocalRefFor(ByVal libId As Long) As Long
     Dim ws As DAO.Workspace, inTrans As Boolean, id As Long, setSql As String
     RequireQuestionWriter 0
@@ -490,10 +491,34 @@ End Function
 ' The lowest RefID linked to library entry libId, 0 when there is none. Read
 ' through CurrentDb so that, inside an import's transaction, it sees a row
 ' the import has just made (DMin wouldn't).
-Private Function RowFor(ByVal libId As Long) As Long
+' Another copy on this data file can be linked to another library (Data
+' files) and have matched the rows to that one since this copy started. The
+' number libId then names another publication on them, which the stamp tells:
+' citing it would record the wrong one.
+' Errors: ERR_NOT_ALLOWED, with the reason for the user, in that case.
+Public Function RowFor(ByVal libId As Long) As Long
+    Dim rs As DAO.Recordset, other As Boolean
+    Set rs = CurrentDb.OpenRecordset("SELECT s.RefID, s.LibStamp, r.created_at FROM tblSourceRefs AS s INNER JOIN " & REF_TABLE & _
+        " AS r ON s.LibRefID=r.ref_id WHERE s.LibRefID=" & libId & " ORDER BY s.RefID", dbOpenSnapshot)
+    Do While Not rs.EOF And RowFor = 0
+        If StampText(rs!LibStamp) = StampText(rs!created_at) Then RowFor = rs!RefID Else other = True
+        rs.MoveNext
+    Loop
+    rs.Close
+    If RowFor = 0 And other Then Err.Raise ERR_NOT_ALLOWED, "modRefLibrary", "The references in the shared data file have been " & _
+        "matched to another Reference library since this copy of " & APP_NAME & " started. Close " & APP_NAME & " and open it again. " & _
+        "If this comes back, ask a Personnel admin to make every copy use the same library (My settings, Data files)."
+End Function
+
+' The library entry row refId is linked to, 0 when it isn't linked, or is
+' to an entry of another library (RowFor). Errors: the engine's.
+Public Function EntryOf(ByVal refId As Long) As Long
     Dim rs As DAO.Recordset
-    Set rs = CurrentDb.OpenRecordset("SELECT Min(RefID) AS low FROM tblSourceRefs WHERE LibRefID=" & libId, dbOpenSnapshot)
-    RowFor = Nz(rs!low, 0)
+    Set rs = CurrentDb.OpenRecordset("SELECT s.LibRefID, s.LibStamp, r.created_at FROM tblSourceRefs AS s INNER JOIN " & REF_TABLE & _
+        " AS r ON s.LibRefID=r.ref_id WHERE s.RefID=" & refId, dbOpenSnapshot)
+    If Not rs.EOF Then
+        If StampText(rs!LibStamp) = StampText(rs!created_at) Then EntryOf = rs!LibRefID
+    End If
     rs.Close
 End Function
 

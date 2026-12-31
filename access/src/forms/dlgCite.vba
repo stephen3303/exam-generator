@@ -92,7 +92,7 @@ Err_Handler:
 End Sub
 
 Private Sub btnOK_Click()
-    Dim key As Long, para As Variant
+    Dim key As Long, rid As Long, para As Variant
     On Error GoTo Err_Handler
     para = NullIfEmpty(Me.txtPara)
     If Len(Nz(para, "")) > 100 Then
@@ -111,12 +111,13 @@ Private Sub btnOK_Click()
             Me.txtRef.SetFocus
             Exit Sub
         End If
+        rid = LocalRefOf(key)                   ' first: it refuses rows matched to another library
         If DCount("*", "wq_ref", "RefID IN (" & RefIdsSql(key) & ")") > 0 Then
             KitMsgBox "The question already cites " & Nz(Me.txtRef, "that reference") & ". Change its paragraph there instead.", _
                 vbInformation, MSG_TITLE
             Exit Sub
         End If
-        TempVars("WorkRefID") = AddCitation(LocalRefOf(key), para)
+        TempVars("WorkRefID") = AddCitation(rid, para)
     End If
     TempVars("DialogResult") = "ok"
     DoCmd.Close acForm, Me.Name, acSaveNo

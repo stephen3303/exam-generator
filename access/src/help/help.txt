@@ -485,7 +485,7 @@ Click **Change** on its card and pick the file. The app checks it first, then sa
 - Only this copy uses the new file, on this computer. Other people's copies keep their links.
 - Anyone can choose another data file. Only a Personnel admin can choose another Personnel file or Reference library, because those decide who people are and which publications everyone's questions cite.
 - A data file brings along the Personnel file and Reference library that go with it: the ones this copy last used it with, or else the Personnel file in the **Personnel** folder beside the data file's own folder, and the library beside that. The question before the change names them. When there is no Personnel file with it, only a Personnel admin can go on. When the one this copy used it with can't be opened, nobody can until it is back.
-- A Reference library should be the same for everyone who uses the data file, because each copy matches the data file's references to its own library as it starts. Change it on every copy.
+- A Reference library should be the same for everyone who uses the data file, because each copy matches the data file's references to its own library as it starts. Change it on every copy, and open them all again. A new copy, or one that can't reach its library as it starts, uses the library beside the Personnel file, so keep the library there.
 - You need a role in the data file you pick. If the app can't open with it, it goes back to the files it used before. If those can't be reached either, it closes and tries again when you open it.
 
 # When a file is refused

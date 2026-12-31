@@ -421,7 +421,7 @@ Private Sub CheckLibraryChanges()
 End Sub
 
 Private Sub CheckCiting()
-    Dim id As Long, a As Long, b As Long, n As Long
+    Dim id As Long, a As Long, b As Long, n As Long, stamp As Date
     id = RefAdd("NEWPUB 9", "New Publication (demo)", "", Null, "", "", "", APP_CODE)
     n = DCount("*", "tblSourceRefs")
     a = LocalRefFor(id): b = LocalRefFor(id)
@@ -429,6 +429,16 @@ Private Sub CheckCiting()
     CheckIs RefText(a), "New Publication (demo) (NEWPUB 9)", "with the library's title and number"
     CheckIs AddReference("Anything (demo)", "newpub-9", ""), a, "adding a publication the library has uses it"
     CheckIs LocalRefOf(-a), a, "a pick made without the library is the row itself"
+    ' As when another copy has matched the rows to another library, where this
+    ' number is another publication.
+    stamp = DLookup("LibStamp", "tblSourceRefs", "RefID=" & a)
+    CheckIs EntryOf(a), id, "a row names its library entry"
+    CurrentDb.Execute "UPDATE tblSourceRefs SET LibStamp=#2001-01-01# WHERE RefID=" & a, dbFailOnError
+    CheckIs CiteRefusal(id), ERR_NOT_ALLOWED, "a publication whose row was matched to another library can't be cited"
+    CheckIs AddRefusal("New Publication (demo)", "newpub-9"), ERR_NOT_ALLOWED, "nor added again"
+    CheckIs EntryOf(a), 0, "and its row isn't taken for this library's"
+    CurrentDb.Execute "UPDATE tblSourceRefs SET LibStamp=" & Format$(stamp, "\#yyyy\-mm\-dd hh\:nn\:ss\#") & " WHERE RefID=" & a, dbFailOnError
+    CheckIs CiteRefusal(id), 0, "until the rows are this library's again"
     ' An import adds all its references in one transaction.
     DBEngine.Workspaces(0).BeginTrans
     a = AddReference("Added Twice (demo)", "TWICE 1", "A"): b = AddReference("Added Twice (demo)", "twice-1", "A")
