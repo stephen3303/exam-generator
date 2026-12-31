@@ -481,7 +481,7 @@ Click **Sign out** to let someone else sign in on this copy without closing it. 
 Click **Change my password**, beside **Sign out**, to change the app password you sign in with after Sign out. It asks for your current one first, if you have one, then the new one twice. Passwords need 8 or more characters.
 
 # Data files
-Click **Data files** to see which shared database files this copy uses, and to point it at another one. See **Data files** in this help.
+Click **Data files** to see which shared database files this copy uses. A Personnel admin can point it at another one there. See **Data files** in this help.
 
 === settings.files | Data files
 The shared database files this copy of Exam Generator is linked to. Open it with **Data files** on **My settings**. Each card names a file, shows its full path (select it to copy it) and says whether it opens now. **Check again** looks once more.
@@ -492,10 +492,9 @@ The shared database files this copy of Exam Generator is linked to. Open it with
 - **Reference library**: the publications questions cite, shared with the other apps.
 
 # Change a file
-Click **Change** on its card and pick the file. The app checks it first, then says what will change and asks. After **Yes** it starts again on that file and comes back to this page.
+Only a Personnel admin can do this. To do it on someone else's computer, you need an app password and a role in the data file that copy uses now: click **Sign out** on **My settings** there and sign in as yourself. If no admin has both, that computer needs a fresh copy of Exam Generator. Click **Change** on the file's card and pick the file. The app checks it first, then says what will change and asks. After **Yes** it starts again on that file and comes back to this page.
 - Only this copy uses the new file, on this computer. Other people's copies keep their links.
-- Anyone can choose another data file. Only a Personnel admin can choose another Personnel file or Reference library, because those decide who people are and which publications everyone's questions cite.
-- A data file brings along the Personnel file and Reference library that go with it: the ones this copy last used it with, or else the Personnel file in the **Personnel** folder beside the data file's own folder, and the library beside that. The question before the change names them. When there is no Personnel file with it, only a Personnel admin can go on. When the one this copy used it with can't be opened, nobody can until it is back.
+- A data file brings along the Personnel file and Reference library that go with it: the ones this copy last used it with, or else the Personnel file in the **Personnel** folder beside the data file's own folder, and the library beside that. The question before the change names them. When there is no Personnel file with it, the question warns you. When the one this copy used it with can't be opened, you can't go on until it is back.
 - A Reference library should be the same for everyone who uses the data file, because each copy matches the data file's references to its own library as it starts. Change it on every copy, and open them all again. A new copy, or one that can't reach its library as it starts, uses the library beside the Personnel file, so keep the library there.
 - You need a role in the data file you pick. If the app can't open with it, it goes back to the files it used before. If those can't be reached either, it closes and tries again when you open it.
 
@@ -503,7 +502,7 @@ Click **Change** on its card and pick the file. The app checks it first, then sa
 The app says why, and nothing changes: the file is another app's, it can only be read from this computer, it was made for a newer version of Exam Generator, or the web edition has taken it over. A data file from an older version is allowed. The app then backs it up and updates it, and older copies of Exam Generator can't open it any more.
 
 # When a file has moved
-If the data file or the Personnel file isn't where it was, Exam Generator asks for it as it starts. To move the data file for everyone, close Exam Generator on every computer, move the file (don't leave a copy behind), and let each copy ask for it at its next start.
+If the data file or the Personnel file isn't where it was, Exam Generator asks whoever opens it to find it. No admin is needed for that. To move the data file for everyone, close Exam Generator on every computer, move the file (don't leave a copy behind), and let each copy ask for it at its next start. If a copy of the old file is left where it was, people keep working in that one without a warning: **Data files** shows which one they have.
 
 === directory | Personnel
 One shared Personnel file holds everyone who can use the Navy apps built on
