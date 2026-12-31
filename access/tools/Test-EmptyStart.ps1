@@ -226,7 +226,7 @@ function New-Question([hashtable]$q, [string]$goesTo) {
     Open-Page 'questions' 'pgQuestions'
     Push-Button 'page' 'btnNew'
     Wait-That { (Read-App 'WalkPage') -eq 'pgQuestionEdit' } 'New question opens the editor'
-    if ((Get-Shown 'page' 'cboTopic' 'Name') -eq 'cboTopic') { Set-Box 'page' 'cboTopic' $q.Topic } else { Select-Pick 'page' 'txtTopic' $q.Topic }
+    Set-Box 'page' 'cboTopic' $q.Topic
     if ((Get-Shown 'page' 'segType_val') -ne $q.Type) {
         Push-Switch 'page' ('segType_b' + @{ mc = 0; tf = 1; sa = 2 }[$q.Type]) { (Get-Shown 'page' 'segType_val') -eq $q.Type }
     }
