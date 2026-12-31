@@ -149,6 +149,11 @@ function Send-Text([string]$like, [string]$text) {
     Push-Button 'dlgInput' 'btnOK'
     Wait-That { (Read-App 'WalkPrompt') -notlike $like } 'and takes the answer'
 }
+# Every text on the form fits where it is and lies over no other (measured by modWalk).
+function Test-Fit([string]$where, [string]$what) {
+    $bad = Read-App 'WalkFit' @($where)
+    Test-That (-not $bad) "every text on $what fits$bad"
+}
 function Wait-Closed([string]$form, [int]$seconds = 45) { Wait-That { -not (Test-Open $form) } "$form closes" $seconds }
 
 function Save-Screen([string]$name) {

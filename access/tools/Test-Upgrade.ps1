@@ -18,7 +18,7 @@
 #      backup beside it. No question, citation, exam or person changed, and the help reads as
 #      this build's.
 #   4. The owner makes the Reference library: every reference moves into it, and every
-#      citation stays. Every page opens.
+#      citation stays. Every page opens, and every text on it fits.
 #   5. The older release opens again: it says it is out of date and closes.
 #   6. The locked .accde, the file users get, opens on it.
 # The Access windows are this script's own. modWalk.bas is loaded into the copies, never into
@@ -228,6 +228,7 @@ try {
     $todo = Get-Shown 'page' 'alShort_msg' 'Caption'
     Test-That ($todo -like '*Reference library: not made yet*') "the Dashboard says the Reference library is still to be made ($todo)"
     Save-Screen 'dashboard'
+    Test-Fit 'page' 'the Dashboard'
 
     Write-Step 'the references, before there is a library'
     Open-Page 'questions' 'pgQuestions'
@@ -236,6 +237,7 @@ try {
     $n = [int]$acc.Run('BankRefsCount')
     Test-That ($n -eq $refs) "the References tab still lists all $refs ($n)"
     Save-Screen 'references-no-library'
+    Test-Fit 'page' 'the References tab'
 
     Write-Step 'the owner makes the Reference library'
     Push-Button 'shell' 'nb_reflib'
@@ -249,10 +251,12 @@ try {
     Test-SameFacts @(Get-Facts) 'and no citation changed'
     Start-Sleep -Seconds 1
     Save-Screen 'references-in-library'
+    Test-Fit 'page' 'the References tab with a library'
     Push-Button 'shell' 'nb_reflib'
     Wait-That { Test-Open 'dlgReferences' } 'the library opens again' 60
     Start-Sleep -Seconds 1
     Save-Screen 'library'
+    Test-Fit 'dlgReferences' 'the Reference library'
     Push-Button 'dlgReferences' 'btnClose'
     Wait-Closed 'dlgReferences'
 
@@ -264,10 +268,12 @@ try {
         Open-Page $p[0] $p[1]
         Test-That (-not (Read-App 'WalkMessage')) 'and says nothing is wrong'
         Save-Screen "page-$($p[0])"
+        Test-Fit 'page' $p[1]
     }
     Push-Until 'page' 'btnFiles' { (Read-App 'WalkPage') -eq 'pgDataFiles' }
     Wait-That { (Read-App 'WalkPage') -eq 'pgDataFiles' } 'Data files opens'
     Save-Screen 'page-datafiles'
+    Test-Fit 'page' 'Data files'
     $n = (Get-Count 'error_log') - $errs - $tries
     Test-That ($n -eq 0) "nothing went into the error log since ($n)"
     Close-Copy 'new'
