@@ -3,7 +3,8 @@ Option Explicit
 
 ' Exam Generator (Access edition) - start-up and sign-in (build phase 2).
 '
-' frmMain's Form_Load runs AppStartUp under the splash:
+' frmMain's Form_Load runs AppStartUp under the splash (through AppStart and
+' modDataFiles.DataFilesStart):
 '   1. the shared data file: KitEnsureBackend finds it next to the front end or
 '      asks for it when it has moved;
 '   2. its version (tblSettings SchemaVersion) against DATA_VERSION, so an old
@@ -28,6 +29,10 @@ Option Explicit
 ' signing in reopens frmMain, whose AppStartUp skips step 3 and reads the
 ' new person's roles.
 '
+' The Data files page (modDataFiles) links this copy to other files and has
+' the app start again on them the same way (AppRestart). A start-up that then
+' fails goes back to the files used before (modDataFiles.DataFilesStart).
+'
 ' The first Personnel admin to open a new data file (tblPeople still empty)
 ' becomes its Exam Generator admin, so it can be set up from the app. That
 ' happens once: tblSettings AdminBootstrapped records it, and a data file
@@ -48,7 +53,7 @@ Option Explicit
 ' the plain reason, not as a fault.
 '
 ' Owner: start-up and sign-in (build phase 2). Depends on: modAdmin,
-' modErrors, modGlobals; the kit's modKitBackend, modKitHelp, modKitLocks,
+' modDataFiles, modErrors, modGlobals, modQuestions; the kit's modKitBackend, modKitHelp, modKitLocks,
 ' modKitShell, modKitUI, modKitUtil, modPersonnel, modPersonnelUI.
 
 Public Const DATA_VERSION As Long = 5            ' the tblSettings SchemaVersion this copy reads
@@ -62,13 +67,14 @@ Private Const PROBE_TABLE As String = "tblSettings"
 ' kept in tblSettings so the admin is told at each start until fixed by hand.
 Private Const SET_UPGRADE_SKIPPED As String = "UpgradeSkipped"
 Private m_skipped As String                     ' the checks this run of UpgradeData left out
+Private m_askSignIn As Boolean   ' signing in again shows the sign-in screen (AppNoteSignIn)
 Private m_skipShown As Boolean   ' TellAdminSkipped has shown its notice in this session
 
 ' Whether the signed-in person may open a page, from the roles read at
 ' sign-in (TempVars): admin pages for the admin, the rest by role. It only
 ' decides what the sidebar shows and where Ctrl+K may go; every write checks
 ' the right again in the data file.
-'   key   a sidebar key, or settings or qedit (keys only PageForm knows)
+'   key   a sidebar key, or settings, datafiles or qedit (keys only PageForm knows)
 '         (qedit: anyone, since anyone may write a question in any topic; a
 '         question opens read only unless they may change it:
 '         QuestionWriteProblem)
@@ -77,7 +83,7 @@ Private m_skipShown As Boolean   ' TellAdminSkipped has shown its notice in this
 Public Function PageAllowed(ByVal key As String) As Boolean
     If Not DataLinked() Then PageAllowed = True: Exit Function
     Select Case key
-        Case "dash", "exams", "questions", "stats", "settings": PageAllowed = True
+        Case "dash", "exams", "questions", "stats", "settings", "datafiles": PageAllowed = True
         Case "review": PageAllowed = HasRole("SME")
         Case "qedit": PageAllowed = True
         Case "approvals": PageAllowed = HasRole("SME") Or HasRole("DH") Or HasRole("XO") Or HasRole("SM")  ' SMEs review their topics' questions
@@ -85,17 +91,67 @@ Public Function PageAllowed(ByVal key As String) As Boolean
     End Select
 End Function
 
-' Start-up, run by frmMain.Form_Load under the splash: the data file and its
+' The start-up (AppStartUp) for frmMain, which runs it through DataFilesStart
+' (modDataFiles).
+' Returns True when the app may open.
+' Errors: none (shown and logged by HandleError, then False).
+Public Function AppStart() As Boolean
+    On Error GoTo Fail
+    AppStart = AppStartUp()
+    Exit Function
+Fail:
+    HandleError "modSignIn.AppStart", "start up"
+End Function
+
+' The files behind the app are about to change (modDataFiles): note whether
+' the person signed in is this Windows account's own. If they have to sign in
+' again after it, the owner is signed in by Windows as when the app opens;
+' anyone else gets the sign-in screen, not the owner's session (unless the
+' new Personnel file has to be set up first), and no screen either when they
+' could choose the owner's first password there (AppStartUp).
+' Errors: none (the sign-in screen, when the Personnel file can't be read).
+Public Sub AppNoteSignIn()
+    m_askSignIn = True
+    On Error Resume Next
+    m_askSignIn = Not SignedInByWindows()
+End Sub
+
+' True when the signed-in person is this Windows account's own.
+' Errors: the engine's.
+Public Function SignedInByWindows() As Boolean
+    SignedInByWindows = (SignedInPersonID() = PersonnelWindowsPersonId())
+End Function
+
+' The files behind the app have just changed (modDataFiles): drop what this
+' session remembers of the old ones and open the main window again on page
+' pg, whose start-up checks the data file, reads the person's roles and
+' brings the help up to date, as when the app opens.
+'   signOut   the Personnel file changed too, so sign in again from it
+' Errors: Access's.
+' Side effects: clears the roles, the pages' hand-off TempVars and, with
+'   signOut, the session.
+Public Sub AppRestart(ByVal pg As String, ByVal signOut As Boolean)
+    ClearRoles
+    DropHandOffs
+    ForgetStatuses
+    m_skipShown = False
+    ForgetUnlinked
+    If signOut Then PersonnelSignOut
+    If IsFormOpen("dlgToast") Then DoCmd.Close acForm, "dlgToast", acSaveNo
+    If IsFormOpen("frmMain") Then Forms("frmMain").Reopen pg
+End Sub
+
+' Start-up, run by AppStart under the splash: the data file and its
 ' version, sign-in, the person's roles, the help and the Reference library
 ' (see the top of the module).
 ' Returns True when the app may open, False when it should close (the user
 ' cancelled, or can't use it and was told why).
-' Errors: the kit's and the engine's pass up to frmMain's handler.
+' Errors: the kit's and the engine's pass up to AppStart.
 ' Side effects: may relink the data file (KitEnsureBackend), sign the user in
 '   (TempVars), make the first admin of a new data file (LoadRoles) and
 '   update the help table (KitHelpSync).
 Public Function AppStartUp() As Boolean
-    Dim problem As String
+    Dim problem As String, askNow As Boolean
     If Not DataLinked() Then AppStartUp = True: Exit Function
     If Not TableExists(PROBE_TABLE) Then
         KitMsgBox "This copy of " & APP_NAME & " has lost its link to the data file, so it can't open. " & _
@@ -110,7 +166,17 @@ Public Function AppStartUp() As Boolean
         Exit Function
     End If
     If SignedInPersonID() = 0 Then          ' a palette switch reopens the shell already signed in
-        If Not KitPersonnelStart(PROBE_TABLE, APP_CODE) Then Exit Function
+        If m_askSignIn Then askNow = (PersonnelStatus(PROBE_TABLE) = PERSONNEL_READY)
+        If askNow Then
+            If OwnerNeedsPassword() > 0 Then
+                HideShellPages
+                KitMsgBox OwnerPasswordText(), vbExclamation, APP_NAME
+                Exit Function
+            End If
+            If Not KitPersonnelSignOut(APP_CODE) Then Exit Function
+        ElseIf Not KitPersonnelStart(PROBE_TABLE, APP_CODE) Then
+            Exit Function
+        End If
     End If
     SplashStatus "Loading your roles" & ChrW(8230)
     problem = LoadRoles()
@@ -176,12 +242,15 @@ Fail:
     LogError "modSignIn.HideShellPages"
 End Sub
 
-' Hide the sidebar pages the signed-in person can't use (PageAllowed).
+' Show the sidebar pages the signed-in person can use and hide the rest
+' (PageAllowed). Pages everyone has are listed too: a start-up that failed
+' and went on with other files (DataFilesStart) has hidden every page
+' (HideShellPages).
 '   frm   the shell, frmMain
 ' Errors: the kit's (ShellShowItem).
 Public Sub ShowPagesForRoles(frm As Form)
     Dim k As Variant
-    For Each k In Array("review", "approvals", "topics", "templates", "people", "rules", "helptopics", "logs")
+    For Each k In Array("dash", "review", "approvals", "exams", "questions", "stats", "topics", "templates", "people", "rules", "helptopics", "logs")
         ShellShowItem frm, CStr(k), PageAllowed(CStr(k))
     Next
 End Sub
@@ -197,7 +266,6 @@ End Sub
 '   new person's roles (AppStartUp); a person without a role is told why and
 '   the app closes, as at start-up.
 Public Function AppSignOut()
-    Dim v As Variant
     On Error GoTo Err_Handler
     If Not DataLinked() Then Exit Function
     If IsFormOpen("frmMain") Then
@@ -205,13 +273,7 @@ Public Function AppSignOut()
     End If
     If Not OwnerPasswordReady() Then Exit Function
     ClearRoles
-    ' The pages' hand-offs name the last person's items: drop them.
-    On Error Resume Next                    ' one that was never set
-    For Each v In Array("BankQuestionID", "EditQuestionID", "EditMode", "ExamsExamID", _
-            "ApprovalsExamID", "ApprovalsQuestionID", "ReviewTaskID")
-        TempVars.Remove v
-    Next
-    On Error GoTo Err_Handler
+    DropHandOffs
     If Not KitPersonnelSignOut(APP_CODE) Then
         DoCmd.Quit acQuitSaveNone
         Exit Function
@@ -225,22 +287,44 @@ Err_Handler:
     HandleError "modSignIn.AppSignOut"
 End Function
 
-' The sign-in screen lets whoever runs this Windows account choose its
-' owner's first app password (the kit's PersonnelCanSetFirstPassword), which
-' after Sign out could be someone else using the owner's session. True when
-' that can't happen: no person has this Windows account, theirs has an app
-' password already, or the owner is the one signing out and chooses one now.
+' The pages' hand-offs name the last person's (or data file's) items: drop them.
+Private Sub DropHandOffs()
+    Dim v As Variant
+    On Error Resume Next                    ' one that was never set
+    For Each v In Array("BankQuestionID", "EditQuestionID", "EditMode", "ExamsExamID", _
+            "ApprovalsExamID", "ApprovalsQuestionID", "ReviewTaskID")
+        TempVars.Remove v
+    Next
+End Sub
+
+' The person_id of this Windows account's owner when they have no app password
+' yet, else 0. The sign-in screen lets whoever runs this Windows account
+' choose it (the kit's PersonnelCanSetFirstPassword), so it may only be shown
+' to someone else when this is 0.
+' Errors: the engine's and the kit's.
+Private Function OwnerNeedsPassword() As Long
+    Dim owner As Long
+    owner = PersonnelWindowsPersonId()
+    If owner = 0 Then Exit Function
+    If PersonnelCanSetFirstPassword(Nz(DLookup("username", PERSON_TABLE, "person_id=" & owner), "")) Then OwnerNeedsPassword = owner
+End Function
+
+' What someone who signed in with a password is told when the files change to
+' a Personnel file where OwnerNeedsPassword.
+Public Function OwnerPasswordText() As String
+    OwnerPasswordText = "You can't sign in with your password there yet: the owner of this Windows account has no app password in " & _
+        "its Personnel file, so whoever is at this computer could choose one for them. Ask the owner or a Personnel admin to set one."
+End Function
+
+' Before Sign out shows the sign-in screen to whoever comes next: True when
+' they can't choose this Windows account's owner's first app password there
+' (OwnerNeedsPassword), or the owner is the one signing out and chooses one now.
 ' False, having said why, otherwise.
 ' Errors: the engine's and the kit's.
 Private Function OwnerPasswordReady() As Boolean
-    Dim owner As Long, user As String, p1 As Variant, p2 As Variant, problem As String
-    owner = PersonnelWindowsPersonId()
+    Dim owner As Long, p1 As Variant, p2 As Variant, problem As String
+    owner = OwnerNeedsPassword()
     If owner = 0 Then OwnerPasswordReady = True: Exit Function
-    user = Nz(DLookup("username", PERSON_TABLE, "person_id=" & owner), "")
-    If Not PersonnelCanSetFirstPassword(user) Then
-        OwnerPasswordReady = True
-        Exit Function
-    End If
     If owner <> SignedInPersonID() Then
         KitMsgBox "Sign out isn't available on this Windows account yet: its owner has no app password, so the next " & _
             "person could choose one for them. Ask the owner or a Personnel admin to set one.", vbExclamation, "Sign out"

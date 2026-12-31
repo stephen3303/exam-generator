@@ -109,6 +109,12 @@ Fail:
     LogError "modRefLibrary.TellAdminUnlinked"
 End Sub
 
+' The files behind the app have changed (modSignIn.AppRestart): tell the
+' admin again.
+Public Sub ForgetUnlinked()
+    m_unlinkedShown = False
+End Sub
+
 ' The sidebar's Reference library (and the References tab's link): the
 ' kit's library window, which a Personnel admin is offered to set up when it
 ' isn't there yet. Whatever changed in it then shows on the page behind it.

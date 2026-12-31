@@ -5,10 +5,11 @@ Option Explicit
 ' Its events go to the kit's modKitShell, which swaps pages from the timer
 ' (QueueNav), never while one of their own events is running. The splash
 ' opens it and stays over it while Form_Load finds the data file, signs the
-' user in and reads their roles (AppStartUp, modSignIn); a user who can't
-' use the app is told why and it closes.
+' user in and reads their roles (AppStartUp in modSignIn, run by
+' modDataFiles.DataFilesStart); a user who can't use the app is told why and
+' it closes.
 '
-' Owner: the shell (build phase 1). Depends on: modErrors, modSignIn; the
+' Owner: the shell (build phase 1). Depends on: modDataFiles, modErrors, modSignIn; the
 ' kit's modKitShell, modKitUI.
 
 Private Sub Form_Load()
@@ -16,7 +17,7 @@ Private Sub Form_Load()
     On Error GoTo Err_Handler
     DoCmd.Maximize
     stage = "start up"
-    If Not AppStartUp() Then
+    If Not DataFilesStart() Then
         DoCmd.Quit acQuitSaveNone
         Exit Sub
     End If
@@ -74,12 +75,13 @@ Err_Handler:
 End Function
 
 ' The form for a page no sidebar item opens (the shell's PageForm hook):
-' My settings (a bottom link) and the question editor (opened from the
-' question bank).
+' My settings (a bottom link), its Data files page, and the question editor
+' (opened from the question bank).
 Public Function PageForm(ByVal key As String) As String
     On Error GoTo Err_Handler
     Select Case key
         Case "settings": PageForm = "pgMySettings"
+        Case "datafiles": PageForm = "pgDataFiles"
         Case "qedit": PageForm = "pgQuestionEdit"
     End Select
     Exit Function
