@@ -14,8 +14,8 @@
 #   1. The older release opens the data file and stays on its References tab.
 #   2. This build opens it too: the older copy is in the way, so it says to close the others
 #      and closes, and the data file is as it was.
-#   3. The older copy is closed and this build opens again: the data file is updated, with a
-#      backup beside it. No question, citation, exam or person changed, and the help reads as
+#   3. The older copy saves something more and is closed, and this build opens again: the data
+#      file is updated, with a backup from each try beside it. No question, citation, exam or person changed, and the help reads as
 #      this build's.
 #   4. The owner makes the Reference library: every reference moves into it, and every
 #      citation stays. Every page opens, and every text on it fits.
@@ -199,6 +199,14 @@ try {
     Test-That ($v -eq $OLD_VERSION) "the data file stays at version $OLD_VERSION ($v)"
     Test-SameFacts @(Get-Facts) 'and nothing in it changed'
     Open-Page 'exams' 'pgExams'             # the older release still works
+    # Something saved after the try that was refused: the backup made by the next one has it.
+    $acc.CurrentDb().Execute("INSERT INTO tblSettings (SettingKey, SettingValue) VALUES ('UpgradeTestMark', 'saved later')", 128)     # dbFailOnError
+    # Help as release 1.0.0 wrote it: a data file that release made still has it, and the
+    # release after it changed these topics without putting them in.
+    $acc.CurrentDb().Execute("UPDATE help_topic SET body='Older text' WHERE updated_by='help.txt' AND " +
+        "topic_key IN ('approvals', 'approvals.reject', 'exams', 'topics', 'people')", 128)
+    $n = Get-Count 'help_topic' "body='Older text'"
+    Test-That ($n -eq 5) "five help topics have older text ($n)"
     $tries = (Get-Count 'error_log') - $errs
     Test-That ($tries -le 1) "the error log has a row for the update that couldn't be made, at most ($tries)"
     Close-Copy 'older'
@@ -212,12 +220,19 @@ try {
     Test-That ($where -eq $people) "and to the site's Personnel file ($where)"
     $v = Get-DataVersion
     Test-That ($v -gt $OLD_VERSION) "the data version is now $v"
-    Test-That (Test-Path -LiteralPath $bak) 'the backup of the older data file is beside it'
-    $db = $acc.DBEngine.OpenDatabase($bak, $false, $true)
-    $rs = $db.OpenRecordset("SELECT SettingValue FROM tblSettings WHERE SettingKey='SchemaVersion'", 4)
-    $v = [string]$rs.Fields.Item(0).Value
-    $rs.Close(); $db.Close(); $rs = $null; $db = $null
-    Test-That ($v -eq "$OLD_VERSION") "at version $OLD_VERSION ($v)"
+    $later = @(Get-ChildItem -LiteralPath (Split-Path -Parent $be) -File | Where-Object { $_.Name -like "ExamGen_BE.accdb.v$OLD_VERSION.*-*.bak" })
+    Test-That ($later.Count -eq 1) "the second try made one backup of its own ($($later.Count))"
+    foreach ($b in @($bak, 0, 'the backup from the try that was refused'), @($later[0].FullName, 1, 'the one from this try, with what was saved in between')) {
+        Test-That (Test-Path -LiteralPath $b[0]) "$($b[2]) is beside it"
+        $db = $acc.DBEngine.OpenDatabase($b[0], $false, $true)
+        $rs = $db.OpenRecordset("SELECT SettingValue FROM tblSettings WHERE SettingKey='SchemaVersion'", 4)
+        $v = [string]$rs.Fields.Item(0).Value
+        $rs.Close()
+        $rs = $db.OpenRecordset("SELECT Count(*) FROM tblSettings WHERE SettingKey='UpgradeTestMark'", 4)
+        $n = [int]$rs.Fields.Item(0).Value
+        $rs.Close(); $db.Close(); $rs = $null; $db = $null
+        Test-That ($v -eq "$OLD_VERSION" -and $n -eq $b[1]) "and is at version $OLD_VERSION ($v, $n)"
+    }
     Test-That ((Get-Count 'tblSettings' "SettingKey='UpgradeSkipped'") -eq 0) 'no check was left out'
     Test-SameFacts @(Get-Facts) 'no question, citation, exam or person changed'
     $old = $acc.CurrentDb().OpenRecordset('SELECT b.topic_key FROM zz_help_build AS b LEFT JOIN help_topic AS h ON b.topic_key=h.topic_key ' +
