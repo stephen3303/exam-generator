@@ -322,6 +322,6 @@ foreach ($c in $script:copies) {
     if (-not $c.Watch.Killed) { Stop-Process -Id $c.Watch.Pid -Force -ErrorAction SilentlyContinue; $c.Watch.Killed = $true }
     foreach ($d in @(Stop-AccessWatch $c.Watch $c.Acc)) { if ($d) { Write-Host "FAIL  Access showed: $d ($($c.Name))" } }
 }
-if ($script:fails -gt 0) { Write-Host 'Upgrade: FAIL'; exit 1 }
+if ($script:fails -gt 0) { Write-Failed; Write-Host 'Upgrade: FAIL'; exit 1 }
 Write-Host 'Upgrade: PASS'
 exit 0

@@ -277,8 +277,11 @@ End Function
 
 Private Function FitForm(frm As Form) As String
     Dim c As Control, s As String, n As Long, room As Long, w As Long, lineH As Long
-    Dim at() As Variant, k As Long, i As Long, j As Long
+    Dim at() As Variant, k As Long, i As Long, j As Long, moreW As Long, moreH As Long
     ReDim at(0 To frm.Controls.Count)
+    ' An anchored control's place and size read as designed: how much larger than that the form is now.
+    moreW = frm.InsideWidth - frm.Width: If moreW < 0 Then moreW = 0
+    moreH = frm.InsideHeight - frm.Section(acDetail).Height: If moreH < 0 Then moreH = 0
     For Each c In frm.Controls
         If IsShown(c) Then
             If c.ControlType = acSubform Then
@@ -288,15 +291,16 @@ Private Function FitForm(frm As Form) As String
             Else
                 s = ShownText(c)
                 If Len(s) > 0 Then
-                    w = c.Width - 30 - Margins(c)
+                    w = c.Width - 30 - Margins(c) + IIf(c.HorizontalAnchor = acHorizontalAnchorBoth, moreW, 0)
                     lineH = CLng(c.FontSize * 26.6)             ' Segoe UI's line, 1.33 of its size, in twips
                     n = LinesOf(s, c.FontSize, c.FontWeight, w)
-                    room = Int((c.Height + 45) / lineH)
+                    room = Int((c.Height + IIf(c.VerticalAnchor = acVerticalAnchorBoth, moreH, 0) + 45) / lineH)
                     If room < 1 Then room = 1
                     If n > room Then FitForm = FitForm & vbCrLf & frm.name & "." & c.name & " shows " & room & " of " & n & _
                         IIf(n = 1, " line: ", " lines: ") & Left$(s, 80)
                     If c.ControlType = acLabel And n = 1 Then
-                        at(k) = Array(c.name, s, TextLeft(c, s, w), c.Top, MeasureText(s, c.FontSize, c.FontWeight), lineH, c.Section)
+                        at(k) = Array(c.name, s, TextLeft(c, s, w) + IIf(c.HorizontalAnchor = acHorizontalAnchorRight, moreW, 0), _
+                            c.Top + IIf(c.VerticalAnchor = acVerticalAnchorBottom, moreH, 0), MeasureText(s, c.FontSize, c.FontWeight), lineH, c.Section)
                         k = k + 1
                     End If
                 End If

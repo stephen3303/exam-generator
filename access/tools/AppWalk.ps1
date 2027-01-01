@@ -9,12 +9,17 @@
 # and reads $script:fails, how many checks have failed. $script:at says where it is.
 
 $script:fails = 0
+$script:failed = @()
 $script:shots = 0
 $script:at = ''
 $script:how = 0                 # how buttons are pressed (modWalk.m_how): in windows of the app
 $script:pageHow = 0             # and on pages
 function Test-That([bool]$ok, [string]$what) {
-    if ($ok) { Write-Host "ok    $what" } else { Write-Host "FAIL  $what"; $script:fails++ }
+    if ($ok) { Write-Host "ok    $what" } else { Write-Host "FAIL  $what"; $script:fails++; $script:failed += "FAIL  $what" }
+}
+# Say every failed check again at the end: only a run's last lines are easy to see.
+function Write-Failed {
+    if ($script:failed.Count) { Write-Host "What failed, again ($($script:failed.Count)):"; $script:failed | ForEach-Object { Write-Host $_ } }
 }
 function Write-Step([string]$what) { $script:at = $what; Write-Host "-- $what" }
 

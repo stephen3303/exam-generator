@@ -486,6 +486,6 @@ if ($watch -and $script:fails -gt 0 -and -not $watch.Killed) {
 if ($watch) { $dialogs = @(Stop-AccessWatch $watch $acc) }
 elseif ($acc) { try { $acc.Quit() } catch { } }
 if ($dialogs) { $dialogs | ForEach-Object { Write-Host "FAIL  Access showed: $_" } }
-if ($dialogs -or $script:fails -gt 0) { Write-Host 'Empty start: FAIL'; exit 1 }
+if ($dialogs -or $script:fails -gt 0) { Write-Failed; Write-Host 'Empty start: FAIL'; exit 1 }
 Write-Host 'Empty start: PASS'
 exit 0
