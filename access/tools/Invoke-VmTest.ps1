@@ -18,7 +18,9 @@
 #              file taken through the app's pages from nothing to an approved exam
 #              (tools\Test-EmptyStart.ps1)
 #   release    builds the locked .accde users get (build.ps1 -Release), which
-#              also checks the release lock settings stick
+#              also checks the release lock settings stick, then has this build open
+#              a data file the last release made and used, as at a site that updates
+#              (tools\Test-Upgrade.ps1; it takes that release from this clone's history)
 #
 # It writes only under -Out (the data file, the Personnel file and Reference
 # library the seed makes beside it, the Word documents, the front end, the logs),
@@ -41,7 +43,7 @@ $Out = (Resolve-Path -LiteralPath $Out).Path
 # A retest of the same commit reuses the folder: start from nothing, or the new
 # data file would refuse to be made over the old one. A file still locked stops
 # the test here, which is right.
-foreach ($d in 'data', 'Personnel', 'fe', 'refcheck', 'datafiles', 'empty') {
+foreach ($d in 'data', 'Personnel', 'fe', 'refcheck', 'datafiles', 'empty', 'ship', 'upgrade') {
     $p = Join-Path $Out $d
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
 }
@@ -77,9 +79,20 @@ switch ($Name) {
         Expect $l 'Built:' 'the build did not finish'
     }
     'release' {
-        $l = Invoke-Step 'build-release' 'build.ps1' @('-OutDir', (Join-Path $Out 'fe'), '-Release')
+        # On a new data file, as a release is built.
+        $be = Join-Path $Out 'ship\ExamGen_BE.accdb'
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $be) | Out-Null
+        $l = Invoke-Step 'new-backend' 'backend\new-backend.ps1' @('-Path', $be)
+        Expect $l 'Created:' 'the data file was not made'
+        $l = Invoke-Step 'build-release' 'build.ps1' @('-OutDir', (Join-Path $Out 'fe'), '-BackEnd', $be, '-Release')
         Expect $l 'Built:' 'the build did not finish'
         if (-not (Test-Path (Join-Path $Out 'fe\ExamGenerator.accde'))) { Write-Host 'FAIL: no ExamGenerator.accde was made'; exit 1 }
+        # A site's copies can't reach the data file the release was built on, so it goes.
+        Remove-Item -LiteralPath (Join-Path $Out 'ship') -Recurse -Force
+        # Pictures are left in <Out>\upgrade\screens.
+        New-Item -ItemType Directory -Force -Path (Join-Path $Out 'upgrade') | Out-Null
+        $l = Invoke-Step 'upgrade' 'tools\Test-Upgrade.ps1' @('-FrontEnd', (Join-Path $Out 'fe'), '-Work', (Join-Path $Out 'upgrade'))
+        Expect $l 'Upgrade: PASS' 'the last release''s data file did not upgrade cleanly'
     }
     default {
         # seed and seed-docs. The Personnel file is made in <Out>\Personnel, beside

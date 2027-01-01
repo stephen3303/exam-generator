@@ -2,9 +2,9 @@ Option Compare Database
 Option Explicit
 
 ' ---------------------------------------------------------------------------
-' modWalk: the hands and eyes of tools\Test-EmptyStart.ps1 inside the app.
-' The script loads it into its own copy of the front end only; it is never
-' part of the app. It uses the app's own pages as a person does: it presses
+' modWalk: the hands and eyes of tools\Test-EmptyStart.ps1 and Test-Upgrade.ps1
+' inside the app (through AppWalk.ps1). They load it into their own copies of
+' the front end only; it is never part of the app. It uses the app's own pages as a person does: it presses
 ' their buttons, types in their boxes and picks from their lists, so the
 ' pages' own code runs. What a person couldn't use (a hidden or greyed
 ' button, a locked box) is refused here too.
@@ -260,6 +260,118 @@ End Function
 Public Function WalkToast() As String
     On Error Resume Next
     If IsFormOpen("dlgToast") Then WalkToast = Forms("dlgToast").Controls("lblMsg").Caption
+End Function
+
+' The texts shown on a form that don't fit their labels, buttons and read-only
+' boxes, one a line, and the labels whose texts lie over each other; "" when
+' there are none. Measured (MeasureText), not seen, so it allows a pixel or two.
+' Forms inside it are looked at too, but not tables (their columns have their own
+' rules), nor boxes that scroll.
+Public Function WalkFit(ByVal where As String) As String
+    On Error GoTo Fail
+    WalkFit = FitForm(FormAt(where))
+    Exit Function
+Fail:
+    WalkFit = Problem("measure " & where)
+End Function
+
+Private Function FitForm(frm As Form) As String
+    Dim c As Control, s As String, n As Long, room As Long, w As Long, lineH As Long
+    Dim at() As Variant, k As Long, i As Long, j As Long, moreW As Long, moreH As Long
+    ReDim at(0 To frm.Controls.Count)
+    ' An anchored control's place and size read as designed: how much larger than that the form is now.
+    moreW = frm.InsideWidth - frm.Width: If moreW < 0 Then moreW = 0
+    moreH = frm.InsideHeight - frm.Section(acDetail).Height: If moreH < 0 Then moreH = 0
+    For Each c In frm.Controls
+        If IsShown(c) Then
+            If c.ControlType = acSubform Then
+                If Len(c.SourceObject) > 0 Then
+                    If c.Form.DefaultView = 0 Then FitForm = FitForm & FitForm(c.Form)
+                End If
+            Else
+                s = ShownText(c)
+                If Len(s) > 0 Then
+                    w = c.Width - 30 - Margins(c) + IIf(c.HorizontalAnchor = acHorizontalAnchorBoth, moreW, 0)
+                    lineH = CLng(c.FontSize * 26.6)             ' Segoe UI's line, 1.33 of its size, in twips
+                    n = LinesOf(s, c.FontSize, c.FontWeight, w)
+                    room = Int((c.Height + IIf(c.VerticalAnchor = acVerticalAnchorBoth, moreH, 0) + 45) / lineH)
+                    If room < 1 Then room = 1
+                    If n > room Then FitForm = FitForm & vbCrLf & frm.name & "." & c.name & " shows " & room & " of " & n & _
+                        IIf(n = 1, " line: ", " lines: ") & Left$(s, 80)
+                    If c.ControlType = acLabel And n = 1 Then
+                        at(k) = Array(c.name, s, TextLeft(c, s, w) + IIf(c.HorizontalAnchor = acHorizontalAnchorRight, moreW, 0), _
+                            c.Top + IIf(c.VerticalAnchor = acVerticalAnchorBottom, moreH, 0), MeasureText(s, c.FontSize, c.FontWeight), lineH, c.Section)
+                        k = k + 1
+                    End If
+                End If
+            End If
+        End If
+    Next
+    For i = 0 To k - 2
+        For j = i + 1 To k - 1
+            If at(i)(1) <> at(j)(1) And at(i)(6) = at(j)(6) Then
+                If at(i)(2) + at(i)(4) > at(j)(2) + 45 And at(j)(2) + at(j)(4) > at(i)(2) + 45 And _
+                   at(i)(3) + at(i)(5) > at(j)(3) + 75 And at(j)(3) + at(j)(5) > at(i)(3) + 75 Then
+                    FitForm = FitForm & vbCrLf & frm.name & "." & at(i)(0) & " and " & at(j)(0) & " overlap: " & Left$(at(i)(1), 40) & " / " & Left$(at(j)(1), 40)
+                End If
+            End If
+        Next
+    Next
+End Function
+
+' Whether a person sees control c: visible, and on the page of its tab control that is open.
+Private Function IsShown(c As Control) As Boolean
+    On Error Resume Next
+    IsShown = c.Visible
+    If TypeName(c.Parent) = "Page" Then IsShown = IsShown And (c.Parent.PageIndex = c.Parent.Parent.Value)
+End Function
+
+' The text control c shows, "" for one that isn't measured: an icon, a box
+' that scrolls or can be typed in, a picture.
+Private Function ShownText(c As Control) As String
+    On Error Resume Next
+    Select Case c.ControlType
+        Case acLabel, acCommandButton, acToggleButton
+            ShownText = Replace(Replace(Replace(c.Caption, "&&", ChrW(1)), "&", ""), ChrW(1), "&")
+        Case acTextBox
+            If c.Locked And c.ScrollBars = 0 Then ShownText = Nz(c.Value, "")
+    End Select
+    If Not c.FontName Like "Segoe UI*" Or c.FontName Like "*Symbol*" Then ShownText = ""
+    ShownText = Trim$(ShownText)
+End Function
+
+Private Function Margins(c As Control) As Long
+    On Error Resume Next
+    Margins = c.LeftMargin
+    Margins = Margins + c.RightMargin
+End Function
+
+' Where text s of one line starts in label c (TextAlign: 2 center, 3 right).
+Private Function TextLeft(c As Control, ByVal s As String, ByVal w As Long) As Long
+    Dim spare As Long
+    spare = w - MeasureText(s, c.FontSize, c.FontWeight)
+    TextLeft = c.Left
+    If c.TextAlign = 2 Then TextLeft = c.Left + spare \ 2
+    If c.TextAlign = 3 Then TextLeft = c.Left + spare
+End Function
+
+' How many lines text s takes in width w, wrapped after its words.
+Private Function LinesOf(ByVal s As String, ByVal size As Long, ByVal weight As Long, ByVal w As Long) As Long
+    Dim para As Variant, word As Variant, ln As String, t As String
+    For Each para In Split(Replace(s, vbCrLf, vbLf), vbLf)
+        LinesOf = LinesOf + 1
+        ln = ""
+        For Each word In Split(para, " ")
+            t = ln & IIf(Len(ln) > 0, " ", "") & word
+            If Len(ln) > 0 And MeasureText(t, size, weight) > w + 30 Then
+                LinesOf = LinesOf + 1
+                ln = word
+            Else
+                ln = t
+            End If
+        Next
+        If InStr(para, " ") = 0 And MeasureText(CStr(para), size, weight) > w + 30 Then LinesOf = LinesOf + 1      ' one long word is cut
+    Next
 End Function
 
 ' For a failure: the open windows, and what went wrong in the last press.

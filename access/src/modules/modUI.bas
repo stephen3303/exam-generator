@@ -19,7 +19,7 @@ Option Explicit
 '
 ' At the end, the helpers every page shares: GridSelect (select a table's
 ' row by id), OpenArgText and OpenArgLong (a dialog's OpenArgs), and
-' ClipText (a name cut short for a one-line alert).
+' ClipText and ClipWords (text cut short for an alert).
 '
 ' Owner: the app core (build phase 1). Depends on: modErrors, modGlobals;
 ' the kit's modDarkMode.
@@ -138,4 +138,16 @@ End Function
 ' long name can't push an alert's line past what it shows.
 Public Function ClipText(ByVal s As String, ByVal n As Long) As String
     If Len(s) <= n Or n < 2 Then ClipText = s Else ClipText = RTrim$(Left$(s, n - 1)) & ChrW(8230)
+End Function
+
+' Text s cut to at most n characters after a whole word, with no mark of the
+' cut (the caller adds what follows it). A word too long to leave out whole
+' (over half of n) is cut where n falls.
+Public Function ClipWords(ByVal s As String, ByVal n As Long) As String
+    Dim p As Long
+    If Len(s) <= n Then ClipWords = s: Exit Function
+    If n < 1 Then Exit Function
+    p = InStrRev(Left$(s, n + 1), " ")      ' n + 1: a word that ends right at n stays
+    If p <= n \ 2 Then p = n + 1
+    ClipWords = RTrim$(Left$(s, p - 1))
 End Function

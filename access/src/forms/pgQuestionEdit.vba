@@ -880,7 +880,7 @@ Private Function CommitTyping() As Boolean
     If Not typing Then Exit Function
     If c.Locked Then Exit Function
     If ct = acTextBox Then
-        If t = Nz(c.Value, "") Then Exit Function
+        If StrComp(t, Nz(c.Value, ""), vbBinaryCompare) = 0 Then Exit Function      ' capitals count (Snapshot)
         c.Value = IIf(Len(t) = 0, Null, t)
     ElseIf Len(t) = 0 Then
         If IsNull(c.Value) Then Exit Function
@@ -960,14 +960,16 @@ Private Function CalledFirst() As String
     CalledFirst = UCase$(Left$(CalledFirst, 1)) & Mid$(CalledFirst, 2)
 End Function
 
-' The page's own fields as one string, to tell whether they changed.
+' The page's own fields as one string, to tell whether they changed. Compared
+' exactly (vbBinaryCompare): <> takes "navy" and "Navy" as the same text, and
+' an edit of capitals only was then lost.
 Private Function Snapshot() As String
     Snapshot = Nz(Me.cboTopic, "") & "|" & SegmentValue(Me, "segType") & "|" & Nz(Me.cboDiff, "") & "|" & _
         Nz(Me.txtPoints, "") & "|" & Nz(Me.cboMark, "") & "|" & Nz(Me.txtText, "") & "|" & Nz(Me.txtRefAns, "")
 End Function
 
 Private Function IsDirty() As Boolean
-    IsDirty = m_workDirty Or (Snapshot() <> m_snap)
+    IsDirty = m_workDirty Or StrComp(Snapshot(), m_snap, vbBinaryCompare) <> 0
 End Function
 
 ' The subtitle: which question and version, where it stands, and whether
