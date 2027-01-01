@@ -6,13 +6,13 @@ What changed since 1.1.0, and what to do before installing it.
 
 1. **Close Exam Generator on every computer that uses the data file, and check that everyone is out.** The first 1.2.0 copy to open it updates it from data version 4 to 5. If someone is using the references at that moment, 1.2.0 says to close the other copies, closes itself and makes no change to the data. Don't rely on that: it doesn't notice a copy left open on another page.
 2. **Keep the shared data file, and replace everyone's front end on the same day.** Once the data file is updated, a 1.1.0 copy that starts says it is out of date and closes.
-3. **Know the way back.** The update first leaves a backup beside the data file, `ExamGen_BE.accdb.v4.bak`. If it was refused and you try again, the newer copy is `ExamGen_BE.accdb.v4.latest.bak`. Going back to a backup loses everything saved since it was made.
+3. **Know the way back.** The update first leaves a backup beside the data file, `ExamGen_BE.accdb.v4.bak`. If it was refused and you try again, each later try leaves its own, with the date and time in its name; use the newest. To go back, close every copy, put the backup in the data file's place under the data file's name, and give everyone the 1.1.0 front end again, because a 1.2.0 copy would update it once more. Everything saved since the backup was made is lost.
 4. **Have a Personnel admin who is also the Exam Generator admin open 1.2.0 first.** References now come from the shared Reference library, `References_be.accdb` beside the Personnel file. If there is none yet, nobody can add a reference until a Personnel admin makes it: click **Reference library** in the sidebar and say yes. It opens empty. Close it, and the references move in; open it again to see them. If there is one already, they move in at sign-in.
 
 ## Check after installing
 
 1. **References that read differently.** Every question keeps its citations. But a reference whose number the library already has now shows the library's title and edition, on approved questions too. The **Linked** rows in Admin: Logs say how each one read before.
-2. **References left out.** When two old references share a number but not a title, one goes in under that number and the other is marked **Not in library**. Check that the right one went in. The Exam Generator admin puts the other in from the References tab (**More**, **Put it in the library**).
+2. **References left out.** When two old references share a number but not a title, one goes in under that number and the other is marked **Not in library**. If the library already has that number under another title, both stay out. Check that the right one went in. The Exam Generator admin puts in what stayed out from the References tab (**More**, **Put it in the library**).
 3. **Classification of the added references.** Exam Generator never kept one, so each reference it adds is marked UNCLASSIFIED with a note to check it.
 4. **References that had been turned off.** They move in as cancelled at the next sign-in of a Library editor or Personnel admin. One that the library already has in use can be cited again.
 

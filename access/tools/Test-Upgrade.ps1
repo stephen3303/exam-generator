@@ -220,7 +220,9 @@ try {
     Test-That ($where -eq $people) "and to the site's Personnel file ($where)"
     $v = Get-DataVersion
     Test-That ($v -gt $OLD_VERSION) "the data version is now $v"
-    foreach ($b in @($bak, 0, 'the backup from the try that was refused'), @("$be.v$OLD_VERSION.latest.bak", 1, 'the one from this try, with what was saved in between')) {
+    $later = @(Get-ChildItem -LiteralPath (Split-Path -Parent $be) -File | Where-Object { $_.FullName -like "$be.v$OLD_VERSION.*-*.bak" })
+    Test-That ($later.Count -eq 1) "the second try made one backup of its own ($($later.Count))"
+    foreach ($b in @($bak, 0, 'the backup from the try that was refused'), @($later[0].FullName, 1, 'the one from this try, with what was saved in between')) {
         Test-That (Test-Path -LiteralPath $b[0]) "$($b[2]) is beside it"
         $db = $acc.DBEngine.OpenDatabase($b[0], $false, $true)
         $rs = $db.OpenRecordset("SELECT SettingValue FROM tblSettings WHERE SettingKey='SchemaVersion'", 4)

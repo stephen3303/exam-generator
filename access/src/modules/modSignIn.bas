@@ -491,9 +491,9 @@ End Function
 ' Copy the data file to "<file>.v<v>.bak" next to it before the first change
 ' of an update, so an update that goes wrong can be undone by hand. A backup
 ' already there (an earlier try of the same update) is the file before any
-' change, so it is kept. People may have worked on since that try, so this
-' one's copy is kept beside it, as "<file>.v<v>.latest.bak", in place of one
-' from a try in between. Copying works with the file open in shared mode, as
+' change, so it is kept. People may have worked on since that try, so each
+' later one makes its own beside it, "<file>.v<v>.<date>-<time>.bak"; no copy
+' ever replaces another. Copying works with the file open in shared mode, as
 ' the links have it.
 ' Errors: the file system's (no right to write the folder, disk full), which
 '   stop the update.
@@ -501,13 +501,12 @@ Private Sub BackUpDataFile(ByVal v As Long)
     Dim src As String, bak As String
     src = KitBackendPath(PROBE_TABLE)
     bak = src & ".v" & v & ".bak"
-    If Len(Dir$(bak)) > 0 Then bak = src & ".v" & v & ".latest.bak"
+    If Len(Dir$(bak)) > 0 Then bak = src & ".v" & v & "." & Format$(Now, "yyyymmdd-hhnnss") & ".bak"
     SplashStatus "Backing up the data file" & ChrW(8230)
     ' Copied under a temporary name and renamed only once complete, so a copy
     ' cut short (a full disk) never passes for the backup at the next start.
     If Len(Dir$(bak & ".tmp")) > 0 Then Kill bak & ".tmp"
     CreateObject("Scripting.FileSystemObject").CopyFile src, bak & ".tmp", False
-    If Len(Dir$(bak)) > 0 Then Kill bak
     Name bak & ".tmp" As bak
 End Sub
 
