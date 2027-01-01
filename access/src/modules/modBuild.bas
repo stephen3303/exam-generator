@@ -26,7 +26,7 @@ Option Explicit
 ' modKitBackend, modKitHelp, modKitKeys, modKitPalette, modKitShell,
 ' modMenu, modPersonnelUI, modReferencesUI, modTrust, modUIKit.
 
-Public Const APP_VERSION As String = "1.1.0"
+Public Const APP_VERSION As String = "1.2.0"
 
 Public Const PAGE_W As Long = 15840             ' the page area, 1056 px
 Public Const PAGE_H As Long = 9600              ' 640 px: the admin's sidebar (12 pages and 3 links) fits
