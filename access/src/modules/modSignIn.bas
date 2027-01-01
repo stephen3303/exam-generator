@@ -490,21 +490,24 @@ End Function
 
 ' Copy the data file to "<file>.v<v>.bak" next to it before the first change
 ' of an update, so an update that goes wrong can be undone by hand. A backup
-' already there (an earlier try of the same update) is the file as it was,
-' so it is kept. Copying works with the file open in shared mode, as the
-' links have it.
+' already there (an earlier try of the same update) is the file before any
+' change, so it is kept. People may have worked on since that try, so this
+' one's copy is kept beside it, as "<file>.v<v>.latest.bak", in place of one
+' from a try in between. Copying works with the file open in shared mode, as
+' the links have it.
 ' Errors: the file system's (no right to write the folder, disk full), which
 '   stop the update.
 Private Sub BackUpDataFile(ByVal v As Long)
     Dim src As String, bak As String
     src = KitBackendPath(PROBE_TABLE)
     bak = src & ".v" & v & ".bak"
-    If Len(Dir$(bak)) > 0 Then Exit Sub
+    If Len(Dir$(bak)) > 0 Then bak = src & ".v" & v & ".latest.bak"
     SplashStatus "Backing up the data file" & ChrW(8230)
     ' Copied under a temporary name and renamed only once complete, so a copy
     ' cut short (a full disk) never passes for the backup at the next start.
     If Len(Dir$(bak & ".tmp")) > 0 Then Kill bak & ".tmp"
     CreateObject("Scripting.FileSystemObject").CopyFile src, bak & ".tmp", False
+    If Len(Dir$(bak)) > 0 Then Kill bak
     Name bak & ".tmp" As bak
 End Sub
 
@@ -550,8 +553,8 @@ End Sub
 ' LibStamp) and room for the library's longer titles and revisions. Its
 ' unique index on title and number goes: the text now follows the library,
 ' where two references from the old list can be one publication. No row and no
-' citation changes. The help topics whose text changed after version 4 and
-' that nobody edited go too, so SyncHelp puts this build's text in their place.
+' citation changes. The help topics whose text changed since release 1.0.0
+' and that nobody edited go too, so SyncHelp puts this build's text in their place.
 ' Errors: all pass up, a table another copy holds open among them.
 Private Sub UpgradeTo5(db As DAO.Database)
     Dim ix As DAO.Index, has As Boolean
@@ -566,8 +569,8 @@ Private Sub UpgradeTo5(db As DAO.Database)
     db.TableDefs.Refresh
     db.TableDefs("tblSourceRefs").Fields("RefTitle").Required = True        ' ALTER COLUMN takes no NOT NULL
     AddIndexIfMissing db, "ixRefLib", "tblSourceRefs", "LibRefID", False
-    db.Execute "DELETE FROM help_topic WHERE updated_by='help.txt' AND topic_key IN ('start', 'dash', 'questions', " & _
-        "'questions.bank', 'qedit', 'qedit.reference', 'logs', 'settings')", dbFailOnError
+    db.Execute "DELETE FROM help_topic WHERE updated_by='help.txt' AND topic_key IN ('start', 'dash', 'approvals', " & _
+        "'approvals.reject', 'exams', 'questions', 'questions.bank', 'qedit', 'qedit.reference', 'topics', 'people', 'logs', 'settings')", dbFailOnError
     CurrentDb.TableDefs("tblSourceRefs").RefreshLink        ' the link shows the new columns
 End Sub
 
