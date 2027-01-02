@@ -5,7 +5,7 @@ Option Explicit
 ' Moved data file test, run by tools\Test-MovedBackend.ps1 in a scratch front
 ' end in a temp folder (never a user's front end). It links every table of a
 ' copy of the built data file, moves that file to another folder, and runs
-' the check modSignIn's AppStartUp makes first at every start,
+' the check modSignIn's AppStartUp makes at every start,
 ' KitEnsureBackend(PROBE_TABLE, BE_FILE), with the app's own probe table and
 ' data file name.
 ' Cancel must leave the links as they were and the app closed; a file that
