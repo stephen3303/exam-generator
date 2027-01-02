@@ -5,7 +5,7 @@ Option Explicit
 ' Moved data file test, run by tools\Test-MovedBackend.ps1 in a scratch front
 ' end in a temp folder (never a user's front end). It links every table of a
 ' copy of the built data file, moves that file to another folder, and runs
-' the start-up check modSignIn runs before the first form,
+' the check modSignIn's AppStartUp makes first at every start,
 ' KitEnsureBackend(PROBE_TABLE, BE_FILE), with the app's own probe table and
 ' data file name.
 ' Cancel must leave the links as they were and the app closed; a file that
@@ -64,6 +64,7 @@ Public Function TestMovedBackend(ByVal dataFile As String, ByVal workDir As Stri
     GoTo Cleanup
 Failed:
     TestMovedBackend = "FAIL: " & Err.Description
+    Resume Cleanup       ' ends the handler: inside it, an error below would stop the run and lose the reason
 Cleanup:
     On Error Resume Next
     KitSetBackendTestPicks Empty
