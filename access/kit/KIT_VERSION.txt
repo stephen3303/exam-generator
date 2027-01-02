@@ -61,3 +61,6 @@ the kit has its own fix, when updating):
 - modules/modKitShell.bas: a sidebar item is 32px high and 35px from the next
   (ITEM_H, ITEM_STEP; the kit has 34 and 38), so an admin's 12 pages and
   the 3 links under them, Reference library among them, fit a 640px window.
+- modules/modKitBackend.bas: from kit branch claude/project-thread-5yrp0a
+  (the moved data file test seam, KitSetBackendTestPicks), until that kit PR
+  merges. The tools\Test-MovedBackend.ps1 test comes from the same branch.
