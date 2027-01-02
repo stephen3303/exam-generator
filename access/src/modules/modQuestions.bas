@@ -34,11 +34,14 @@ Option Explicit
 '
 ' Who may change a question is checked in the data file at the moment of
 ' every write (RequireQuestionWriter), not from the roles read at sign-in:
-' an active SME who wrote the question, or who is an SME on its topic, and
-' only into a topic they are an SME on. The pages grey out what the person
-' can't do (CanWriteQuestion), but the check at the write is the one that
-' counts. References are shared by every question: any active SME, or the
-' admin, may add or correct them (RequireReferenceWriter).
+' anyone active who may use the app writes a new question, in any active
+' topic; its author, or an SME on its topic, changes it after. A question
+' submitted by someone who isn't an SME on its topic goes first to that
+' topic's SMEs for review (SubmitQuestion, FirstStepRoleID), then to the DH;
+' one submitted by an SME on its topic, or in a topic no SME can review yet,
+' starts at the DH. The pages grey out what the person can't do
+' (CanWriteQuestion), but the check at the write is the one that counts.
+' References come from the shared Reference library (modRefLibrary).
 '
 ' Owner: the question bank (build phase 5). Depends on: modAdmin, modErrors,
 ' modGlobals, modSignIn; the kit's modKitLocks, modKitUI, modPersonnel.
@@ -61,13 +64,10 @@ Public Const AU_SUBMITTED As String = "Submitted"
 Public Const AU_RETIRED As String = "Retired"
 Public Const AU_RESTORED As String = "Restored"
 Public Const AU_DELETED As String = "Deleted"
-Public Const AU_ADDED As String = "Added"               ' a reference added to the shared list
-Public Const AU_CHANGED As String = "Changed"           ' a reference's title, number or revision
-Public Const AU_TURNED_OFF As String = "Turned off"
-Public Const AU_TURNED_ON As String = "Turned on"
+Public Const AU_CHANGED As String = "Changed"           ' a setting or a person's access (modAdmin)
 
 Public Const ITEM_QUESTION As String = "Question"
-Public Const ITEM_REFERENCE As String = "Reference"     ' tblAuditTrail.ItemID is then the RefID
+Public Const ITEM_REFERENCE As String = "Reference"     ' tblAuditTrail.ItemID is then the RefID (modRefLibrary)
 
 Public Const MAX_POINTS As Long = 100           ' most points one question (or part) may carry
 Public Const MAX_TEXT As Long = 4000            ' longest question, part or option text
@@ -75,7 +75,8 @@ Private Const POINT_EPS As Double = 0.001       ' points compared to a thousandt
 Private Const NEW_VERSION_RACE As String = "Someone else started a new version of this question at the same moment. " & _
     "Go back to the question bank and open theirs."
 
-' tblStatuses, read once on first use (it doesn't change while the app runs):
+' tblStatuses, read once on first use (it doesn't change while the app runs on
+' one data file; ForgetStatuses when another is linked):
 ' question status ids by name, and every status's name by "#" & id.
 Private m_statusIds As Collection
 Private m_statusNames As Collection
@@ -121,6 +122,13 @@ Private Sub LoadStatuses()
     rs.Close
     Set m_statusNames = names
     Set m_statusIds = ids
+End Sub
+
+' Read the statuses again on the next use: another data file is linked
+' (modSignIn.AppRestart), whose ids can differ.
+Public Sub ForgetStatuses()
+    Set m_statusIds = Nothing
+    Set m_statusNames = Nothing
 End Sub
 
 ' A question type's id.
@@ -223,40 +231,31 @@ End Function
 ' ---------------------------------------------------------------------------
 
 ' Why the signed-in person may not change question qid now, or "" when
-' they may. Reads the data file, so a role or topic taken away since sign-in
-' counts at once.
+' they may. Reads the data file, so access or a topic taken away since
+' sign-in counts at once.
 '   qid      the question being changed; for a new version, the approved
 '            version it starts from; 0 for a new question.
-'   topicId  the topic it is being saved under (0: leave the topic out of
-'            the check).
-' Allowed: an active SME (tblPeople, tblPersonRoles, and the Personnel file
-' still letting them use the app) who wrote qid or is an SME on its topic;
-' and, when topicId is another topic than qid's, an SME on topicId.
+'   topicId  the topic it is being saved under. Any topic may take a
+'            question, so it isn't checked; kept for the callers. (An SME
+'            may so move someone else's draft to a topic they aren't an
+'            SME on; its author can still change it there.)
+' Allowed: anyone active here who may still use the app (tblPeople and the
+' Personnel file) for a new question; for qid, its author or an SME on its
+' topic (TopicSMEOf).
 ' A front end with no data file has nothing to protect: "".
 Public Function QuestionWriteProblem(ByVal qid As Long, Optional ByVal topicId As Long = 0) As String
     Dim pid As Long, author As Long, ownTopic As Long
     If Not DataLinked() Then Exit Function
     pid = SignedInPersonID()
-    If Not IsActiveSME(pid) Then
-        If HasRole("SME") Then
-            QuestionWriteProblem = "Only an active SME can change questions. Your SME role may have been taken away since you signed in."
-        Else                                    ' such as the author of an imported draft, who may open it to read
-            QuestionWriteProblem = "Only an SME can change questions, and you don't have the SME role. The admin gives it on Admin: People and routing."
-        End If
+    If Not IsActiveUser(pid) Then
+        QuestionWriteProblem = "Your access to the Exam Generator was turned off since you signed in, so you can't change questions."
         Exit Function
     End If
     If qid <> 0 Then
         author = Nz(DLookup("AuthorPersonID", "tblQuestions", "QuestionID=" & qid), 0)
         ownTopic = Nz(DLookup("TopicID", "tblQuestions", "QuestionID=" & qid), 0)
-        If author <> pid And Not IsTopicSME(pid, ownTopic) Then
+        If author <> pid And Not TopicSMEOf(pid, ownTopic) Then
             QuestionWriteProblem = "Only the question's author or an SME on its topic can change it."
-            Exit Function
-        End If
-    End If
-    If topicId <> 0 And topicId <> ownTopic Then
-        If Not IsTopicSME(pid, topicId) Then
-            QuestionWriteProblem = "You aren't an SME on " & Nz(DLookup("TopicName", "tblTopics", "TopicID=" & topicId), "that topic") & _
-                ", so you can't put a question in it. The admin adds SMEs to topics on the Topics page."
         End If
     End If
 End Function
@@ -280,46 +279,100 @@ Public Function CanWriteQuestion(ByVal qid As Long) As Boolean
     CanWriteQuestion = (Len(QuestionWriteProblem(qid)) = 0)
 End Function
 
-' True when the signed-in person wrote question qid (its AuthorPersonID),
-' such as a draft they imported. Its author may open it in the editor
-' without the SME role; it is read only unless they may change it
-' (QuestionWriteProblem). False for qid 0 or a question that is gone.
-' Errors: the engine's.
-Public Function IsOwnQuestion(ByVal qid As Long) As Boolean
-    Dim pid As Long
-    If qid = 0 Then Exit Function
-    pid = SignedInPersonID()
-    If pid = 0 Then Exit Function
-    IsOwnQuestion = (Nz(DLookup("AuthorPersonID", "tblQuestions", "QuestionID=" & qid), 0) = pid)
+' The editor's Topic list's rows, for the caller to order: every active
+' topic, since anyone may write a question in any topic. A topic the admin
+' has just added is listed at once, SMEs or not. The seed's topic list check
+' runs this same query.
+'   keepId  a topic to list even when it is turned off, marked (off): the
+'           open question's own; 0 for none
+Public Function TopicPickSql(Optional ByVal keepId As Long = 0) As String
+    TopicPickSql = "SELECT TopicID, TopicName & IIf(IsActive,'',' (off)') AS TopicLabel FROM tblTopics WHERE IsActive" & _
+        IIf(keepId <> 0, " OR TopicID=" & keepId, "")
 End Function
 
-' True when the signed-in person is an SME on a topic now: the editor's
-' topic picker lists only these. True in a front end with no data file.
-'   topicId   TopicID, or Null (False)
+' The step a question starts at when person pid submits it (SubmitQuestion):
+' the SME step, so its topic's SMEs review it, unless pid is an SME on its
+' topic or no SME on the topic can review it (TopicReviewerCount is 0: no
+' SMEs yet, or none active who didn't write or change it); then the DH.
+'   qid   the question's QuestionID
 ' Errors: the engine's.
-Public Function TopicWritable(ByVal topicId As Variant) As Boolean
-    If Not DataLinked() Then TopicWritable = True: Exit Function
-    If IsNull(topicId) Then Exit Function
-    TopicWritable = IsTopicSME(SignedInPersonID(), CLng(topicId))
+Public Function FirstStepRoleID(ByVal qid As Long, ByVal pid As Long) As Long
+    Dim topicId As Long
+    topicId = Nz(DLookup("TopicID", "tblQuestions", "QuestionID=" & qid), 0)
+    If TopicSMEOf(pid, topicId) Or TopicReviewerCount(qid) = 0 Then
+        FirstStepRoleID = RoleID("DH")
+    Else
+        FirstStepRoleID = RoleID("SME")
+    End If
 End Function
 
-' Raise ERR_NOT_ALLOWED unless the signed-in person is an active SME or the
-' admin now. Called first by every write to the shared reference list
-' (AddReference, ChangeReference, SetReferenceActive, DeleteReference).
-' Errors: ERR_NOT_ALLOWED with the reason for the user.
-' Side effects: none of its own (RequireExamAdmin sets TempVars EGIsAdmin).
-Public Sub RequireReferenceWriter()
-    If Not DataLinked() Then Exit Sub
-    If IsActiveSME(SignedInPersonID()) Then Exit Sub
-    RequireExamAdmin                        ' raises when they aren't the admin either
-End Sub
+' How many SMEs on question qid's topic could review it now: on the topic
+' (tblTopicSMEs), active, holding the SME role, still let into the app by
+' Personnel, and not its author nor anyone who wrote or changed this
+' version (modApprovals.NotEditorSql), as the SME step's ApproveProblem
+' asks.
+' Errors: the engine's.
+Public Function TopicReviewerCount(ByVal qid As Long) As Long
+    Dim rs As DAO.Recordset, sql As String
+    sql = TopicReviewerSql(qid)
+    If Len(sql) = 0 Then Exit Function
+    Set rs = CurrentDb.OpenRecordset(sql, dbOpenSnapshot)
+    Do While Not rs.EOF
+        If PersonCanUse(rs!PersonID, APP_CODE) Then TopicReviewerCount = TopicReviewerCount + 1
+        rs.MoveNext
+    Loop
+    rs.Close
+End Function
 
-' pid is active here, holds the SME role, and may still use the app.
-Private Function IsActiveSME(ByVal pid As Long) As Boolean
+' The last names of the SMEs TopicReviewerCount counts, for the submit toast:
+' "Chen, Rivera", "Chen and 2 more", or "" when there are none.
+' Errors: the engine's.
+Public Function TopicReviewersText(ByVal qid As Long) As String
+    Dim rs As DAO.Recordset, sql As String, s As String, n As Long
+    sql = TopicReviewerSql(qid)
+    If Len(sql) = 0 Then Exit Function
+    Set rs = CurrentDb.OpenRecordset(sql, dbOpenSnapshot)
+    Do While Not rs.EOF
+        If PersonCanUse(rs!PersonID, APP_CODE) Then
+            n = n + 1
+            If n <= 2 Then s = s & IIf(Len(s) > 0, ", ", "") & Nz(DLookup("last_name", PERSON_TABLE, "person_id=" & rs!PersonID), "?")
+        End If
+        rs.MoveNext
+    Loop
+    rs.Close
+    If n > 2 Then s = Left$(s, InStr(s, ",") - 1) & " and " & (n - 1) & " more"
+    TopicReviewersText = s
+End Function
+
+' The SMEs on question qid's topic who are active, hold the SME role and
+' didn't write or change it, as SQL with one column, PersonID; "" when it
+' has no topic. PersonCanUse (the Personnel file) is checked by the callers.
+Private Function TopicReviewerSql(ByVal qid As Long) As String
+    Dim topicId As Long, author As Long
+    topicId = Nz(DLookup("TopicID", "tblQuestions", "QuestionID=" & qid), 0)
+    author = Nz(DLookup("AuthorPersonID", "tblQuestions", "QuestionID=" & qid), 0)
+    If topicId = 0 Then Exit Function
+    TopicReviewerSql = "SELECT ts.PersonID FROM tblTopicSMEs AS ts INNER JOIN tblPeople AS p ON ts.PersonID=p.PersonID " & _
+        "WHERE ts.TopicID=" & topicId & " AND p.IsActive AND ts.PersonID<>" & author & _
+        " AND ts.PersonID IN (SELECT PersonID FROM tblPersonRoles WHERE RoleID=" & RoleID("SME") & ")" & _
+        " AND " & NotEditorSql(CStr(qid), "ts.PersonID") & " ORDER BY ts.PersonID"
+End Function
+
+' True when person pid is an SME on topic topicId now: listed on the topic
+' (tblTopicSMEs) and holding the SME role. Such a person may change the
+' topic's questions, and their own submissions skip the SME step.
+' Errors: the engine's.
+Public Function TopicSMEOf(ByVal pid As Long, ByVal topicId As Long) As Boolean
+    If pid = 0 Or topicId = 0 Then Exit Function
+    If Not IsTopicSME(pid, topicId) Then Exit Function
+    TopicSMEOf = PersonHasRole(pid, "SME")
+End Function
+
+' pid is active here and may still use the app (any role, or the admin).
+Private Function IsActiveUser(ByVal pid As Long) As Boolean
     If pid = 0 Then Exit Function
     If Not Nz(DLookup("IsActive", "tblPeople", "PersonID=" & pid), False) Then Exit Function
-    If Not PersonHasRole(pid, "SME") Then Exit Function
-    IsActiveSME = PersonCanUse(pid, APP_CODE)
+    IsActiveUser = PersonCanUse(pid, APP_CODE)
 End Function
 
 Private Function IsTopicSME(ByVal pid As Long, ByVal topicId As Long) As Boolean
@@ -944,8 +997,10 @@ Private Sub WriteParts(db As DAO.Database, ByVal qid As Long)
     src.Close: dst.Close
 End Sub
 
-' Send a question to the approval chain: In Review, at the DH's step. Its
-' rules must already pass for submission. The status change and its
+' Send a question to the approval chain: In Review, at its first step
+' (FirstStepRoleID): its topic's SMEs when the person submitting isn't one
+' of them and one can review it, otherwise the DH. Its rules must already
+' pass for submission. The status change and its
 ' Submitted audit row are one transaction, and the change only matches a
 ' question still in draft or rejected.
 '   qid   the question's QuestionID
@@ -953,25 +1008,25 @@ End Sub
 ' Errors: ERR_NOT_ALLOWED unless the signed-in person may write it; others
 '   pass up through RaiseAgain after the rollback.
 Public Function SubmitQuestion(ByVal qid As Long) As String
-    Dim st As String, dh As Long, ver As Long, ws As DAO.Workspace, inTrans As Boolean
+    Dim st As String, firstStep As Long, ver As Long, ws As DAO.Workspace, inTrans As Boolean
     RequireQuestionWriter qid
     st = QStatusName(Nz(DLookup("StatusID", "tblQuestions", "QuestionID=" & qid), 0))
     If Not StatusEditable(st) Then SubmitQuestion = "It is " & LCase$(st) & ", so it can't be submitted.": Exit Function
-    dh = RoleID("DH")
+    firstStep = FirstStepRoleID(qid, SignedInPersonID())   ' the first step: the topic's SMEs or the DH
     ver = Nz(DLookup("VersionNo", "tblQuestions", "QuestionID=" & qid), 0)
     On Error GoTo Fail
     Set ws = DBEngine.Workspaces(0)
     ws.BeginTrans: inTrans = True
-    If KitExecute("UPDATE tblQuestions SET StatusID=" & QStatusID(QS_REVIEW) & ", CurrentStepRoleID=" & dh & _
+    If KitExecute("UPDATE tblQuestions SET StatusID=" & QStatusID(QS_REVIEW) & ", CurrentStepRoleID=" & firstStep & _
             " WHERE QuestionID=" & qid & " AND StatusID IN (" & QStatusID(QS_DRAFT) & "," & QStatusID(QS_REJECTED) & ")") = 0 Then
         ws.Rollback: inTrans = False
         SubmitQuestion = "Someone else moved this question on while you had it open, so it wasn't submitted. " & _
             "Undo your changes to see it as it stands."
         Exit Function
     End If
-    AddAudit ITEM_QUESTION, qid, ver, AU_SUBMITTED, dh
+    AddAudit ITEM_QUESTION, qid, ver, AU_SUBMITTED, firstStep
     ws.CommitTrans: inTrans = False
-    NoticeQuestionAtStep qid                ' queues the DHs' emails; never raises
+    NoticeQuestionAtStep qid                ' queues the step's emails; never raises
     Exit Function
 Fail:
     If inTrans Then RollbackKeepingError ws
@@ -1044,139 +1099,8 @@ Fail:
 End Function
 
 ' ---------------------------------------------------------------------------
-' References
+' Typed values
 ' ---------------------------------------------------------------------------
-
-' What is wrong with a reference's fields, one per line, or "" when fine:
-' a title, the columns' sizes, and no other reference with the same title
-' and number.
-'   title, number, rev   the fields as typed (any may be Null)
-'   exceptId             the reference being changed, 0 for a new one
-' Errors: the engine's.
-Public Function RefProblem(ByVal title As Variant, ByVal number As Variant, ByVal rev As Variant, _
-        Optional ByVal exceptId As Long = 0) As String
-    Dim t As String, n As String, s As String, dup As Variant
-    t = Trim$(Nz(title, "")): n = Trim$(Nz(number, ""))
-    If Len(t) = 0 Then s = s & "Title: give the reference's title." & vbCrLf
-    If Len(t) > 200 Then s = s & "Title can be at most 200 characters; it is " & Len(t) & "." & vbCrLf
-    If Len(n) > 100 Then s = s & "Number can be at most 100 characters; it is " & Len(n) & "." & vbCrLf
-    If Len(Trim$(Nz(rev, ""))) > 50 Then s = s & "Revision can be at most 50 characters." & vbCrLf
-    If Len(s) = 0 Then
-        dup = DLookup("RefID", "tblSourceRefs", "RefTitle=" & Q(t) & " AND Nz(RefNumber,'')=" & Q(n) & _
-            IIf(exceptId <> 0, " AND RefID<>" & exceptId, ""))
-        If Not IsNull(dup) Then s = "There is already a reference """ & t & """" & IIf(Len(n) > 0, " (" & n & ")", "") & _
-            ". Pick it from the list instead of adding it again." & vbCrLf
-    End If
-    If Right$(s, 2) = vbCrLf Then s = Left$(s, Len(s) - 2)
-    RefProblem = s
-End Function
-
-' Add a reference to the shared list, turned on, with an Added audit row, in
-' one transaction. Its fields must pass RefProblem.
-'   title, number, rev   the fields as typed; an empty number or revision is
-'                        saved as Null
-' Returns the new RefID.
-' Errors: ERR_NOT_ALLOWED unless the signed-in person is an SME or the admin
-'   now; 3022 when the same title and number was added at the same moment;
-'   others pass up through RaiseAgain after the rollback.
-Public Function AddReference(ByVal title As Variant, ByVal number As Variant, ByVal rev As Variant) As Long
-    Dim rs As DAO.Recordset, ws As DAO.Workspace, inTrans As Boolean, id As Long
-    RequireReferenceWriter
-    On Error GoTo Fail
-    Set ws = DBEngine.Workspaces(0)
-    ws.BeginTrans: inTrans = True
-    Set rs = CurrentDb.OpenRecordset("SELECT * FROM tblSourceRefs WHERE False", dbOpenDynaset)
-    rs.AddNew
-    rs!RefTitle = Trim$(Nz(title, ""))
-    rs!RefNumber = NullIfEmpty(number)
-    rs!Revision = NullIfEmpty(rev)
-    rs!IsActive = True
-    rs.Update
-    rs.Bookmark = rs.LastModified
-    id = rs!RefID
-    rs.Close: Set rs = Nothing
-    AddAudit ITEM_REFERENCE, id, Null, AU_ADDED, , RefText(id)
-    ws.CommitTrans: inTrans = False
-    AddReference = id
-    Exit Function
-Fail:
-    If Not rs Is Nothing Then rs.Close
-    If inTrans Then RollbackKeepingError ws
-    RaiseAgain "modQuestions.AddReference"
-End Function
-
-' Correct a reference's title, number and revision, with a Changed audit
-' row holding the old and new text ("Was: ...; now: ..."), in one
-' transaction. Every question citing it shows the change, approved ones
-' included. The fields must pass RefProblem with exceptId refId.
-'   refId                the reference's RefID
-'   title, number, rev   the fields as typed
-' Errors: ERR_NOT_ALLOWED unless the signed-in person is an SME or the admin
-'   now; 3022 when another reference already has this title and number.
-Public Sub ChangeReference(ByVal refId As Long, ByVal title As Variant, ByVal number As Variant, ByVal rev As Variant)
-    Dim ws As DAO.Workspace, inTrans As Boolean, was As String
-    RequireReferenceWriter
-    On Error GoTo Fail
-    Set ws = DBEngine.Workspaces(0)
-    ws.BeginTrans: inTrans = True
-    was = RefText(refId)
-    KitExecute "UPDATE tblSourceRefs SET RefTitle=" & Q(Trim$(Nz(title, ""))) & ", RefNumber=" & SqlOrNull(number) & _
-        ", Revision=" & SqlOrNull(rev) & " WHERE RefID=" & refId
-    AddAudit ITEM_REFERENCE, refId, Null, AU_CHANGED, , "Was: " & was & "; now: " & RefText(refId)
-    ws.CommitTrans: inTrans = False
-    Exit Sub
-Fail:
-    If inTrans Then RollbackKeepingError ws
-    RaiseAgain "modQuestions.ChangeReference", refId
-End Sub
-
-' Turn a reference on (it can be cited) or off (it can't be cited again;
-' questions citing it keep it), with a Turned on or Turned off audit row, in
-' one transaction.
-'   refId   the reference's RefID
-'   isOn    True to turn it on
-' Errors: ERR_NOT_ALLOWED unless the signed-in person is an SME or the admin
-'   now; others pass up through RaiseAgain after the rollback.
-Public Sub SetReferenceActive(ByVal refId As Long, ByVal isOn As Boolean)
-    Dim ws As DAO.Workspace, inTrans As Boolean
-    RequireReferenceWriter
-    On Error GoTo Fail
-    Set ws = DBEngine.Workspaces(0)
-    ws.BeginTrans: inTrans = True
-    KitExecute "UPDATE tblSourceRefs SET IsActive=" & IIf(isOn, "True", "False") & " WHERE RefID=" & refId
-    AddAudit ITEM_REFERENCE, refId, Null, IIf(isOn, AU_TURNED_ON, AU_TURNED_OFF), , RefText(refId)
-    ws.CommitTrans: inTrans = False
-    Exit Sub
-Fail:
-    If inTrans Then RollbackKeepingError ws
-    RaiseAgain "modQuestions.SetReferenceActive", refId
-End Sub
-
-' Delete a reference no question cites, with a Deleted audit row that keeps
-' its text, in one transaction.
-'   refId   the reference's RefID
-' Errors: ERR_NOT_ALLOWED unless the signed-in person is an SME or the admin
-'   now; 3200 when a question cites it (the rQR_R relationship).
-Public Sub DeleteReference(ByVal refId As Long)
-    Dim ws As DAO.Workspace, inTrans As Boolean, was As String
-    RequireReferenceWriter
-    On Error GoTo Fail
-    Set ws = DBEngine.Workspaces(0)
-    ws.BeginTrans: inTrans = True
-    was = RefText(refId)
-    KitExecute "DELETE FROM tblSourceRefs WHERE RefID=" & refId
-    AddAudit ITEM_REFERENCE, refId, Null, AU_DELETED, , was
-    ws.CommitTrans: inTrans = False
-    Exit Sub
-Fail:
-    If inTrans Then RollbackKeepingError ws
-    RaiseAgain "modQuestions.DeleteReference", refId
-End Sub
-
-' v as SQL: Q of its trimmed text, or Null when it is empty.
-Private Function SqlOrNull(ByVal v As Variant) As String
-    If IsNull(NullIfEmpty(v)) Then SqlOrNull = "Null" Else SqlOrNull = Q(NullIfEmpty(v))
-End Function
 
 ' A typed value as it is saved: its text trimmed, or Null when it is empty
 ' or only spaces.
@@ -1184,15 +1108,4 @@ End Function
 ' Errors: none.
 Public Function NullIfEmpty(ByVal v As Variant) As Variant
     If Len(Trim$(Nz(v, ""))) = 0 Then NullIfEmpty = Null Else NullIfEmpty = Trim$(v)
-End Function
-
-' A reference as one line: "NSTM 555 (S9086-S3-STM-010) rev 3".
-'   refId   the reference's RefID
-' Returns "" when there is no such reference. Errors: the engine's.
-Public Function RefText(ByVal refId As Long) As String
-    Dim rs As DAO.Recordset
-    Set rs = CurrentDb.OpenRecordset("SELECT RefTitle, RefNumber, Revision FROM tblSourceRefs WHERE RefID=" & refId, dbOpenSnapshot)
-    If Not rs.EOF Then RefText = rs!RefTitle & IIf(IsNull(rs!RefNumber), "", " (" & rs!RefNumber & ")") & _
-        IIf(IsNull(rs!Revision), "", " rev " & rs!Revision)
-    rs.Close
 End Function

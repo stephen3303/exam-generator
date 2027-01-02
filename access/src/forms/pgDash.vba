@@ -6,7 +6,8 @@ Option Explicit
 ' now (modNotify.DashApprovalCount), their questions sent back
 ' (ReturnedCount), and the topics short of approved questions for the
 ' templates (modAdmin.TopicsShortText, the same rule as Admin: Topics), with
-' those topics in the alert under the tiles. Then everything waiting on
+' those topics in the alert under the tiles, or what the admin still has to
+' set up (modAdmin.SetupLeft). Then everything waiting on
 ' them, the longest waiting first (modNotify.WaitingSql), and the last 20
 ' audit rows the person may see (RecentActivitySql: an admin sees the whole
 ' app's, anyone else what they had a hand in).
@@ -34,11 +35,13 @@ Private Sub Form_Load()
         ShowEmpty Me, "emptyWaiting", True, "No data file linked", "This copy was built without the data file, so nothing waits on you."
         SetVisible Me.emptyWaiting_b, False
         SetVisible Me.sfWaiting, False
-        SetEnabled Me.btnOpen, False
+        ShowOpen False
         ShowEmpty Me, "emptyActivity", True
         SetVisible Me.sfActivity, False
         Exit Sub
     End If
+    MoveOnStrandedSMESteps                  ' none left at an SME step no one can act on
+    Me.TimerInterval = 1                    ' its emails go once the page has loaded (Form_Timer)
     ShowShortTopics
     ShowTiles DashboardOn()
     RefreshWaiting
@@ -47,6 +50,36 @@ Private Sub Form_Load()
 Err_Handler:
     HandleError "pgDash.Form_Load"
 End Sub
+
+' After Form_Load: send the emails the opening sweep (MoveOnStrandedSMESteps)
+' queued, once nothing else is open over the app; until then the timer
+' tries again.
+Private Sub Form_Timer()
+    On Error GoTo Err_Handler
+    If Me.TimerInterval = 0 Then Exit Sub   ' already sent (a tick left over from before)
+    If NoticesShouldWait() Then Me.TimerInterval = 250: Exit Sub
+    SendSweepNotices
+    Exit Sub
+Err_Handler:
+    HandleError "pgDash.Form_Timer"
+End Sub
+
+' Send the emails the opening sweep queued, once: from Form_Timer or
+' CanLeave. They went from this person's Outlook though they didn't take the
+' step, so what wasn't sent shows in a toast of its own.
+Private Sub SendSweepNotices()
+    If Me.TimerInterval = 0 Then Exit Sub
+    Me.TimerInterval = 0
+    SendNoticesWithToast "Emails for questions moved on to the DH:"
+End Sub
+
+' The shell asks before it leaves the page (or closes the app): the opening
+' sweep's emails go first if the timer hasn't sent them yet.
+Public Function CanLeave() As Boolean
+    On Error Resume Next                    ' never keeps the person on the page
+    SendSweepNotices
+    CanLeave = True
+End Function
 
 ' ---------------------------------------------------------------------------
 ' Buttons and rows
@@ -91,7 +124,7 @@ Private Sub OpenPicked()
         Case "t": key = "review": tv = "ReviewTaskID"
         Case "q": key = "approvals": tv = "ApprovalsQuestionID"
         Case "x": key = "approvals": tv = "ApprovalsExamID"
-        Case "r": key = "qedit": TempVars("EditQuestionID") = n   ' PageAllowed("qedit") reads it
+        Case "r": key = "qedit": TempVars("EditQuestionID") = n
         Case Else: Exit Sub
     End Select
     If Not PageAllowed(key) Then
@@ -134,17 +167,31 @@ Private Sub SetTile(ByVal nm As String, ByVal v As Variant, ByVal cap As String)
 End Sub
 
 ' The topics short of approved questions: their count on the tile and their
-' lines in the alert, or that every topic has enough.
+' lines in the alert, or that every topic has enough. What the admin still
+' has to set up (SetupLeft) comes before them in the alert: until it is done
+' no exam can be generated, however many questions there are.
 Private Sub ShowShortTopics()
-    Dim n As Long, s As String
+    Dim n As Long, s As String, todo As String, noTopics As Boolean
     s = TopicsShortText(OverlapPct(), OverlapWindow(), n, 2, 32)    ' two lines, long names cut short, fit the titled alert's one line
-    If n = 0 Then
+    noTopics = Not AnyTemplateHasTopics()   ' then none can be short, but none has enough either
+    If n = 0 And noTopics Then
+        SetTile "tileShort", 0, "no active template has topics"
+        ShowAlert Me, "alShort", "No active template has topics, so no topic needs approved questions yet.", "info"
+    ElseIf n = 0 Then
         SetTile "tileShort", 0, "every active topic has enough"
         ShowAlert Me, "alShort", "Every active topic has enough approved questions for the templates that use it.", "success"
     Else
         SetTile "tileShort", n, IIf(n = 1, "topic needs", "topics need") & " more approved questions"
         ShowAlert Me, "alShort", Replace(Replace(s, "&", "&&"), vbCrLf, "; "), "warning", "Topics short of approved questions"
     End If
+    If IsExamAdmin() Then todo = SetupLeft()
+    If Len(todo) > 0 Then ShowAlert Me, "alShort", todo & ".", "info", "Still to set up, in this order"
+End Sub
+
+' The shared Reference library changed (modRefLibrary.AfterLibraryChange): it
+' may have been the last thing to set up. Its caller handles errors.
+Public Sub LibraryChanged()
+    If DataLinked() Then ShowShortTopics
 End Sub
 
 ' Everything waiting on the person, or why the list is empty.
@@ -156,7 +203,7 @@ Private Sub RefreshWaiting()
         Me.emptyWaiting_b.Caption = "My settings"
         SetVisible Me.emptyWaiting_b, True
         SetVisible Me.sfWaiting, False
-        SetEnabled Me.btnOpen, False
+        ShowOpen False
         Exit Sub
     End If
     Me.sfWaiting.Form.RecordSource = WaitingSql()
@@ -164,8 +211,16 @@ Private Sub RefreshWaiting()
     ShowEmpty Me, "emptyWaiting", n = 0, "Nothing waits on you", "Reviews, approvals and questions sent back to you show here."
     SetVisible Me.emptyWaiting_b, False
     SetVisible Me.sfWaiting, n > 0
-    SetEnabled Me.btnOpen, n > 0
+    ShowOpen n > 0
     If n > 0 Then SelectFirstRow Me.sfWaiting
+End Sub
+
+' Open, only while the list has an item to open. With nothing listed it is
+' hidden as well as off: a primary button that is only disabled keeps its
+' fill and reads as one that works.
+Private Sub ShowOpen(ByVal v As Boolean)
+    SetEnabled Me.btnOpen, v
+    SetVisible Me.btnOpen, v
 End Sub
 
 Private Sub RefreshActivity()

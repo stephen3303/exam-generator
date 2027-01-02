@@ -1,8 +1,10 @@
 # Review task for the orchestrator
 
-Requested by Stephen, 2026-10-26. Review only: make no code changes and push nothing except the reports below.
+Requested by Stephen, 2026-10-26, and partly run on 2026-10-28 (the reports in `review/reports/` say what was left untested). Run it again only when Stephen asks for a full review. Pull requests don't need it: the VM test queue tests those by itself (see "Testing on the review VMs" in `AGENTS.md`).
 
-Review the branch `phase-10-logs-release`: it holds all 10 build phases (`main` has Phases 1 to 6 so far). Check it out on each VM before you start.
+Review only: make no code changes and push nothing except the reports below. Review `main`, or the branch Stephen names, and check it out on each VM before you start.
+
+No email steps on the review VMs (Stephen, Dec 21: "No outlook tests on the vm"). List them in the reports as left out; they don't count against the verdict.
 
 Run on the Windows review VMs:
 
@@ -18,7 +20,7 @@ Run on the Windows review VMs:
    Open `access\build\ExamGenerator.accdb` and test it with `review/qa-visual-review-prompt.md`.
    Save the result as `review/reports/qa-YYYY-MM-DD.md`, with screenshots in `review/reports/screenshots/`.
 
-3. **Functional checks (VM 3).** Pull this repo and build as in step 2, on a VM with Word and Outlook. Run `review/functional-checks.md`.
+3. **Functional checks (VM 3).** Pull this repo and build as in step 2, on a VM with Word. Run `review/functional-checks.md`, without its email steps.
    Save the result as `review/reports/checks-YYYY-MM-DD.md`.
 
 Note: all 10 build phases are built, so no page should show a placeholder; one that does is a failure.

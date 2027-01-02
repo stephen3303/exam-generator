@@ -11,25 +11,24 @@ Option Explicit
 ' shows on the right; SMEs open it in the editor (Edit, or a double-click),
 ' start a new version of an approved one, or delete a draft never submitted.
 '
-' References: the shared list of references with how many current questions
-' cite each. SMEs and the admin change a reference's title, number and
-' revision, turn it off (it can't be cited again; citations stay) or delete
-' one nothing cites. New reference adds one.
+' References: the shared Reference library's publications (modRefLibrary) with
+' how many current questions cite each. A publication is added, changed and
+' retired in the library itself (New reference, More, or the Reference library
+' window), so it is the same in every app; nothing is edited here.
 '
-' Owner: the question bank (build phase 5). Depends on: modErrors,
-' modBank, modGlobals, modQuestions, modSignIn, modUI; the kit's modGridFilter,
-' modKitFiles, modKitKeys, modKitPurge, modKitUI, modKitUtil, modMenu.
+' Owner: the question bank (build phase 5). Depends on: modErrors, modBank,
+' modGlobals, modQuestions, modRefLibrary, modSignIn, modUI; the kit's
+' modGridFilter, modKitFiles, modKitKeys, modKitPurge, modKitUI, modKitUtil,
+' modMenu, modReferences, modReferencesUI.
 
 Private Const MSG_TITLE As String = "Question bank"
 
 Private m_tab As String         ' the open tab: q or r
 Private m_chip As Long          ' the status chip on (0 All ... 5 Retired)
 Private m_search As String
-Private m_refFilter As Long     ' only the questions citing this reference (0: all)
+Private m_refFilter As Long     ' only the questions citing this reference (its key, 0: all)
 Private m_qid As Long           ' the question shown on the right (0: none)
-Private m_rid As Long           ' the reference shown on the right (0: none)
-Private m_refSnap As String     ' its fields as shown, to tell whether they changed
-Private m_canRef As Boolean     ' the user may change references
+Private m_rid As Long           ' the reference shown on the right: its key (modRefLibrary), 0 for none
 
 Public Property Get HelpTopic() As String
     HelpTopic = "questions"
@@ -46,11 +45,11 @@ Private Sub Form_Load()
         SetVisible Me.sfList, False
         SetEnabled Me.btnNew, False
         SetEnabled Me.btnExport, False
+        SetVisible Me.lnkLibrary, False
         ShowQuestion 0
         Exit Sub
     End If
-    m_canRef = HasRole("SME") Or IsExamAdmin()
-    SetEnabled Me.btnNew, HasRole("SME")
+    SetEnabled Me.btnNew, True                 ' anyone may write a question, in any topic
     ChipOn Me, "chip", 0
     RefreshRefs 0
     RefreshList Nz(TempVars("BankQuestionID"), 0)
@@ -61,23 +60,12 @@ Err_Handler:
     HandleError "pgQuestions.Form_Load"
 End Sub
 
-' frmMain asks before it swaps or closes this page: a reference with
-' unsaved changes is saved, dropped or kept.
-Public Function CanLeave() As Boolean
-    On Error GoTo Err_Handler
-    CanLeave = RefLeaveOK()
-    Exit Function
-Err_Handler:
-    HandleError "pgQuestions.CanLeave"
-End Function
-
-' Ctrl+S saves the reference shown, Ctrl+N is New question (or New
-' reference on the References tab).
+' Ctrl+N is New question (or New reference on the References tab). Ctrl+S has
+' nothing to save here.
 Public Function Shortcut(ByVal action As String) As Boolean
     On Error GoTo Err_Handler
     Select Case action
         Case SHORTCUT_SAVE
-            If m_tab = "r" Then SaveRef
             Shortcut = True
         Case SHORTCUT_NEW
             NewClicked
@@ -96,10 +84,11 @@ End Function
 Public Function TabPick(ByVal key As String)
     On Error GoTo Err_Handler
     If key = m_tab Then Exit Function
-    If Not RefLeaveOK() Then Exit Function
     m_tab = key
     SelectTab Me, key
     ShowGroup
+    ' A list hidden while the window was resized gets its columns placed now.
+    GridScrollAll Me
     Exit Function
 Err_Handler:
     HandleError "pgQuestions.TabPick", key
@@ -118,7 +107,6 @@ End Function
 
 Public Sub SearchFor(ByVal text As String)
     On Error GoTo Err_Handler
-    If Not RefLeaveOK() Then Exit Sub
     m_search = Trim$(text)
     RefreshList m_qid
     RefreshRefs m_rid
@@ -218,12 +206,12 @@ Err_Handler:
     HandleError "pgQuestions.btnRefMore_Click", m_rid
 End Sub
 
-Private Sub btnRefSave_Click()
+Private Sub btnRefOpen_Click()
     On Error GoTo Err_Handler
-    SaveRef
+    If m_rid > 0 Then KitRefOpen m_rid
     Exit Sub
 Err_Handler:
-    HandleError "pgQuestions.btnRefSave_Click", m_rid
+    HandleError "pgQuestions.btnRefOpen_Click", m_rid
 End Sub
 
 Private Sub btnShowCiting_Click()
@@ -264,11 +252,10 @@ Public Sub GridClick(ByVal grid As String, ByVal dbl As Boolean)
         Case "sfList"
             id = Nz(Me.sfList.Form.txtSel, 0)
             ShowQuestion id
-            If dbl And id <> 0 Then If HasRole("SME") Or IsOwnQuestion(id) Then EditQuestion id, False
+            If dbl And id <> 0 Then EditQuestion id, False   ' read only unless they may change it
         Case "sfRefs"
             id = Nz(Me.sfRefs.Form.txtSel, 0)
             If id = m_rid Then Exit Sub
-            If Not RefLeaveOK() Then GridSelect Me.sfRefs, m_rid: Exit Sub
             ShowRef id
         Case "sfRefQs"
             id = Nz(Me.sfRefQs.Form.txtSel, 0)
@@ -298,7 +285,6 @@ Private Sub ImportClicked()
     Dim path As String, problem As String, n As Long, skipped As Long, busy As Boolean
     Dim num As Long, desc As String, src As String
     On Error GoTo Err_Handler
-    If Not RefLeaveOK() Then Exit Sub
     path = KitPickFile("Import questions", "Excel workbook|*.xlsx", "bankexport")
     If Len(path) = 0 Then Exit Sub
     KitBusy "Checking " & Mid$(path, InStrRev(path, "\") + 1) & "...": busy = True
@@ -345,18 +331,18 @@ Err_Handler:
     HandleError "pgQuestions.ImportClicked", path
 End Sub
 
-' New question (Questions tab) or New reference (References tab).
+' New question (Questions tab) or New reference (References tab): a
+' publication added to the shared library, or the one already there.
 Private Sub NewClicked()
+    Dim id As Long
     If Not DataLinked() Then Exit Sub
     If m_tab = "r" Then
-        If Not m_canRef Then Exit Sub
-        If Not RefLeaveOK() Then Exit Sub
-        If RunDialog("dlgReference", "mode=new") Then
-            RefreshRefs Nz(TempVars("RefID"), 0)
-            KitToast "Reference added. SMEs can cite it now.", "success"
-        End If
-    ElseIf HasRole("SME") Then
-        EditQuestion 0, False
+        If Not CanWriteQuestion(0) Then Exit Sub
+        id = KitRefAdd()                        ' says so itself, and offers to set the library up
+        If id <> 0 Then m_rid = id
+        If ReferencesReady() Then AfterLibraryChange
+    Else
+        EditQuestion 0, False                   ' anyone may write one, in any topic
     End If
 End Sub
 
@@ -369,15 +355,14 @@ End Sub
 
 ' The shown question's actions (More, or a right-click on its row).
 Private Sub QuestionActions(ByVal atPointer As Boolean)
-    Dim sme As Boolean, canEdit As Boolean, st As String, canNew As Boolean, canDel As Boolean, a(5) As String, k As String
+    Dim canEdit As Boolean, st As String, canNew As Boolean, canDel As Boolean, a(5) As String, k As String
     Dim problem As String, shown As Long, nm As String
     If m_qid = 0 Then Exit Sub
-    sme = HasRole("SME")
     st = QStatusName(Nz(DLookup("StatusID", "tblQuestions", "QuestionID=" & m_qid), 0))
-    If sme Then canEdit = CanWriteQuestion(m_qid)   ' its author or an SME on its topic
+    canEdit = CanWriteQuestion(m_qid)               ' its author or an SME on its topic
     canNew = canEdit And Len(NewVersionProblem(m_qid)) = 0
     canDel = canEdit And Len(DeleteProblem(m_qid)) = 0
-    a(0) = IIf(sme Or IsOwnQuestion(m_qid), "", "~") & "open|" & IIf(StatusEditable(st) And canEdit, "Edit", "Open") & "|E70F"
+    a(0) = "open|" & IIf(StatusEditable(st) And canEdit, "Edit", "Open") & "|E70F"
     a(1) = IIf(canNew, "", "~") & "newver|Edit as new version|E8C8"
     a(2) = "hist|History|E81C"
     a(3) = "copy|Copy question text|E8C8"
@@ -418,7 +403,7 @@ Private Sub RefreshList(ByVal openId As Long)
     Me.sfList.Form.RecordSource = QuestionsSql(True)
     GridHighlight Me.sfList, m_search
     title = "Questions"
-    If m_refFilter <> 0 Then title = "Questions citing " & Left$(Nz(DLookup("RefTitle", "tblSourceRefs", "RefID=" & m_refFilter), "?"), 40)
+    If m_refFilter <> 0 Then title = "Questions citing " & Left$(RefTitleOf(m_refFilter), 40)
     Me.lblListHdr.Caption = title
     SetVisible Me.lnkAllQs, m_refFilter <> 0 And m_tab = "q"
     ShowCounts
@@ -503,7 +488,8 @@ Private Function QuestionsSql(ByVal ordered As Boolean) As String
         where = "(q.QuestionText LIKE " & t & " OR tp.TopicName LIKE " & t & " OR ('Q' & q.QuestionKey) LIKE " & t & ")"
     End If
     If m_refFilter <> 0 Then
-        where = where & IIf(Len(where) > 0, " AND ", "") & "q.QuestionID IN (SELECT QuestionID FROM tblQuestionRefs WHERE RefID=" & m_refFilter & ")"
+        where = where & IIf(Len(where) > 0, " AND ", "") & "q.QuestionID IN (SELECT QuestionID FROM tblQuestionRefs WHERE RefID IN (" & _
+            RefIdsSql(m_refFilter) & "))"
     End If
     QuestionsSql = "SELECT q.QuestionID AS id, q.QuestionKey, 'Q' & q.QuestionKey & ' v' & q.VersionNo AS ref, " & _
         "Replace(Replace(Nz(q.QuestionText,''),Chr(13),' '),Chr(10),'') AS QuestionText, Left(Nz(q.QuestionText,''),255) AS qsort, " & _
@@ -518,7 +504,7 @@ End Function
 
 ' Show question qid on the right (0: the hint instead).
 Private Sub ShowQuestion(ByVal qid As Long)
-    Dim rs As DAO.Recordset, isOpen As Boolean, nm As Variant, st As String, s As String, last As Long, sme As Boolean
+    Dim rs As DAO.Recordset, isOpen As Boolean, nm As Variant, st As String, s As String, last As Long
     m_qid = qid
     isOpen = (qid <> 0)
     If isOpen Then
@@ -534,7 +520,7 @@ Private Sub ShowQuestion(ByVal qid As Long)
             st = QStatusName(Nz(rs!StatusID, 0))
             Me.lblQRef.Caption = QuestionRef(rs!QuestionKey, rs!VersionNo)
             s = st
-            If st = QS_REVIEW And Not IsNull(rs!RoleCode) Then s = s & ", waiting on the " & rs!RoleCode
+            If st = QS_REVIEW And Not IsNull(rs!RoleCode) Then s = s & ", waiting on " & IIf(rs!RoleCode = "SME", "its topic's SMEs", "the " & rs!RoleCode)
             last = Nz(DMax("AuditID", "tblAuditTrail", "ItemType='" & ITEM_QUESTION & "' AND ItemID=" & qid), 0)
             If last <> 0 Then s = s & ". " & DLookup("ActionType", "tblAuditTrail", "AuditID=" & last) & " by " & AuditWho(last)
             Me.lblQState.Caption = s & "."
@@ -546,9 +532,8 @@ Private Sub ShowQuestion(ByVal qid As Long)
             Me.lblQMark.Caption = Nz(rs!Marking, "")
             Me.lblQParts.Caption = PartsText(qid)
             Me.lblQRefs.Caption = RefsText(qid)
-            sme = HasRole("SME")
-            Me.btnOpen.Caption = IIf(StatusEditable(st) And sme, IIf(CanWriteQuestion(qid), "Edit", "Open"), "Open")
-            SetEnabled Me.btnOpen, sme Or IsOwnQuestion(qid)   ' its author opens it read only without the SME role
+            Me.btnOpen.Caption = IIf(StatusEditable(st) And CanWriteQuestion(qid), "Edit", "Open")
+            SetEnabled Me.btnOpen, True                ' anyone opens it; read only unless they may change it
             SetEnabled Me.btnMore, True
         End If
         rs.Close
@@ -589,24 +574,33 @@ End Function
 ' The references tab
 ' ---------------------------------------------------------------------------
 
-' Load the references for the search and show openId (0, or not listed:
-' the first).
+' The shared library changed (AfterLibraryChange): load both lists again,
+' keeping what was shown. Its caller handles errors.
+Public Sub LibraryChanged()
+    If Not DataLinked() Then Exit Sub
+    RefreshList m_qid
+    RefreshRefs m_rid
+End Sub
+
+' Load the references for the search and show openId (a key; 0, or not
+' listed: the first).
 Private Sub RefreshRefs(ByVal openId As Long)
     Dim g As Form, n As Long
     Set g = Me.sfRefs.Form
-    g.RecordSource = RefsSql()
+    g.RecordSource = BankRefsSql(m_search)
     GridHighlight Me.sfRefs, m_search
     n = g.RecordsetClone.RecordCount
     If m_tab = "r" Then
         If Len(m_search) > 0 Then
             ShowEmpty Me, "emptyRefs", n = 0, "No references match", "No reference's title or number has those words."
         Else
-            ShowEmpty Me, "emptyRefs", n = 0, "No references yet", "Add one with New reference, or cite one from the question editor."
+            ShowEmpty Me, "emptyRefs", n = 0, "No references yet", "Add one to the shared library with New reference, or cite one from the question editor."
             SetVisible Me.emptyRefs_b, False
         End If
         SetVisible Me.sfRefs, n > 0
     End If
-    SetCount Me.tab_r, DCount("*", "tblSourceRefs")
+    SetCount Me.tab_r, BankRefsCount()
+    Me.lblRListHdr.Caption = IIf(ReferencesReady(), "References", "References (shared library not connected)")
     If GridSelect(Me.sfRefs, openId) Then
         ShowRef openId
     ElseIf IsNull(SelectFirstRow(Me.sfRefs)) Then
@@ -614,51 +608,38 @@ Private Sub RefreshRefs(ByVal openId As Long)
     End If
 End Sub
 
-Private Function RefsSql() As String
-    Dim where As String, t As String
-    If Len(m_search) > 0 Then
-        t = Q("*" & LikeLiteral(m_search) & "*")
-        where = " WHERE r.RefTitle LIKE " & t & " OR r.RefNumber LIKE " & t
-    End If
-    RefsSql = "SELECT r.RefID AS id, r.RefTitle, r.RefNumber, r.Revision, " & _
-        "(SELECT Count(*) FROM tblQuestionRefs AS x INNER JOIN tblQuestions AS q ON x.QuestionID=q.QuestionID " & _
-        "WHERE x.RefID=r.RefID AND q.StatusID<>" & QStatusID(QS_RETIRED) & ") AS cited, IIf(Nz(r.IsActive,False),'Active','Off') AS state " & _
-        "FROM tblSourceRefs AS r" & where & " ORDER BY r.RefTitle, r.RefNumber"
-End Function
-
 ' Show reference rid on the right (0: the hint instead).
 Private Sub ShowRef(ByVal rid As Long)
-    Dim rs As DAO.Recordset, isOpen As Boolean, nm As Variant, n As Long, c As Control
+    Dim d As Object, isOpen As Boolean, nm As Variant, n As Long, c As Control
     m_rid = rid
     isOpen = (rid <> 0)
     If isOpen Then
-        Set rs = CurrentDb.OpenRecordset("SELECT * FROM tblSourceRefs WHERE RefID=" & rid, dbOpenSnapshot)
-        If rs.EOF Then
+        Set d = RefDetail(rid)
+        If d Is Nothing Then
             isOpen = False: m_rid = 0
         Else
-            Me.txtRefTitle = rs!RefTitle
-            Me.txtRefNumber = rs!RefNumber
-            Me.txtRefRev = rs!Revision
-            Me.lblRefState.Caption = IIf(Nz(rs!IsActive, False), "", "Turned off: it can't be cited again.")
+            ' A label reads & as its shortcut mark, so it is doubled.
+            Me.lblRefTitle.Caption = Replace(d("title"), "&", "&&")
+            Me.lblRefTitle.ControlTipText = TipText(d("title"))
+            Me.lblRefNumber.Caption = IIf(Len(d("number")) > 0, Replace(d("number"), "&", "&&"), "None")
+            Me.lblRefRev.Caption = IIf(Len(d("rev")) > 0, Replace(d("rev"), "&", "&&"), "None")
+            Me.lblRefState.Caption = Replace(IIf(Len(d("state")) > 0, d("state"), IIf(Len(d("marking")) > 0, "Marked " & d("marking") & ".", "")), "&", "&&")
+            SetEnabled Me.btnRefOpen, d("hasDoc")
         End If
-        rs.Close
     End If
     If isOpen Then
         Me.sfRefQs.Form.RecordSource = "SELECT q.QuestionID AS id, 'Q' & q.QuestionKey & ' v' & q.VersionNo AS ref, " & _
             "Replace(Replace(Nz(q.QuestionText,''),Chr(13),' '),Chr(10),'') AS QuestionText, s.StatusName AS status " & _
-            "FROM (tblQuestionRefs AS x INNER JOIN tblQuestions AS q ON x.QuestionID=q.QuestionID) " & _
-            "LEFT JOIN tblStatuses AS s ON q.StatusID=s.StatusID WHERE x.RefID=" & rid & " AND q.StatusID<>" & QStatusID(QS_RETIRED) & " ORDER BY q.QuestionKey DESC"
+            "FROM tblQuestions AS q LEFT JOIN tblStatuses AS s ON q.StatusID=s.StatusID WHERE q.QuestionID IN (SELECT x.QuestionID " & _
+            "FROM tblQuestionRefs AS x WHERE x.RefID IN (" & RefIdsSql(rid) & ")) AND q.StatusID<>" & QStatusID(QS_RETIRED) & _
+            " ORDER BY q.QuestionKey DESC"
         Me.sfRefQs.Form.txtSel = Null
         n = Me.sfRefQs.Form.RecordsetClone.RecordCount
         Me.capRefQs.Caption = "QUESTIONS CITING IT (" & n & ")"
         SetEnabled Me.btnShowCiting, n > 0
     End If
-    For Each nm In Array("txtRefTitle", "txtRefNumber", "txtRefRev")
-        Me.Controls(nm).Locked = Not m_canRef
-    Next
-    SetEnabled Me.btnRefSave, m_canRef And isOpen
-    SetEnabled Me.btnRefMore, m_canRef And isOpen
-    For Each nm In Array("capRefTitle", "txtRefTitle", "capRefNumber", "txtRefNumber", "capRefRev", "txtRefRev", "btnRefSave", _
+    SetEnabled Me.btnRefMore, isOpen
+    For Each nm In Array("capRefTitle", "lblRefTitle", "capRefNumber", "lblRefNumber", "capRefRev", "lblRefRev", "btnRefOpen", _
             "lblRefState", "capRefQs", "sfRefQs", "btnShowCiting")
         SetVisible Me.Controls(nm), isOpen And m_tab = "r"
     Next
@@ -666,106 +647,69 @@ Private Sub ShowRef(ByVal rid As Long)
         If c.Name Like "hdrRefQs*" Then SetVisible c, isOpen And m_tab = "r"
     Next
     SetVisible Me.lblRefEmpty, Not isOpen And m_tab = "r"
-    m_refSnap = RefSnapshot()
 End Sub
 
-Private Function RefSnapshot() As String
-    RefSnapshot = Nz(Me.txtRefTitle, "") & "|" & Nz(Me.txtRefNumber, "") & "|" & Nz(Me.txtRefRev, "")
+' A reference's title from its key, "?" when it has gone.
+Private Function RefTitleOf(ByVal rid As Long) As String
+    Dim d As Object
+    Set d = RefDetail(rid)
+    If d Is Nothing Then RefTitleOf = "?" Else RefTitleOf = d("title")
 End Function
 
-' Save the shown reference's fields. False when they can't be saved (the
-' user was told why) or the user backed out.
-Private Function SaveRef() As Boolean
-    Dim problem As String, n As Long
-    If m_rid = 0 Or Not m_canRef Then SaveRef = True: Exit Function
-    If RefSnapshot() = m_refSnap Then SaveRef = True: Exit Function
-    problem = RefProblem(Me.txtRefTitle, Me.txtRefNumber, Me.txtRefRev, m_rid)
-    If Len(problem) > 0 Then KitMsgBox problem, vbExclamation, MSG_TITLE: Exit Function
-    n = DCount("*", "tblQuestionRefs", "RefID=" & m_rid)
-    If n > 0 Then
-        If KitMsgBox(n & IIf(n = 1, " question cites", " questions cite") & " this reference, approved ones included, and will show " & _
-                "the change. Correcting a typo or a revision is fine; a different document should be a new reference." & vbCrLf & vbCrLf & _
-                "Save the change?", vbOKCancel + vbQuestion, MSG_TITLE) <> vbOK Then Exit Function
-    End If
-    On Error GoTo Fail
-    ChangeReference m_rid, Me.txtRefTitle, Me.txtRefNumber, Me.txtRefRev     ' checks the right now, and writes the audit row
-    On Error GoTo 0
-    RefreshRefs m_rid
-    Me.lblRefState.Caption = "Saved."
-    SaveRef = True
-    Exit Function
-Fail:
-    If Err.Number = 3022 Then               ' another reference got this title and number at this moment
-        KitMsgBox "There is already a reference with this title and number, so this one wasn't changed.", vbExclamation, MSG_TITLE
-        Exit Function
-    End If
-    RaiseAgain "pgQuestions.SaveRef", m_rid
-End Function
-
-' Delete reference rid. False when a question has cited it since the check
-' before the confirm (error 3200 on the rQR_R relationship): the user is told.
-Private Function DeleteRef(ByVal rid As Long) As Boolean
-    On Error GoTo Fail
-    DeleteReference rid
-    DeleteRef = True
-    Exit Function
-Fail:
-    If Err.Number = 3200 Then
-        KitMsgBox "A question has just cited this reference, so it can't be deleted. Turn it off instead.", vbInformation, MSG_TITLE
-        Exit Function
-    End If
-    RaiseAgain "pgQuestions.DeleteRef", rid
-End Function
-
-' Before the shown reference is left: save, drop or stay.
-Private Function RefLeaveOK() As Boolean
-    If m_rid = 0 Or Not m_canRef Or RefSnapshot() = m_refSnap Then RefLeaveOK = True: Exit Function
-    Select Case KitMsgBox("Save your changes to the reference """ & Nz(Me.txtRefTitle, "") & """?", vbYesNoCancel + vbQuestion, MSG_TITLE)
-        Case vbYes: RefLeaveOK = SaveRef()
-        Case vbNo: ShowRef m_rid: RefLeaveOK = True
-    End Select
-End Function
-
-' The shown reference's actions: turn off or on, its questions, delete.
+' The shown reference's actions (More, or a right-click on its row): open
+' its document, change it in the library (Library editors and Personnel
+' admins) or put it there (the admin, a row not in it yet), its questions,
+' and the library's window.
 Private Sub RefActions(ByVal atPointer As Boolean)
-    Dim isOn As Boolean, nAll As Long, a(3) As String, k As String, nm As String
-    If m_rid = 0 Or Not m_canRef Then Exit Sub
-    If Not RefLeaveOK() Then Exit Sub
-    isOn = Nz(DLookup("IsActive", "tblSourceRefs", "RefID=" & m_rid), False)
-    nAll = DCount("*", "tblQuestionRefs", "RefID=" & m_rid)
-    a(0) = "onoff|" & IIf(isOn, "Turn off|E8D8", "Turn on|E8FB")
-    a(1) = IIf(nAll > 0, "", "~") & "citing|Show citing questions|E8A5"
-    a(2) = "-"
-    a(3) = IIf(nAll = 0, "", "~") & "del|!Delete reference|E74D"
-    If atPointer Then k = KitMenuAt(a(0), a(1), a(2), a(3)) Else k = KitMenu(Me.btnRefMore, a(0), a(1), a(2), a(3))
-    nm = Nz(DLookup("RefTitle", "tblSourceRefs", "RefID=" & m_rid), "")
-    If k = "onoff" Or k = "del" Then RequireReferenceWriter
+    Dim a(4) As String, k As String, d As Object, canEdit As Boolean
+    If m_rid = 0 Then Exit Sub
+    Set d = RefDetail(m_rid)
+    If d Is Nothing Then Exit Sub
+    If m_rid > 0 And ReferencesReady() Then canEdit = RefIsEditor()
+    a(0) = IIf(d("hasDoc"), "", "~") & "open|Open document|E8A7"
+    a(1) = IIf(canEdit, "", "~") & "edit|Change in the library...|E70F"
+    If d("held") And ReferencesReady() Then a(1) = IIf(IsExamAdmin(), "", "~") & "put|Put it in the library...|E710"
+    a(2) = IIf(DCount("*", "tblQuestionRefs", "RefID IN (" & RefIdsSql(m_rid) & ")") > 0, "", "~") & "citing|Show citing questions|E8A5"
+    a(3) = "-"
+    a(4) = "lib|Open the Reference library|E736"
+    If atPointer Then k = KitMenuAt(a(0), a(1), a(2), a(3), a(4)) Else k = KitMenu(Me.btnRefMore, a(0), a(1), a(2), a(3), a(4))
     Select Case k
-        Case "onoff"
-            SetReferenceActive m_rid, Not isOn
-            RefreshRefs m_rid
-            KitToast IIf(isOn, "Turned off. Questions citing it keep it; no new citations.", "Turned on."), "success"
-        Case "citing"
-            ShowCiting m_rid, 0
-        Case "del"
-            If DCount("*", "tblQuestionRefs", "RefID=" & m_rid) > 0 Then
-                KitMsgBox "A question cites """ & nm & """, so it can't be deleted. Turn it off instead.", vbInformation, MSG_TITLE
-                Exit Sub
-            End If
-            If KitMsgBox("Delete the reference """ & nm & """? No question cites it.", vbYesNo + vbQuestion + vbDefaultButton2, _
-                    MSG_TITLE) <> vbYes Then Exit Sub
-            If Not DeleteRef(m_rid) Then Exit Sub
-            m_rid = 0
-            RefreshRefs 0
-            KitToast "Reference deleted.", "destructive"
+        Case "open": KitRefOpen m_rid
+        Case "edit": If RunDialog(REF_FORM, CStr(m_rid)) Then AfterLibraryChange
+        Case "put": PutInLibrary
+        Case "citing": ShowCiting m_rid, 0
+        Case "lib": OpenReferenceLibrary
     End Select
+End Sub
+
+' Put the shown row, one held back (modRefLibrary), in the library: the admin
+' adds the publication there under its right number, or names the one it is,
+' and the questions citing the row cite that from then on.
+Private Sub PutInLibrary()
+    Dim id As Long, d As Object, e As Object
+    Set d = RefDetail(m_rid)
+    If d Is Nothing Then Exit Sub
+    If d("off") Then
+        If KitMsgBox("This reference had been turned off. From now on it goes by the library: if it is active there, it can be cited " & _
+            "again, until a Library editor retires it." & vbCrLf & vbCrLf & "Go on?", vbYesNo + vbQuestion + vbDefaultButton2, MSG_TITLE) <> vbYes Then Exit Sub
+    End If
+    id = KitRefAdd(d("title"))
+    If id = 0 Then Exit Sub
+    Set e = RefDetail(id)
+    If e Is Nothing Then Exit Sub
+    If RefTitleKey(e("title")) <> RefTitleKey(d("title")) Then
+        If KitMsgBox("Questions citing" & vbCrLf & RefText(-m_rid) & vbCrLf & vbCrLf & "will then cite" & vbCrLf & RefLabel(id) & vbCrLf & _
+            vbCrLf & "Is it the same publication?", vbYesNo + vbQuestion + vbDefaultButton2, MSG_TITLE) <> vbYes Then Exit Sub
+    End If
+    LinkToEntry -m_rid, id
+    m_rid = id
+    AfterLibraryChange
 End Sub
 
 ' The Questions tab showing only the questions citing reference rid, with
 ' qid shown (0: the first).
 Private Sub ShowCiting(ByVal rid As Long, ByVal qid As Long)
     If rid = 0 Then Exit Sub
-    If Not RefLeaveOK() Then Exit Sub
     m_refFilter = rid
     m_chip = 0
     ChipOn Me, "chip", 0
@@ -790,8 +734,8 @@ Private Sub ShowGroup()
         If Len(nm) > 0 Then SetVisible Me.Controls(nm), Not onQ
     Next
     Me.btnNew.Caption = IIf(onQ, "New question", "New reference")
-    Me.btnNew.ControlTipText = IIf(onQ, "New question (Ctrl+N)", "Add a reference to the shared list (Ctrl+N)")
-    If DataLinked() Then SetEnabled Me.btnNew, IIf(onQ, HasRole("SME"), m_canRef)
+    Me.btnNew.ControlTipText = IIf(onQ, "New question (Ctrl+N)", "Add a reference to the shared Reference library (Ctrl+N)")
+    If DataLinked() Then SetEnabled Me.btnNew, IIf(onQ, True, CanWriteQuestion(0))   ' a new reference: anyone who may write
     SetVisible Me.lnkAllQs, onQ And m_refFilter <> 0
     If onQ Then
         ShowEmpty Me, "emptyRefs", False

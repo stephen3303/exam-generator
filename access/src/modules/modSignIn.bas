@@ -3,7 +3,8 @@ Option Explicit
 
 ' Exam Generator (Access edition) - start-up and sign-in (build phase 2).
 '
-' frmMain's Form_Load runs AppStartUp under the splash:
+' frmMain's Form_Load runs AppStartUp under the splash (through AppStart and
+' modDataFiles.DataFilesStart):
 '   1. the shared data file: KitEnsureBackend finds it next to the front end or
 '      asks for it when it has moved;
 '   2. its version (tblSettings SchemaVersion) against DATA_VERSION, so an old
@@ -16,7 +17,10 @@ Option Explicit
 '      is told why and who to ask, and the app closes;
 '   5. the help (KitHelpSync): topics new in this build's help.txt go into the
 '      data file's help_topic table, then that table, with the admin's edits,
-'      replaces the build's copy, so F1 shows the edited text.
+'      replaces the build's copy, so F1 shows the edited text;
+'   6. the shared Reference library (StartReferences, modRefLibrary): linked
+'      when it is beside the Personnel file, and the references questions cite
+'      are brought in step with it.
 ' Then ShowPagesForRoles hides the sidebar pages they can't use, and
 ' frmMain.RoutePage sends any other way in (Ctrl+K) to the dashboard.
 '
@@ -24,6 +28,10 @@ Option Explicit
 ' sign-in screen, so someone else can use this copy without closing Access;
 ' signing in reopens frmMain, whose AppStartUp skips step 3 and reads the
 ' new person's roles.
+'
+' The Data files page (modDataFiles) links this copy to other files and has
+' the app start again on them the same way (AppRestart). A start-up that then
+' fails goes back to the files used before (modDataFiles.DataFilesStart).
 '
 ' The first Personnel admin to open a new data file (tblPeople still empty)
 ' becomes its Exam Generator admin, so it can be set up from the app. That
@@ -45,10 +53,10 @@ Option Explicit
 ' the plain reason, not as a fault.
 '
 ' Owner: start-up and sign-in (build phase 2). Depends on: modAdmin,
-' modErrors, modGlobals; the kit's modKitBackend, modKitHelp, modKitLocks,
+' modDataFiles, modErrors, modGlobals, modQuestions; the kit's modKitBackend, modKitHelp, modKitLocks,
 ' modKitShell, modKitUI, modKitUtil, modPersonnel, modPersonnelUI.
 
-Public Const DATA_VERSION As Long = 4            ' the tblSettings SchemaVersion this copy reads
+Public Const DATA_VERSION As Long = 5            ' the tblSettings SchemaVersion this copy reads
 
 ' Raised by the checks made at the point of a write when the signed-in person
 ' may not make it. Err.Description is the reason, written for the user.
@@ -59,39 +67,91 @@ Private Const PROBE_TABLE As String = "tblSettings"
 ' kept in tblSettings so the admin is told at each start until fixed by hand.
 Private Const SET_UPGRADE_SKIPPED As String = "UpgradeSkipped"
 Private m_skipped As String                     ' the checks this run of UpgradeData left out
+Private m_askSignIn As Boolean   ' signing in again shows the sign-in screen (AppNoteSignIn)
 Private m_skipShown As Boolean   ' TellAdminSkipped has shown its notice in this session
 
 ' Whether the signed-in person may open a page, from the roles read at
 ' sign-in (TempVars): admin pages for the admin, the rest by role. It only
 ' decides what the sidebar shows and where Ctrl+K may go; every write checks
 ' the right again in the data file.
-'   key   a sidebar key, or settings or qedit (keys only PageForm knows)
-'         (qedit: an SME, or the author of the question it is opening, who sees
-'         it read only unless they may change it: QuestionWriteProblem)
+'   key   a sidebar key, or settings, datafiles or qedit (keys only PageForm knows)
+'         (qedit: anyone, since anyone may write a question in any topic; a
+'         question opens read only unless they may change it:
+'         QuestionWriteProblem)
 ' Returns True for every page in a UI-only build (no data file).
-' Errors: the engine's (qedit reads the question's author).
+' Errors: the engine's.
 Public Function PageAllowed(ByVal key As String) As Boolean
     If Not DataLinked() Then PageAllowed = True: Exit Function
     Select Case key
-        Case "dash", "exams", "questions", "stats", "settings": PageAllowed = True
+        Case "dash", "exams", "questions", "stats", "settings", "datafiles": PageAllowed = True
         Case "review": PageAllowed = HasRole("SME")
-        Case "qedit": PageAllowed = HasRole("SME") Or IsOwnQuestion(Nz(TempVars("EditQuestionID"), 0))
-        Case "approvals": PageAllowed = HasRole("DH") Or HasRole("XO") Or HasRole("SM")
+        Case "qedit": PageAllowed = True
+        Case "approvals": PageAllowed = HasRole("SME") Or HasRole("DH") Or HasRole("XO") Or HasRole("SM")  ' SMEs review their topics' questions
         Case "topics", "templates", "people", "rules", "helptopics", "logs": PageAllowed = IsExamAdmin()
     End Select
 End Function
 
-' Start-up, run by frmMain.Form_Load under the splash: the data file and its
-' version, sign-in, the person's roles and the help (see the top of the
-' module).
+' The start-up (AppStartUp) for frmMain, which runs it through DataFilesStart
+' (modDataFiles).
+' Returns True when the app may open.
+' Errors: none (shown and logged by HandleError, then False).
+Public Function AppStart() As Boolean
+    On Error GoTo Fail
+    AppStart = AppStartUp()
+    Exit Function
+Fail:
+    HandleError "modSignIn.AppStart", "start up"
+End Function
+
+' The files behind the app are about to change (modDataFiles): note whether
+' the person signed in is this Windows account's own. If they have to sign in
+' again after it, the owner is signed in by Windows as when the app opens;
+' anyone else gets the sign-in screen, not the owner's session (unless the
+' new Personnel file has to be set up first), and no screen either when they
+' could choose the owner's first password there (AppStartUp).
+' Errors: none (the sign-in screen, when the Personnel file can't be read).
+Public Sub AppNoteSignIn()
+    m_askSignIn = True
+    On Error Resume Next
+    m_askSignIn = Not SignedInByWindows()
+End Sub
+
+' True when the signed-in person is this Windows account's own.
+' Errors: the engine's.
+Public Function SignedInByWindows() As Boolean
+    SignedInByWindows = (SignedInPersonID() = PersonnelWindowsPersonId())
+End Function
+
+' The files behind the app have just changed (modDataFiles): drop what this
+' session remembers of the old ones and open the main window again on page
+' pg, whose start-up checks the data file, reads the person's roles and
+' brings the help up to date, as when the app opens.
+'   signOut   the Personnel file changed too, so sign in again from it
+' Errors: Access's.
+' Side effects: clears the roles, the pages' hand-off TempVars and, with
+'   signOut, the session.
+Public Sub AppRestart(ByVal pg As String, ByVal signOut As Boolean)
+    ClearRoles
+    DropHandOffs
+    ForgetStatuses
+    m_skipShown = False
+    ForgetUnlinked
+    If signOut Then PersonnelSignOut
+    If IsFormOpen("dlgToast") Then DoCmd.Close acForm, "dlgToast", acSaveNo
+    If IsFormOpen("frmMain") Then Forms("frmMain").Reopen pg
+End Sub
+
+' Start-up, run by AppStart under the splash: the data file and its
+' version, sign-in, the person's roles, the help and the Reference library
+' (see the top of the module).
 ' Returns True when the app may open, False when it should close (the user
 ' cancelled, or can't use it and was told why).
-' Errors: the kit's and the engine's pass up to frmMain's handler.
+' Errors: the kit's and the engine's pass up to AppStart.
 ' Side effects: may relink the data file (KitEnsureBackend), sign the user in
 '   (TempVars), make the first admin of a new data file (LoadRoles) and
 '   update the help table (KitHelpSync).
 Public Function AppStartUp() As Boolean
-    Dim problem As String
+    Dim problem As String, askNow As Boolean
     If Not DataLinked() Then AppStartUp = True: Exit Function
     If Not TableExists(PROBE_TABLE) Then
         KitMsgBox "This copy of " & APP_NAME & " has lost its link to the data file, so it can't open. " & _
@@ -106,17 +166,31 @@ Public Function AppStartUp() As Boolean
         Exit Function
     End If
     If SignedInPersonID() = 0 Then          ' a palette switch reopens the shell already signed in
-        If Not KitPersonnelStart(PROBE_TABLE, APP_CODE) Then Exit Function
+        If m_askSignIn Then askNow = (PersonnelStatus(PROBE_TABLE) = PERSONNEL_READY)
+        If askNow Then
+            If OwnerNeedsPassword() > 0 Then
+                HideShellPages
+                KitMsgBox OwnerPasswordText(), vbExclamation, APP_NAME
+                Exit Function
+            End If
+            If Not KitPersonnelSignOut(APP_CODE) Then Exit Function
+        ElseIf Not KitPersonnelStart(PROBE_TABLE, APP_CODE) Then
+            Exit Function
+        End If
     End If
     SplashStatus "Loading your roles" & ChrW(8230)
     problem = LoadRoles()
     If Len(problem) > 0 Then
+        HideShellPages                      ' the message shows over the shell: no pages behind it
         KitMsgBox problem, vbExclamation, APP_NAME
         Exit Function
     End If
     SplashStatus "Loading help" & ChrW(8230)
     SyncHelp
+    SplashStatus "Opening the Reference library" & ChrW(8230)
+    StartReferences                         ' logs its own failures and never stops the app
     TellAdminSkipped
+    TellAdminUnlinked
     AppStartUp = True
 End Function
 
@@ -151,12 +225,32 @@ Fail:
     LogError "modSignIn.SyncHelp"
 End Sub
 
-' Hide the sidebar pages the signed-in person can't use (PageAllowed).
+' Hide every page of the sidebar, for a person who can't use the app (no
+' role, access turned off): the message saying why shows over the shell,
+' which shouldn't list pages they can't open behind it. Help and My settings
+' are links, not pages, and stay. Only looks, so a failure is logged.
+Private Sub HideShellPages()
+    Dim frm As Form, it As Variant
+    On Error GoTo Fail
+    If Not IsFormOpen(SHELL_FORM) Then Exit Sub
+    Set frm = Forms(SHELL_FORM)
+    For Each it In ShellItems(frm)
+        If it(4) = "page" Then ShellShowItem frm, CStr(it(0)), False
+    Next
+    Exit Sub
+Fail:
+    LogError "modSignIn.HideShellPages"
+End Sub
+
+' Show the sidebar pages the signed-in person can use and hide the rest
+' (PageAllowed). Pages everyone has are listed too: a start-up that failed
+' and went on with other files (DataFilesStart) has hidden every page
+' (HideShellPages).
 '   frm   the shell, frmMain
 ' Errors: the kit's (ShellShowItem).
 Public Sub ShowPagesForRoles(frm As Form)
     Dim k As Variant
-    For Each k In Array("review", "approvals", "topics", "templates", "people", "rules", "helptopics", "logs")
+    For Each k In Array("dash", "review", "approvals", "exams", "questions", "stats", "topics", "templates", "people", "rules", "helptopics", "logs")
         ShellShowItem frm, CStr(k), PageAllowed(CStr(k))
     Next
 End Sub
@@ -172,7 +266,6 @@ End Sub
 '   new person's roles (AppStartUp); a person without a role is told why and
 '   the app closes, as at start-up.
 Public Function AppSignOut()
-    Dim v As Variant
     On Error GoTo Err_Handler
     If Not DataLinked() Then Exit Function
     If IsFormOpen("frmMain") Then
@@ -180,13 +273,7 @@ Public Function AppSignOut()
     End If
     If Not OwnerPasswordReady() Then Exit Function
     ClearRoles
-    ' The pages' hand-offs name the last person's items: drop them.
-    On Error Resume Next                    ' one that was never set
-    For Each v In Array("BankQuestionID", "EditQuestionID", "EditMode", "ExamsExamID", _
-            "ApprovalsExamID", "ApprovalsQuestionID", "ReviewTaskID")
-        TempVars.Remove v
-    Next
-    On Error GoTo Err_Handler
+    DropHandOffs
     If Not KitPersonnelSignOut(APP_CODE) Then
         DoCmd.Quit acQuitSaveNone
         Exit Function
@@ -200,22 +287,44 @@ Err_Handler:
     HandleError "modSignIn.AppSignOut"
 End Function
 
-' The sign-in screen lets whoever runs this Windows account choose its
-' owner's first app password (the kit's PersonnelCanSetFirstPassword), which
-' after Sign out could be someone else using the owner's session. True when
-' that can't happen: no person has this Windows account, theirs has an app
-' password already, or the owner is the one signing out and chooses one now.
+' The pages' hand-offs name the last person's (or data file's) items: drop them.
+Private Sub DropHandOffs()
+    Dim v As Variant
+    On Error Resume Next                    ' one that was never set
+    For Each v In Array("BankQuestionID", "EditQuestionID", "EditMode", "ExamsExamID", _
+            "ApprovalsExamID", "ApprovalsQuestionID", "ReviewTaskID")
+        TempVars.Remove v
+    Next
+End Sub
+
+' The person_id of this Windows account's owner when they have no app password
+' yet, else 0. The sign-in screen lets whoever runs this Windows account
+' choose it (the kit's PersonnelCanSetFirstPassword), so it may only be shown
+' to someone else when this is 0.
+' Errors: the engine's and the kit's.
+Private Function OwnerNeedsPassword() As Long
+    Dim owner As Long
+    owner = PersonnelWindowsPersonId()
+    If owner = 0 Then Exit Function
+    If PersonnelCanSetFirstPassword(Nz(DLookup("username", PERSON_TABLE, "person_id=" & owner), "")) Then OwnerNeedsPassword = owner
+End Function
+
+' What someone who signed in with a password is told when the files change to
+' a Personnel file where OwnerNeedsPassword.
+Public Function OwnerPasswordText() As String
+    OwnerPasswordText = "You can't sign in with your password there yet: the owner of this Windows account has no app password in " & _
+        "its Personnel file, so whoever is at this computer could choose one for them. Ask the owner or a Personnel admin to set one."
+End Function
+
+' Before Sign out shows the sign-in screen to whoever comes next: True when
+' they can't choose this Windows account's owner's first app password there
+' (OwnerNeedsPassword), or the owner is the one signing out and chooses one now.
 ' False, having said why, otherwise.
 ' Errors: the engine's and the kit's.
 Private Function OwnerPasswordReady() As Boolean
-    Dim owner As Long, user As String, p1 As Variant, p2 As Variant, problem As String
-    owner = PersonnelWindowsPersonId()
+    Dim owner As Long, p1 As Variant, p2 As Variant, problem As String
+    owner = OwnerNeedsPassword()
     If owner = 0 Then OwnerPasswordReady = True: Exit Function
-    user = Nz(DLookup("username", PERSON_TABLE, "person_id=" & owner), "")
-    If Not PersonnelCanSetFirstPassword(user) Then
-        OwnerPasswordReady = True
-        Exit Function
-    End If
     If owner <> SignedInPersonID() Then
         KitMsgBox "Sign out isn't available on this Windows account yet: its owner has no app password, so the next " & _
             "person could choose one for them. Ask the owner or a Personnel admin to set one.", vbExclamation, "Sign out"
@@ -282,6 +391,7 @@ Public Function DataVersionProblem() As String
         Exit Function
     End If
     If v >= 2 Then EnsureLinkHas "tblExamTopics", "ChangeNo"
+    If v >= 5 Then EnsureLinkHas "tblSourceRefs", "LibRefID"
     DataVersionProblem = KitVersionProblem(v, DATA_VERSION, "", "")
 End Function
 
@@ -331,6 +441,8 @@ End Function
 '   3: the unique indexes and relationships new data files have (UpgradeTo3).
 '   4: ixAuditOn, the audit trail by date (Admin: Logs searches it by day),
 '      and ixAuditPerson, by person and item (the Dashboard's recent activity).
+'   5: tblSourceRefs links to the shared Reference library (UpgradeTo5). Its
+'      rows are matched to the library after sign-in (modRefLibrary).
 Private Function UpgradeData(ByVal v As Long) As Long
     Dim db As DAO.Database, td As DAO.TableDef, fld As DAO.Field, has As Boolean, n As Long, d As String
     On Error GoTo Fail
@@ -358,6 +470,7 @@ Private Function UpgradeData(ByVal v As Long) As Long
         AddIndexIfMissing db, "ixAuditOn", "tblAuditTrail", "ActionOn", False
         AddIndexIfMissing db, "ixAuditPerson", "tblAuditTrail", "PersonID, ItemType, ItemID", False
     End If
+    If v < 5 Then UpgradeTo5 db
     ' A check left out is recorded with the version, so the admin is told (TellAdminSkipped).
     If Len(m_skipped) > 0 Then
         db.Execute "DELETE FROM tblSettings WHERE SettingKey=" & Q(SET_UPGRADE_SKIPPED), dbFailOnError
@@ -425,13 +538,51 @@ Private Sub UpgradeTo3(db As DAO.Database)
     AddIndexIfMissing db, "uxMarking", "tblClassLevels", "Marking"
     AddIndexIfMissing db, "uxPortionMark", "tblClassLevels", "PortionMark"
     AddIndexIfMissing db, "uxRoleCode", "tblRoles", "RoleCode"
-    AddIndexIfMissing db, "uxRefTitleNumber", "tblSourceRefs", "RefTitle, RefNumber"
     AddRelationIfMissing db, "rQ_Step", "tblRoles", "RoleID", "tblQuestions", "CurrentStepRoleID"
     AddRelationIfMissing db, "rE_Step", "tblRoles", "RoleID", "tblExams", "CurrentStepRoleID"
     AddRelationIfMissing db, "rE_C", "tblClassLevels", "ClassLevelID", "tblExams", "OverallClassLevelID"
     AddRelationIfMissing db, "rET_P", "tblPeople", "PersonID", "tblExamTopics", "SignedOffByPersonID"
     AddRelationIfMissing db, "rTk_CP", "tblPeople", "PersonID", "tblTasks", "CompletedByPersonID"
     AddRelationIfMissing db, "rQ_Rep", "tblQuestions", "QuestionID", "tblQuestions", "ReplacesQuestionID"
+End Sub
+
+' Step 5: tblSourceRefs gains the library entry each reference is (LibRefID,
+' LibStamp) and room for the library's longer titles and revisions. Its
+' unique index on title and number goes: the text now follows the library,
+' where two references from the old list can be one publication. No row and no
+' citation changes. The help topics whose text changed after version 4 and
+' that nobody edited go too, so SyncHelp puts this build's text in their place.
+' Errors: all pass up, a table another copy holds open among them.
+Private Sub UpgradeTo5(db As DAO.Database)
+    Dim ix As DAO.Index, has As Boolean
+    For Each ix In db.TableDefs("tblSourceRefs").Indexes
+        If ix.Name = "uxRefTitleNumber" Then has = True
+    Next
+    If has Then db.Execute "DROP INDEX uxRefTitleNumber ON tblSourceRefs", dbFailOnError
+    AddColumnIfMissing db, "tblSourceRefs", "LibRefID", "LONG"
+    AddColumnIfMissing db, "tblSourceRefs", "LibStamp", "DATETIME"
+    db.Execute "ALTER TABLE tblSourceRefs ALTER COLUMN RefTitle TEXT(255)", dbFailOnError
+    db.Execute "ALTER TABLE tblSourceRefs ALTER COLUMN Revision TEXT(80)", dbFailOnError
+    db.TableDefs.Refresh
+    db.TableDefs("tblSourceRefs").Fields("RefTitle").Required = True        ' ALTER COLUMN takes no NOT NULL
+    AddIndexIfMissing db, "ixRefLib", "tblSourceRefs", "LibRefID", False
+    db.Execute "DELETE FROM help_topic WHERE updated_by='help.txt' AND topic_key IN ('start', 'dash', 'questions', " & _
+        "'questions.bank', 'qedit', 'qedit.reference', 'logs', 'settings')", dbFailOnError
+    CurrentDb.TableDefs("tblSourceRefs").RefreshLink        ' the link shows the new columns
+End Sub
+
+' Add column col (SQL type kind) to tbl unless it is there. Another copy
+' upgrading at the same moment may add it first (3380).
+Private Sub AddColumnIfMissing(db As DAO.Database, ByVal tbl As String, ByVal col As String, ByVal kind As String)
+    Dim fld As DAO.Field, n As Long, d As String
+    For Each fld In db.TableDefs(tbl).Fields
+        If StrComp(fld.Name, col, vbTextCompare) = 0 Then Exit Sub
+    Next
+    On Error Resume Next
+    db.Execute "ALTER TABLE " & tbl & " ADD COLUMN " & col & " " & kind, dbFailOnError
+    n = Err.Number: d = Err.Description
+    On Error GoTo 0
+    If n <> 0 And n <> 3380 Then Err.Raise n, "modSignIn.UpgradeData", d
 End Sub
 
 ' Add index nm on tbl (cols), unique unless isUnique is False, unless the

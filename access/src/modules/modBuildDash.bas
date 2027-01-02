@@ -32,8 +32,8 @@ Private Function ActivityCols() As Variant
 End Function
 
 Private Function StatTopicCols() As Variant
-    StatTopicCols = Array("TopicName|Topic|160|bs", "nq|Given|56|r", "nx|Exams|56|r", "nref|Refs|52|r", _
-        "top_txt|Top share|88|r|top_pct", "top_ref_txt|Most cited reference|176|s")
+    StatTopicCols = Array("TopicName|Topic|196|bs", "nq|Given|56|r", "nx|Exams|56|r", "nref|Refs|52|r", _
+        "top_txt|Top share|88|r|top_pct", "top_ref_txt|Top reference|140|s")
 End Function
 
 Private Function StatRefCols() As Variant
@@ -52,7 +52,7 @@ Public Sub Build_pgDash()
     Dim c As Control, y As Long, h As Long, tw As Long, i As Long, x As Long, mw As Long, d As Object
     Dim tiles As Variant, labels As Variant, glyphs As Variant
     NewForm "", 0, PAGE_W, PAGE_H
-    Ev F, "OnLoad"
+    Ev F, "OnLoad", "OnTimer"             ' OnTimer: the opening sweep's emails, sent once loaded
     PageHeader "Dashboard", "What waits on you, and the topics short of approved questions. " & _
         "Turn the list off, or emails on, under My settings.", PAGE_PAD
     tiles = Array("tileReviews", "tileApprovals", "tileReturned", "tileShort")
@@ -165,12 +165,13 @@ End Function
 ' ---------------------------------------------------------------------------
 
 ' The person's notice switches (the Dashboard's list, and emails), the
-' address emails go to with a test send, the palette picker, and Sign out.
+' address emails go to with a test send, the palette picker, and Sign out; at
+' the right, the way to the Data files page (modDataFiles).
 Public Sub Build_pgMySettings()
     Dim c As Control, x As Long, y As Long, w As Long, fw As Long
     NewForm "", 0, PAGE_W, PAGE_H
     Ev F, "OnLoad"
-    PageHeader "My settings", "Your notices, your colors and signing out. They change only your own settings.", PAGE_PAD
+    PageHeader "My settings", "Your notices, your colors, signing out, and the data files this copy uses. The switches and colors change only your own settings.", PAGE_PAD
     x = PAGE_PAD: y = px(84): w = px(480): fw = w - px(32)
     Card "Notices", "Notices", x, y, w, px(248)
     Toggle "tgDash", "", x + px(20), y + px(52), px(36), px(20), "DashChanged"
@@ -202,5 +203,12 @@ Public Sub Build_pgMySettings()
     Set c = Btn("btnChangePwd", "Change my password", x + px(16) + px(120) + Sp(SP_ITEM_GAP), y + px(80), px(160), px(28), "outline")
     c.ControlTipText = "Change the app password you sign in with after Sign out"
     c.OnClick = "=KitPersonnelChangePassword()"
+
+    x = PAGE_PAD + w + px(12): y = px(84)
+    Card "Files", "Data files", x, y, ContentW() - w - px(12), px(120)
+    Lbl "lblFiles", "See which database files this copy of " & APP_NAME & " is linked to and whether each one opens. A Personnel admin can change them there.", _
+        x + px(16), y + px(40), ContentW() - w - px(44), px(36), 9, False, CLR_MUTED_FG
+    Set c = Btn("btnFiles", "Data files", x + px(16), y + px(80), px(120), px(28), "outline")
+    c.OnClick = "=NavTo(""datafiles"")"
     SaveForm "pgMySettings"
 End Sub

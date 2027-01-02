@@ -4,6 +4,14 @@ https://github.com/stephen3303/access-modern-ui at commit 669759ec5fbbdc873dc22c
 kit/adapters and kit/help from a newer commit, and the tools listed in
 ../tools from tools/, then change the commit line above.
 
+The Reference library is from a newer kit commit,
+91e072221be81f6cc5f92037a7f9c939bacade91 (2026-12-30), copied unchanged:
+modules/modReferences.bas, modules/modReferencesUI.bas, modules/modRefDocs.bas
+(the fingerprints of linked documents), modules/modCrypto.bas,
+forms/dlgReference.vba, forms/dlgReferences.vba, forms/dlgRefEditors.vba and
+help/references.txt (its topics are also in ../src/help/help.txt, without the
+words on comments, which Exam Generator doesn't have).
+
 Local changes not yet in the kit repo (carry them over, or drop them once
 the kit has its own fix, when updating):
 - modules/modMenu.bas: AnchoredY, so a menu opens under a button anchored to
@@ -11,6 +19,48 @@ the kit has its own fix, when updating):
 - forms/dlgMessage.vba and forms/dlgInput.vba: MessageHeight and
   PromptHeight leave more room, so a long message's last line is not cut
   off (EG PR 18). modTrust and dlgToast comments no longer point at them.
+- modules/modKitShell.bas: ShellCollapse shows a caption only when its item
+  is shown, so a hidden item's caption is not drawn over another item when
+  the sidebar opens again; ShellShowItem leaves a caption hidden while the
+  sidebar is collapsed (EG PR 20).
+- modules/modUIKit.bas: BuildGrid and GridHeaders take a column option "f"
+  (fill): that column, not the last, takes the rest of the width and
+  stretches with the window, and the columns after it keep to the right
+  (EG list columns, after 1.0.0). Such a table (GridFillMid) leaves the
+  vertical scroll bar's width free at its right, and modKitUI's GridScroll
+  places its columns in code (GridPlaceFill) by as much as the table is
+  wider than designed, as its anchored captions move: anchored columns
+  followed the inside width, which the bar narrows, and stopped at the
+  design width, so they slid off their captions.
+- modules/modGridCols.bas: CheckFitGrid refuses a table GridPlaceFill
+  places (its Tag holds "|fill="), as its row background is no longer
+  anchored either (EG list columns).
+- modules/modUIKit.bas: AvatarInitials leaves out text in brackets and reads
+  "Last, First" as "First Last", so "Chen, Alex (LT)" gives AC, not C(
+  (EG 1.1.0 release check).
+- forms/dlgToast.vba: a message longer than 3 lines grows the toast (up to
+  8 lines) and holds 1.5 s longer per extra line, instead of cutting the
+  text at 3 lines; modKitUI.KitToast's comment says so (EG 1.1.0 release
+  check 5: an "emails weren't sent" note was cut off).
+- modules/modMenu.bas: a PickBox list's row is picked as the mouse is
+  pressed on it (PickPress, OnMouseDown), and the next tick closes the
+  list; the click after the release still picks too (PickClick). Waiting
+  for the click lost the pick when the press took the focus from the box
+  and PickTick closed the list first (EG 1.1.0 release check: a mouse click
+  on an SME suggestion on Admin: Topics picked nothing; Down and Enter
+  worked).
+- modules/modUIKit.bas: BuildGrid sizes a wrapped cell at 1.27 x the point
+  size a line, with no bottom margin, instead of VCenter's 1.36: at that
+  height the top of the line after the last one showed (EG 1.1.0 release
+  check, Approvals' Question column at 1260 wide), and with 1px to spare the
+  top of a search highlight on that line showed (EG PR 26 check).
+- forms/dlgToast.vba: the toast sits 72px up from frmMain's bottom edge
+  (MARGIN_BOTTOM), clear of a page's bottom row of buttons, instead of 16px;
+  modKitUI.KitToast's comment says so (EG 1.1.0 release check: the toast
+  covered Download a copy on Exams).
+- modules/modKitShell.bas: a sidebar item is 32px high and 35px from the next
+  (ITEM_H, ITEM_STEP; the kit has 34 and 38), so an admin's 12 pages and
+  the 3 links under them, Reference library among them, fit a 640px window.
 - modules/modKitBackend.bas: from kit branch claude/project-thread-5yrp0a
   (the moved data file test seam, KitSetBackendTestPicks), until that kit PR
   merges. The tools\Test-MovedBackend.ps1 test comes from the same branch.

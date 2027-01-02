@@ -43,8 +43,8 @@ Public Const SHELL_FORM As String = "frmMain"
 Public Const SHELL_W As Long = 3000         ' the sidebar, 200px (twips)
 Public Const SHELL_RAIL_W As Long = 900     ' collapsed, 60px (twips)
 
-Private Const ITEM_H As Long = 34           ' a sidebar item's height (px)
-Private Const ITEM_STEP As Long = 38        ' from one item to the next (px)
+Private Const ITEM_H As Long = 32           ' a sidebar item's height (px)
+Private Const ITEM_STEP As Long = 35        ' from one item to the next (px)
 
 Private m_page As String        ' the page shown
 Private m_pending As String     ' the page QueueNav asked for ("*reopen": reopen the form)
@@ -304,9 +304,14 @@ End Sub
 ' below move up or down so there is no gap.
 Public Sub ShellShowItem(frm As Form, ByVal key As String, ByVal visible As Boolean)
     Dim k As Variant, y As Long, p() As String
-    For Each k In Array("nb_", "ni_", "nt_")
+    For Each k In Array("nb_", "ni_")
         If HasControl(frm, k & key) Then frm.Controls(k & key).Visible = visible
     Next
+    ' The caption stays hidden on the collapsed rail; ShellCollapse shows it
+    ' when the sidebar opens.
+    If HasControl(frm, "nt_" & key) Then
+        frm.Controls("nt_" & key).Visible = visible And frm.Controls("boxSide").Width > SHELL_RAIL_W
+    End If
     p = Split(frm.Controls("boxSide").Tag, ":")
     y = CLng(p(1))
     For Each k In Split(p(2), ",")
@@ -348,8 +353,12 @@ Public Sub ShellCollapse(frm As Form, ByVal collapsed As Boolean, Optional ByVal
     frm.Controls("boxSide").Width = w
     For Each c In frm.Controls
         isItem = (Left$(c.Tag, 5) = "shell" And Left$(c.Name, 3) = "nb_")
-        If c.Tag = "shell:full" Or Left$(c.Name, 3) = "nt_" Then
+        If c.Tag = "shell:full" Then
             c.Visible = Not collapsed
+        ElseIf Left$(c.Name, 3) = "nt_" Then
+            ' A caption shows only beside a shown item: an item ShellShowItem
+            ' hid keeps its old Top, so its caption would sit on another's.
+            c.Visible = (Not collapsed) And ItemShown(frm, Mid$(c.Name, 4))
         ElseIf isItem Then
             c.Left = IIf(collapsed, px(8), px(12))
             c.Width = IIf(collapsed, px(44), px(176))
@@ -405,6 +414,13 @@ Private Function HasControl(frm As Form, ByVal nm As String) As Boolean
     On Error Resume Next
     Set c = frm.Controls(nm)
     HasControl = (Err.Number = 0)
+End Function
+
+' True unless sidebar item key's highlight (nb_key) is hidden, as
+' ShellShowItem hides an item the user may not see.
+Private Function ItemShown(frm As Form, ByVal key As String) As Boolean
+    ItemShown = True
+    If HasControl(frm, "nb_" & key) Then ItemShown = frm.Controls("nb_" & key).Visible
 End Function
 
 ' Call frmMain's optional hook nm with key; True, with its result, when the

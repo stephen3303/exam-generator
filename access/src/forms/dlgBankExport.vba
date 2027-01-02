@@ -32,6 +32,8 @@ End Sub
 
 ' Select all / Select none. onlyOn leaves the topics turned off unticked
 ' (at first): import takes no new questions in them.
+' The Select all and Select none links call it from an event expression,
+' which must pass both arguments (Build_dlgBankExport).
 Public Function SelectAll(ByVal onOff As Boolean, Optional ByVal onlyOn As Boolean = False)
     Dim i As Long
     On Error GoTo Err_Handler

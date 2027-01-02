@@ -116,6 +116,7 @@ Private m_pickKeys As Collection ' the listed rows' keys, first row first
 Private m_pickText As Collection ' and their second columns, what the box shows
 Private m_pickHot As Long       ' the lit row, -1 for none
 Private m_pickEscAt As Single   ' Timer when an Esc cancelled the list's query (PickEscaped)
+Private m_pickPressed As Boolean ' a mouse press picked a row: the next tick closes the list (PickPress)
 
 ' The same menu at the mouse pointer, for a right-click (a table row's
 ' actions: subGrid calls the host's GridRightClick, which calls this).
@@ -730,9 +731,10 @@ End Sub
 ' it. The list is dlgPick (BuildPickDialog), a borderless pop-up under the
 ' box with the first PICK_ROWS matches; it never takes the focus, so the
 ' user keeps typing. The top match is lit: Up and Down move the light, Enter
-' picks the lit row, a click picks a row, Esc closes the list, and Down on
-' a closed list opens it. Leaving the box closes the list too: the box goes
-' back to the picked row's text, and a box left empty clears the pick.
+' picks the lit row, the mouse picks a row as it is pressed on it, Esc
+' closes the list, and Down on a closed list opens it. Leaving the box
+' closes the list too: the box goes back to the picked row's text, and a
+' box left empty clears the pick.
 '
 ' rowSql gives the rows: its first column is the key, its second is what the
 ' box shows once a row is picked, and every column after the key is
@@ -893,7 +895,8 @@ Public Function PickSql(box As Control, ByVal typed As Boolean) As String
         where & " ORDER BY q.[" & cols(1) & "], q.[" & cols(0) & "]"
 End Function
 
-' dlgPick's row click (set by BuildPickDialog): pick row r.
+' dlgPick's row click (set by BuildPickDialog): pick row r. PickPress has
+' usually picked it already, as the mouse went down; this closes the list.
 Public Function PickClick(frm As Form, ByVal r As Long)
     On Error GoTo Fail
     If m_pickKeys Is Nothing Then Exit Function
@@ -901,6 +904,21 @@ Public Function PickClick(frm As Form, ByVal r As Long)
     Exit Function
 Fail:
     HandleError "modMenu.PickClick", "row " & r
+End Function
+
+' dlgPick's mouse press on a row (set by BuildPickDialog): pick row r at
+' once, as a web autocomplete does on its mouse-down. Waiting for the click
+' lost the pick: the press can take the focus from the box, and the next
+' tick (PickTick) then closes the list before the button comes up. The list
+' stays open until that tick (closing a form in its own MouseDown is
+' asking for trouble), which closes it as the pick is made.
+Public Function PickPress(frm As Form, ByVal r As Long)
+    On Error GoTo Fail
+    If m_pickKeys Is Nothing Then Exit Function
+    If r >= 0 And r < m_pickKeys.Count Then PickChoose r, False
+    Exit Function
+Fail:
+    HandleError "modMenu.PickPress", "row " & r
 End Function
 
 ' dlgPick's mouse move (set by BuildPickDialog): light row r (-1 for none
@@ -919,6 +937,7 @@ End Function
 ' and put the box back to its pick.
 Public Function PickTick(frm As Form)
     On Error GoTo Fail
+    If m_pickPressed Then PickClose False: Exit Function    ' a mouse press picked a row (PickPress)
     If PickBoxFocused() Then Exit Function
     PickClose True, True
     Exit Function
@@ -965,6 +984,7 @@ Public Sub BuildPickDialog()
         c.TextAlign = 3: c.RightMargin = px(12)
         VCenter c, px(PICK_ROW_H), 9, True
         For Each nm In Array("boxRow", "lblMain", "lblSub")
+            F.Controls(nm & r).OnMouseDown = "=PickPress([Form]," & r & ")"
             F.Controls(nm & r).OnClick = "=PickClick([Form]," & r & ")"
             F.Controls(nm & r).OnMouseMove = "=PickHover([Form]," & r & ")"
         Next
@@ -984,6 +1004,7 @@ Private Sub PickList(box As Control, ByVal text As String)
     If Not m_pickBox Is Nothing Then
         If Not SameBox(m_pickBox, box) Then PickClose True, True    ' another box's list
     End If
+    m_pickPressed = False               ' typing after a press lists anew
     text = Trim$(text)
     Set db = CurrentDb                  ' held: a query def needs its database open
     Set qd = db.CreateQueryDef("", PickSql(box, Len(text) > 0))
@@ -1068,14 +1089,16 @@ Private Sub PickLight(frm As Form, ByVal r As Long)
 End Sub
 
 ' Pick row r: its key into the box's <name>Key, its text into the box, and
-' close the list. The focus goes back to the box (a click on the list may
-' have taken it), with the cursor at the end.
-Private Sub PickChoose(ByVal r As Long)
+' close the list (closeNow False: PickTick closes it, see PickPress). The
+' focus goes back to the box (a click on the list may have taken it), with
+' the cursor at the end.
+Private Sub PickChoose(ByVal r As Long, Optional ByVal closeNow As Boolean = True)
     Dim box As Control
+    If m_pickBox Is Nothing Then Exit Sub   ' the list closed in the meantime
     Set box = m_pickBox
     PickForm(box).Controls(box.Name & "Key").Value = m_pickKeys(r + 1)
     box.Value = m_pickText(r + 1)
-    PickClose False
+    If closeNow Then PickClose False Else m_pickPressed = True
     On Error Resume Next                ' a box that can't take the focus keeps the pick all the same
     box.SetFocus
     box.SelStart = Len(PickTyped(box))
@@ -1089,6 +1112,7 @@ Private Sub PickClose(ByVal restore As Boolean, Optional ByVal clearEmpty As Boo
     Set box = m_pickBox
     Set m_pickBox = Nothing
     m_pickHot = -1
+    m_pickPressed = False
     If IsFormOpen("dlgPick") Then
         Forms("dlgPick").TimerInterval = 0
         DoCmd.Close acForm, "dlgPick"

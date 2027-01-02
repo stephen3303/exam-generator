@@ -132,7 +132,7 @@ Private Sub btnNew_Click()
     ok = RunDialog("dlgNewExam")
     SendQueuedNotices                       ' the SMEs' emails, now the dialog and its busy pop-up have closed
     If ok Then
-        KitToast WithNoticeNote(Nz(TempVars("NewExamDone"), "Exam generated.")), "success"
+        ToastWithNotice Nz(TempVars("NewExamDone"), "Exam generated."), "success"
         RefreshList Nz(DMax("ExamID", "tblExams", "CreatedByPersonID=" & SignedInPersonID()), 0)
     End If
     Exit Sub

@@ -98,7 +98,7 @@ Private Sub btnOK_Click()
     rs!ReferenceAnswer = ans
     rs.Update
     rs.Bookmark = rs.LastModified
-    TempVars("PartID") = rs!id
+    TempVars("PartID") = rs!id.Value         ' the number: TempVars can't hold the Field object (error 32538)
     rs.Close
     TempVars("DialogResult") = "ok"
     DoCmd.Close acForm, Me.Name, acSaveNo

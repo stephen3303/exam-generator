@@ -11,14 +11,15 @@ Option Explicit
 ' (questions: Draft, In Review, Approved, Rejected, Retired; exams: SME Review,
 ' In Review, Approved, Rejected); the plan's words (Returned, Invalid) are
 ' mapped too. Review tasks: Open, Done, Closed. Admin lists: Active, Off,
-' Short (a topic short of approved questions). The approvals queue's kinds:
+' Short (a topic short of approved questions). References: Active, Superseded,
+' Cancelled, Not in library. The approvals queue's kinds:
 ' New, New version. The Dashboard's kinds: Review, Approve, Sent back. A new exam's topics: Ready, Short, No SME, Repeats; and
 ' the questions drawn: Replaced, Swapped, Swapped, given lately, Given lately. Matching ignores case
 ' (Option Compare Database).
 '
 ' At the end, the helpers every page shares: GridSelect (select a table's
 ' row by id), OpenArgText and OpenArgLong (a dialog's OpenArgs), and
-' ClipText (a name cut short for a one-line alert).
+' ClipText and ClipWords (text cut short for an alert).
 '
 ' Owner: the app core (build phase 1). Depends on: modErrors, modGlobals;
 ' the kit's modDarkMode.
@@ -53,9 +54,9 @@ Public Function StatusVariant(ByVal status As Variant) As String
     Select Case Nz(status, "")
         Case "Approved", "Done", "Active", "Correct", "Ready", "Signed off": StatusVariant = "success"
         Case "In review", "SME review", "Open", "New", "Swapped", "Review", "Approve": StatusVariant = "info"
-        Case "Returned", "Rejected", "Sent back", "Short", "Repeats", "Given lately", "Swapped, given lately", "Replaced": StatusVariant = "warning"
+        Case "Returned", "Rejected", "Sent back", "Short", "Repeats", "Given lately", "Swapped, given lately", "Replaced", "Not in library", "Superseded": StatusVariant = "warning"
         Case "Invalid", "No SME": StatusVariant = "destructive"
-        Case "Draft", "Closed", "Retired", "Off", "New version", "Waiting": StatusVariant = "secondary"
+        Case "Draft", "Closed", "Retired", "Off", "New version", "Waiting", "Cancelled": StatusVariant = "secondary"
     End Select
     Exit Function
 Gone:
@@ -137,4 +138,16 @@ End Function
 ' long name can't push an alert's line past what it shows.
 Public Function ClipText(ByVal s As String, ByVal n As Long) As String
     If Len(s) <= n Or n < 2 Then ClipText = s Else ClipText = RTrim$(Left$(s, n - 1)) & ChrW(8230)
+End Function
+
+' Text s cut to at most n characters after a whole word, with no mark of the
+' cut (the caller adds what follows it). A word too long to leave out whole
+' (over half of n) is cut where n falls.
+Public Function ClipWords(ByVal s As String, ByVal n As Long) As String
+    Dim p As Long
+    If Len(s) <= n Then ClipWords = s: Exit Function
+    If n < 1 Then Exit Function
+    p = InStrRev(Left$(s, n + 1), " ")      ' n + 1: a word that ends right at n stays
+    If p <= n \ 2 Then p = n + 1
+    ClipWords = RTrim$(Left$(s, p - 1))
 End Function

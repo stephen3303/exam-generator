@@ -9,7 +9,9 @@ Option Explicit
 '   Emails          an Outlook email when something waits on them (modNotify)
 ' Under them the address emails go to (the Personnel file's) and Send me a
 ' test email. Then Colors, the palette picker, and Sign out (AppSignOut,
-' modSignIn), which lets someone else sign in without closing Access.
+' modSignIn), which lets someone else sign in without closing Access. At the
+' right, Data files opens the page that shows and changes the files this copy
+' is linked to (pgDataFiles).
 ' With no data file linked, nobody signed in, or no row for them in
 ' tblPeople, the switches are off and locked, and the line under them says
 ' which; Sign out is off with no data file or nobody signed in.
@@ -66,8 +68,8 @@ End Sub
 Private Sub ShowSignedIn()
     If DataLinked() And SignedInPersonID() <> 0 Then
         Me.lblSignedIn.Caption = "You're signed in as " & _
-            Replace(Nz(TempVars("PersonName"), Nz(TempVars("Username"), "you")), "&", "&&") & _
-            ". Sign out to let someone else sign in on this copy."
+            Replace(Nz(TempVars("PersonName"), "you"), "&", "&&") & " (sign-in name " & _
+            Replace(Nz(TempVars("Username"), "?"), "&", "&&") & "). Sign out to let someone else sign in on this copy."
     Else
         Me.lblSignedIn.Caption = IIf(DataLinked(), "Nobody is signed in on this copy.", _
             "This copy was built without the data file, so nobody signs in.")
@@ -151,7 +153,7 @@ Private Sub btnTestEmail_Click()
     why = SendTestEmail()
     DoCmd.Hourglass False
     If Len(why) = 0 Then
-        KitToast WithNoticeNote("Test email sent to " & PersonEmail(m_pid) & "."), "success"
+        ToastWithNotice "Test email sent to " & PersonEmail(m_pid) & ".", "success"
     Else
         KitMsgBox why, vbInformation, MSG_TITLE
     End If

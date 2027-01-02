@@ -1,8 +1,8 @@
 # Functional checks (VM 3)
 
-Run these on a Windows VM with Access, Word and Outlook (desktop, with a mail profile). Build first, as in REVIEW-TASK.md step 2. Report PASS or FAIL for each item, with what you saw, and screenshots where it helps. Make no code changes.
+Run these on a Windows VM with Access and Word. On the review VMs, leave out the email steps (Stephen, Dec 21: "No outlook tests on the vm"): checks 4, 5 and 6 (the long warning toasts are the ones about unsent emails), and the email parts of checks 8, 12 and 14. Report those as left out; they need a PC with Outlook (desktop, with a mail profile). Build first, as in REVIEW-TASK.md step 2. Report PASS or FAIL for each item, with what you saw, and screenshots where it helps. Make no code changes.
 
-1. **Upgrade.** Build a data file at commit `53aec40` (`git worktree add ..\eg-v1 53aec40`, then that folder's `access\backend\new-backend.ps1`; data version 1), then open it with this build. It should upgrade to version 4 without errors.
+1. **Upgrade.** Build a data file at commit `53aec40` (`git worktree add ..\eg-v1 53aec40`, then that folder's `access\backend\new-backend.ps1`; data version 1), then open it with this build. It should upgrade to version 5 without errors. (The VM test `release` does the same with a data file that release 1.1.0 made: `access\tools\Test-Upgrade.ps1`.)
 2. **Upgrade while another copy is open.** Open the data file in a second copy of the app as an admin, then start the upgrade from the first copy. The upgrade should wait and say why, not fail with a raw error.
 3. **Word page markings.** Approve an exam long enough to fill three pages, with questions of different classification levels. Download it. Each page should carry its own highest marking, and the cover and body should keep their formatting. Known gap: a multi-page exam may carry the overall marking on every page instead (see the README); that is accepted for now, but a page marked lower than its content is a failure.
 4. **Outlook.**
@@ -33,3 +33,8 @@ Run these on a Windows VM with Access, Word and Outlook (desktop, with a mail pr
 13. **Upgrade backup and skipped checks.**
    - After check 1, `ExamGen_BE.accdb.v1.bak` should sit next to the data file.
    - Put two rows in the data file that break a check the upgrade adds (for example a duplicate) before upgrading. The upgrade should finish, and an admin should be told once at start-up which check was left out, not again on a palette switch.
+14. **Anyone writes in any topic; its SMEs review.**
+   - As the admin, add a topic on Admin: Topics and give it no SMEs. Sign in as someone with no SME role (for example the XO) and start a new question. The new topic should be in the Topic list with every other topic in use, and no turned-off topic. Submit a question in it: it should go straight to the DH.
+   - As the DH (not an SME on Damage Control), write and submit a Damage Control question. The toast should say it went to the topic's SMEs and name them. Each of them should see it on Approvals and the Dashboard, with an email if emails are on; an SME on other topics only, and the DH, should not. Approving it as one of its SMEs should send it on to the DH.
+   - As an SME on a topic, submit a question in that topic: it should skip the SME step and go to the DH.
+   - Give a topic one SME, have someone else submit a question in it so it waits on that SME, then take the SME off the topic on Admin: Topics. The question should move on to the DH (History shows "Moved on"), not sit where no one can act on it.

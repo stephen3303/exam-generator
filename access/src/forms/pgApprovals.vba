@@ -25,6 +25,11 @@ Option Explicit
 ' Approve and reject act only at the step the person was shown (m_qstep,
 ' m_xstep), and for an exam at the version shown (m_xver): one moved on, or
 ' sent back and resubmitted, since counts as someone else having acted.
+' One person may hold two roles of the chain and approve each step in turn,
+' but each approval must be its own press: a press of Approve within a
+' second of the last approval ending (SecondPress) is the tail of a
+' double-click, and is ignored rather than approving the next step (or, when
+' the approved item left the list, the item picked after it).
 '
 ' Owner: question approvals (build phase 6); exam approvals from build
 ' phase 8. Depends on: modApprovals, modErrors, modExamApprovals, modExamDoc,
@@ -42,6 +47,13 @@ Private m_xid As Long           ' the exam shown on the right (0: none)
 Private m_xstep As Long         ' its step when shown, as m_qstep
 Private m_xver As Long          ' its version when shown: approve and send back act on that version only
 Private m_xprev As String       ' "ExamID|VersionNo" whose preview txtXPreview holds
+Private m_pressAt As Single     ' Timer when the last approval started, and again when it ended (-1: none yet)
+
+' How long after an approval a second press of Approve is taken as part of
+' the same double-click, in seconds. A double-click's second press comes
+' within Windows' double-click time (half a second by default) and is
+' handled once the first approval is done, so a second is ample.
+Private Const PRESS_GAP As Single = 1
 
 Public Property Get HelpTopic() As String
     HelpTopic = "approvals"
@@ -50,6 +62,7 @@ End Property
 Private Sub Form_Load()
     Dim openQ As Long, openX As Long
     On Error GoTo Err_Handler
+    m_pressAt = -1
     m_tab = "q"
     SelectTab Me, "q"
     SetCount Me.tab_x, 0
@@ -62,6 +75,8 @@ Private Sub Form_Load()
         ShowQuestion 0
         Exit Sub
     End If
+    MoveOnStrandedSMESteps                  ' none left at an SME step no one can act on
+    Me.TimerInterval = 1                    ' its emails go once the page has loaded (Form_Timer)
     ' The Exams page or the Dashboard may ask for an exam or a question to be shown first.
     openQ = Nz(TempVars("ApprovalsQuestionID"), 0)
     TempVars("ApprovalsQuestionID") = Null
@@ -76,6 +91,36 @@ Err_Handler:
     HandleError "pgApprovals.Form_Load"
 End Sub
 
+' After Form_Load: send the emails the opening sweep (MoveOnStrandedSMESteps)
+' queued, once nothing else is open over the app; until then the timer
+' tries again.
+Private Sub Form_Timer()
+    On Error GoTo Err_Handler
+    If Me.TimerInterval = 0 Then Exit Sub   ' already sent (a tick left over from before)
+    If NoticesShouldWait() Then Me.TimerInterval = 250: Exit Sub
+    SendSweepNotices
+    Exit Sub
+Err_Handler:
+    HandleError "pgApprovals.Form_Timer"
+End Sub
+
+' Send the emails the opening sweep queued, once: from Form_Timer or
+' CanLeave. They went from this person's Outlook though they didn't take the
+' step, so what wasn't sent shows in a toast of its own.
+Private Sub SendSweepNotices()
+    If Me.TimerInterval = 0 Then Exit Sub
+    Me.TimerInterval = 0
+    SendNoticesWithToast "Emails for questions moved on to the DH:"
+End Sub
+
+' The shell asks before it leaves the page (or closes the app): the opening
+' sweep's emails go first if the timer hasn't sent them yet.
+Public Function CanLeave() As Boolean
+    On Error Resume Next                    ' never keeps the person on the page
+    SendSweepNotices
+    CanLeave = True
+End Function
+
 ' ---------------------------------------------------------------------------
 ' Tabs and search (the kit's builders call these)
 ' ---------------------------------------------------------------------------
@@ -86,6 +131,8 @@ Public Function TabPick(ByVal key As String)
     m_tab = key
     SelectTab Me, key
     ShowGroup
+    ' A list hidden while the window was resized gets its columns placed now.
+    GridScrollAll Me
     Exit Function
 Err_Handler:
     HandleError "pgApprovals.TabPick", key
@@ -261,7 +308,9 @@ End Sub
 ' of a new version retires the version in use, so that one asks first.
 Private Sub ApproveClicked()
     Dim problem As String, done As String, key As Long, ver As Long, oldVer As Variant
+    SendSweepNotices                        ' the opening sweep's emails go first, as their own batch
     If m_qid = 0 Then Exit Sub
+    If SecondPress() Then Exit Sub          ' a double-click approves one step, not this one and the next
     problem = ApproveProblem(m_qid, m_qstep)
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshList m_qid: Exit Sub
     If NextStepRoleID(m_qstep) = 0 Then
@@ -275,16 +324,19 @@ Private Sub ApproveClicked()
         End If
     End If
     StartNotices                            ' the toast reports this approval's emails only
+    NotePress
     problem = ApproveQuestion(m_qid, done, m_qstep)
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshList m_qid: Exit Sub
     SendQueuedNotices                       ' the next step's emails
-    KitToast WithNoticeNote(done), "success"
+    ToastWithNotice done, "success"
     RefreshList m_qid                       ' still listed when the next step is also theirs
+    NotePress                               ' the gap counts from now, when a queued second press is handled
 End Sub
 
 ' Send the shown question back to its author, with the reason dlgReject asks for.
 Private Sub RejectClicked()
     Dim problem As String, ok As Boolean
+    SendSweepNotices                        ' the opening sweep's emails go first, as their own batch
     If m_qid = 0 Then Exit Sub
     problem = ApproveProblem(m_qid, m_qstep)
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshList m_qid: Exit Sub
@@ -292,7 +344,7 @@ Private Sub RejectClicked()
     ok = RunDialog("dlgReject", "id=" & m_qid & ";step=" & m_qstep)
     SendQueuedNotices                       ' the author's email, now the dialog has closed
     If ok Then
-        KitToast WithNoticeNote("Sent back to its author with your reason."), "info"
+        ToastWithNotice "Sent back to its author with your reason.", "info"
     End If
     RefreshList m_qid                       ' gone from the list, or as it stands now
 End Sub
@@ -302,7 +354,9 @@ End Sub
 ' fails, and Download a copy on the Exams page tries again.
 Private Sub XApproveClicked()
     Dim problem As String, done As String, isFinal As Boolean, note As String, mk As String, nR As Long
+    SendSweepNotices                        ' the opening sweep's emails go first, as their own batch
     If m_xid = 0 Then Exit Sub
+    If SecondPress() Then Exit Sub          ' a double-click approves one step, not this one and the next
     problem = ExamApproveProblem(m_xid, m_xstep, m_xver)
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshXList m_xid: Exit Sub
     If NextStepRoleID(m_xstep) = 0 Then
@@ -318,6 +372,7 @@ Private Sub XApproveClicked()
                 vbOKCancel + vbQuestion, MSG_TITLE) <> vbOK Then Exit Sub
     End If
     StartNotices                            ' the toast reports this approval's emails only
+    NotePress
     problem = ApproveExam(m_xid, done, isFinal, m_xstep, m_xver)
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshXList m_xid: Exit Sub
     SendQueuedNotices                       ' the next step's emails (a final approval sends none)
@@ -329,15 +384,33 @@ Private Sub XApproveClicked()
             KitToast done & IIf(Len(note) > 0, " " & note, ""), "success"
         End If
     Else
-        KitToast WithNoticeNote(done), "success"
+        ToastWithNotice done, "success"
     End If
     RefreshXList m_xid                      ' still listed when the next step is also theirs
+    NotePress                               ' the gap counts from now, when a queued second press is handled
+End Sub
+
+' True when a press of Approve comes within PRESS_GAP seconds of the last
+' approval: the second half of a double-click, or a press that came while
+' that approval ran. Timer restarts at midnight.
+Private Function SecondPress() As Boolean
+    Dim t As Single
+    If m_pressAt < 0 Then Exit Function
+    t = Timer
+    If t < m_pressAt Then t = t + 86400!
+    SecondPress = (t - m_pressAt < PRESS_GAP)
+End Function
+
+' Remember that an approval is running or has just ended.
+Private Sub NotePress()
+    m_pressAt = Timer
 End Sub
 
 ' Send the shown exam back to its SMEs, with the topics and the reason
 ' dlgReject asks for.
 Private Sub XRejectClicked()
     Dim problem As String, ok As Boolean
+    SendSweepNotices                        ' the opening sweep's emails go first, as their own batch
     If m_xid = 0 Then Exit Sub
     problem = ExamApproveProblem(m_xid, m_xstep, m_xver)
     If Len(problem) > 0 Then KitMsgBox problem, vbInformation, MSG_TITLE: RefreshXList m_xid: Exit Sub
@@ -345,7 +418,7 @@ Private Sub XRejectClicked()
     ok = RunDialog("dlgRejectExam", "id=" & m_xid & ";step=" & m_xstep & ";ver=" & m_xver)
     SendQueuedNotices                       ' the SMEs' emails, now the dialog has closed
     If ok Then
-        KitToast WithNoticeNote("Sent back to its SMEs with your reason. They find it under My reviews."), "info"
+        ToastWithNotice "Sent back to its SMEs with your reason. They find it under My reviews.", "info"
     End If
     RefreshXList m_xid
 End Sub
@@ -407,12 +480,19 @@ Private Sub ShowQuestion(ByVal qid As Long)
             Me.txtAuthor = IIf(Len(author) > 0, author, Null)
             last = Nz(DMax("AuditID", "tblAuditTrail", "ItemType='" & ITEM_QUESTION & "' AND ItemID=" & qid & _
                 " AND ActionType=" & Q(AU_SUBMITTED)), 0)
+            ' Who submitted it goes on the second line, so a long name and time aren't cut off.
             Me.lblQBy.Caption = "Written by " & IIf(Len(author) > 0, author, "someone no longer listed") & _
-                IIf(last <> 0, ". Submitted by " & AuditWho(last), "") & "."
+                IIf(last <> 0, "." & vbCrLf & "Submitted by " & AuditWho(last), "") & "."
             m_qstep = Nz(rs!CurrentStepRoleID, 0)
             stepNo = StepNumber(m_qstep)
             problem = ApproveProblem(qid)
-            If Len(problem) > 0 Then s = problem Else s = "Waiting on you as the " & RoleCodeOf(rs!CurrentStepRoleID) & "."
+            If Len(problem) > 0 Then
+                s = problem
+            ElseIf RoleCodeOf(rs!CurrentStepRoleID) = "SME" Then
+                s = "Waiting on your review as an SME on its topic. Approve sends it on to the DH."
+            Else
+                s = "Waiting on you as the " & RoleCodeOf(rs!CurrentStepRoleID) & "."
+            End If
             If Nz(rs!ReplacesQuestionID, 0) <> 0 Then
                 oldVer = DLookup("VersionNo", "tblQuestions", "QuestionID=" & rs!ReplacesQuestionID)
                 If Not IsNull(oldVer) Then s = s & " A new version of v" & oldVer & ", which stays in use until this one's last approval."

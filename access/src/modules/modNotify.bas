@@ -50,6 +50,7 @@ Private Const TEST_FOOTER As String = "You get this one because you asked for a 
 Private Const NOTE_SEND As String = "An email notice couldn't be sent, so check Outlook on this computer; it still shows in the app."
 Private Const NOTE_OUTBOX As String = "Outlook was closed, so the emails may wait in your Outbox until you open it."
 Private Const NOTE_OUTBOX_ONE As String = "Outlook was closed, so the email may wait in your Outbox until you open it."
+Private Const NOTE_TOAST_MS As Long = 8000     ' how long a toast that says emails weren't sent stays up
 
 Private m_note As String        ' why the last notices weren't all sent ("" when they were)
 Private m_queue As Collection   ' the emails waiting for SendQueuedNotices: Array(person id, address, subject, body)
@@ -61,22 +62,24 @@ Private m_ol As Object          ' an Outlook this app started (OpenOutlook), kep
 ' ---------------------------------------------------------------------------
 
 ' Question qid now waits at its current step: tell the step's role holders
-' (not its author). Called after a submit and after an approval that moves
+' (at the SME step, the SMEs of its topic), not its author. Called after a submit and after an approval that moves
 ' it on. Never raises.
 Public Sub NoticeQuestionAtStep(ByVal qid As Long)
-    Dim rs As DAO.Recordset, stepId As Long, author As Long, what As String, stp As String
+    Dim rs As DAO.Recordset, stepId As Long, author As Long, what As String, stp As String, topicId As Long, onTopic As String
     On Error GoTo Fail
-    Set rs = CurrentDb.OpenRecordset("SELECT q.QuestionKey, q.VersionNo, q.CurrentStepRoleID, q.AuthorPersonID, tp.TopicName " & _
+    Set rs = CurrentDb.OpenRecordset("SELECT q.QuestionKey, q.VersionNo, q.CurrentStepRoleID, q.AuthorPersonID, q.TopicID, tp.TopicName " & _
         "FROM tblQuestions AS q LEFT JOIN tblTopics AS tp ON q.TopicID=tp.TopicID WHERE q.QuestionID=" & qid, dbOpenSnapshot)
     If Not rs.EOF Then
-        stepId = Nz(rs!CurrentStepRoleID, 0): author = Nz(rs!AuthorPersonID, 0)
+        stepId = Nz(rs!CurrentStepRoleID, 0): author = Nz(rs!AuthorPersonID, 0): topicId = Nz(rs!TopicID, 0)
         what = QuestionRef(rs!QuestionKey, rs!VersionNo) & IIf(IsNull(rs!TopicName), "", " (" & rs!TopicName & ")")
     End If
     rs.Close
     If stepId = 0 Then Exit Sub
     stp = RoleCodeOf(stepId)
+    ' At the SME step, only the SMEs of its topic (modApprovals.StepHolderSql).
+    If stp = "SME" Then onTopic = " AND pr.PersonID IN (SELECT PersonID FROM tblTopicSMEs WHERE TopicID=" & topicId & ")": stp = "an SME on its topic"
     SendToEach "SELECT pr.PersonID FROM tblPersonRoles AS pr WHERE pr.RoleID=" & stepId & " AND pr.PersonID<>" & author & _
-        " AND " & NotEditorSql(CStr(qid), "pr.PersonID"), _
+        " AND " & NotEditorSql(CStr(qid), "pr.PersonID") & onTopic, _
         what & " waits for your approval", _
         what & " waits for your approval as " & stp & " in the Exam Generator." & vbCrLf & vbCrLf & _
         "Open the Exam Generator and go to Approvals to approve it or send it back."
@@ -236,6 +239,20 @@ Public Function WithNoticeNote(ByVal s As String) As String
     WithNoticeNote = s & IIf(Len(n) > 0, " " & n, "")
 End Function
 
+' Show s in a toast of kind vrnt, with TakeNoticeNote's sentence after it, if
+' any. That sentence says some emails weren't sent or may wait, so with it the
+' toast is a warning and stays up longer, as SendNoticesWithToast's does,
+' rather than passing for a plain success. Never raises (KitToast doesn't).
+Public Sub ToastWithNotice(ByVal s As String, Optional ByVal vrnt As String = "success")
+    Dim n As String
+    n = TakeNoticeNote()
+    If Len(n) > 0 Then
+        KitToast s & " " & n, "warning", NOTE_TOAST_MS
+    Else
+        KitToast s, vrnt
+    End If
+End Sub
+
 ' Send the queue now and show its note, if there is one, in a toast of its
 ' own after lead: for a path with no toast to carry it (an action's error
 ' handler, a page's opening sweep). The note says something went wrong or
@@ -245,7 +262,7 @@ Public Sub SendNoticesWithToast(Optional ByVal lead As String = "")
     On Error Resume Next
     SendQueuedNotices
     n = TakeNoticeNote()
-    If Len(n) > 0 Then KitToast IIf(Len(lead) > 0, lead & " ", "") & n, "warning", 8000
+    If Len(n) > 0 Then KitToast IIf(Len(lead) > 0, lead & " ", "") & n, "warning", NOTE_TOAST_MS
 End Sub
 
 ' True while something is open over the app (a dialog, a menu, a busy
@@ -494,7 +511,7 @@ Private Function QuestionWaitWhere() As String
     Dim pid As Long
     pid = SignedInPersonID()
     QuestionWaitWhere = "q.StatusID=" & QStatusID(QS_REVIEW) & " AND q.AuthorPersonID<>" & pid & _
-        " AND q.CurrentStepRoleID IN (SELECT RoleID FROM tblPersonRoles WHERE PersonID=" & pid & ")" & _
+        " AND " & StepHolderSql("q", CStr(pid)) & _
         " AND " & NotEditorSql("q.QuestionID", CStr(pid))
 End Function
 
@@ -558,11 +575,15 @@ Public Function RecentActivitySql(Optional ByVal n As Long = 20) As String
             Q(ITEM_EXAM) & " AND tk.AssignedPersonID=" & pid & "))"
     End If
     ' The question join ignores ItemType (Jet can't join on a constant): the
-    ' IIf and the WHERE read q only on a question's row.
+    ' IIf and the WHERE read q only on a question's row. Bank and person rows
+    ' read "Exported questions" and "Changed access", which fit the
+    ' Dashboard's What column; Admin: Logs has the detail. Who is the last
+    ' name and first initial ("Brooks, T."), which fits its column, or blank
+    ' for someone no longer in the Personnel file.
     RecentActivitySql = "SELECT TOP " & n & " a.AuditID AS id, Format(a.ActionOn,'d mmm h:nn') AS when_txt, " & _
-        PersonNameSql() & " AS who, a.ActionType & ' ' & IIf(a.ItemType=" & Q(ITEM_QUESTION) & ", IIf(IsNull(q.QuestionKey), " & _
+        "IIf(IsNull(p.person_id), '', p.last_name & ', ' & Left(p.first_name, 1) & '.') AS who, a.ActionType & ' ' & IIf(a.ItemType=" & Q(ITEM_QUESTION) & ", IIf(IsNull(q.QuestionKey), " & _
         "'a question', 'Q' & q.QuestionKey & ' v' & a.VersionNo), IIf(a.ItemType=" & Q(ITEM_EXAM) & ", 'E' & a.ItemID & ' v' & " & _
-        "a.VersionNo, IIf(a.ItemType=" & Q(ITEM_PERSON) & ", 'a person''s access', IIf(a.ItemType=" & Q(ITEM_SETTING) & _
-        ", 'a setting', IIf(a.ItemType=" & Q(ITEM_BANK) & ", 'the question bank', 'a reference'))))) AS what, a.ActionOn " & _
+        "a.VersionNo, IIf(a.ItemType=" & Q(ITEM_PERSON) & ", 'access', IIf(a.ItemType=" & Q(ITEM_SETTING) & _
+        ", 'a setting', IIf(a.ItemType=" & Q(ITEM_BANK) & ", 'questions', 'a reference'))))) AS what, a.ActionOn " & _
         "FROM (tblAuditTrail AS a LEFT JOIN " & PERSON_TABLE & " AS p ON a.PersonID=p.person_id) LEFT JOIN tblQuestions AS q ON a.ItemID=q.QuestionID" & mine & " ORDER BY a.AuditID DESC"
 End Function

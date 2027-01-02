@@ -4,7 +4,7 @@
 
 Everything it adds is invented: the people, the references (each marked "(demo)") and the questions. It never touches a data file that already has questions or exams.
 
-It drives the app's own code, signed in as each made-up person in turn, so the same rules the pages enforce apply. If a rule stops it, it prints the app's own message and leaves the data file as it was. The Personnel file isn't copied, so people it already added there stay; a second run reuses them.
+It drives the app's own code, signed in as each made-up person in turn, so the same rules the pages enforce apply. If a rule stops it, it prints the app's own message and leaves the data file as it was. The Personnel file and the shared Reference library beside it aren't copied, so people and references it already added there stay; a second run reuses them.
 
 The first, smaller seed passed on review VM #1 on 2026-11-06. The larger seed (six topics, 13 exams) hasn't been run yet. If it stops, send the PowerShell output.
 
@@ -20,18 +20,15 @@ Remove-Item .\build\ExamGen_BE.accdb -ErrorAction SilentlyContinue
 .\build.ps1 -BackEnd .\build\ExamGen_BE.accdb
 ```
 
-`seed-demo.ps1` takes several minutes (Word runs hidden for the four documents) and ends with `Seeded:` and a short report: who was added, the questions by status, the exams by status, what waits at each step and where the Word documents went.
+`seed-demo.ps1` takes several minutes (Word runs hidden for the four documents) and ends with `Seeded:` and a short report: who was added, the questions by status, the exams by status, what waits at each step, an `Open topic checks: PASS` line and where the Word documents went. The open topic checks add a topic with no SMEs as the admin does and check that everyone's question editor lists it; that a question in it goes straight to the DH; that once it has an SME, a question waits on that SME and their approval sends it to the DH; that a question left with no SME when the admin takes its SME off moves on to the DH; and that a question the DH writes in Damage Control waits for that topic's SMEs, achen and srivera, and no one else. If they fail, the seed stops with an `ERROR during the open topic checks` line.
 
-### For the web app (Database Files)
+### Not for the web app's data file
 
-The web app reads the same data file, so seeding it fills the Exam Generator pages there too. Stop the web server (and the demo server) first, since they hold the Personnel file open, then seed the web's empty data file:
+Seed only a data file this Access edition made. Don't point `-BackEnd` at the web app's data file (in `Database Files`): the web app moves any data file it opens to its own roles, so this seed's SME, DH, XO and SM people and approval steps wouldn't match it. The web app has its own demo seed: run `Start-Demo.cmd` in navy-web-apps, which fills a copy of its data with made-up people, questions and exams.
 
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass -Force
-.\tools\seed-demo.ps1 -BackEnd "C:\Users\steph\Projects\Database Files\ExamGen_BE.accdb" -NoDocs
-```
+### The Reference library
 
-It finds the Personnel file in the `Personnel` folder beside the data file (pass `-Personnel <file>` for another one) and adds the made-up people there, so the demo sign-in page lists them with their Exam Generator roles. `-NoDocs` skips Word; leave it off to make the four Word documents as well. The data file must still have no questions and no exams.
+The made-up references go into the shared Reference library, `References_be.accdb` beside the Personnel file, as they do when someone adds one in the app. The seed makes that file when there is none. Every app that uses this Personnel file lists them, so don't seed against a Personnel file people use.
 
 ### You, the owner
 
@@ -74,11 +71,12 @@ The numbers below assume a new data file, so the exams are E1 to E13.
 | Status | How many | Which |
 |---|---|---|
 | Approved | 80 | the bank: Damage Control 18, Navigation 14, Engineering 14, Communications 14, Seamanship 10, Hazardous Materials 10; multiple choice, true/false and short answer, easy to hard, some with parts A and B, three parts marked (CUI) |
-| In Review, at the DH | 6 | the soundings, Class A fire, snap-back zone and storeroom issuer questions; the safety data sheet question (sent back by the DH, fixed and sent again); version 2 of "What does a gauge reading of zero psig..." |
+| In Review, at the SME | 1 | the material condition question dreyes wrote in Damage Control, waiting on its SMEs (achen and srivera) because dreyes isn't one |
+| In Review, at the DH | 9 | the soundings, Class A fire, snap-back zone and storeroom issuer questions; the safety data sheet question (sent back by the DH, fixed and sent again); version 2 of "What does a gauge reading of zero psig..."; three Rules of the Road questions mhale wrote: the give-way vessel question (no SMEs, so it skipped SME review), the overtaking question (approved by ckim as its SME for a moment) and the prolonged blast question (moved on to the DH when ckim was taken off the topic) |
 | In Review, at the XO | 3 | the password, portable equipment check and "avast" questions |
 | In Review, at the SM | 3 | the relief valve, gyro repeater and aerosol can questions |
 | Rejected | 3 | by the DH (the anchor question), by the XO (the Class D fire question) and by the SM (the message numbers question), each with its reason |
-| Draft | 7 | one in every topic but Navigation, which has the Mercator question and version 2 of "How many minutes of latitude..." |
+| Draft | 7 | one in every topic but Navigation and Rules of the Road; Navigation has the Mercator question and version 2 of "How many minutes of latitude..." |
 | Retired | 3 | version 1 of the water, light list and oily rags questions, each replaced by an approved version 2 |
 
 **Exams** (13):
@@ -101,21 +99,22 @@ The numbers below assume a new data file, so the exams are E1 to E13.
 
 **Signed in as you (admin, DH, XO, SM):**
 
-- **Dashboard** and **Approvals**: the 12 questions waiting at your three steps, and E5 (DH), E6 and E8 (XO) and E7 (SM). Approve E7 at the SM step to watch the app make its Word document live.
-- **Question bank**: use the status chips to find each group in the table above. Open **History** on "Water from a fire hose..." to see version 1 retired by version 2, and on the safety data sheet question to see it sent back, changed and sent again.
+- **Dashboard** and **Approvals**: the 15 questions waiting at your three steps, and E5 (DH), E6 and E8 (XO) and E7 (SM). Approve E7 at the SM step to watch the app make its Word document live.
+- **Question bank**: use the status chips to find each group in the table above. **References** lists the 7 made-up references, and **Reference library** in the sidebar opens the library they are in. Open **History** on "Water from a fire hose..." to see version 1 retired by version 2, and on the safety data sheet question to see it sent back, changed and sent again.
 - **Exams**: the 13 exams above. The Topics short tile may still show topics as short, because the overlap rule (10 exams back, 30% repeats) wants a bigger bank than the demo has.
 - **Statistics**: on 6 months, the questions each topic gave on the four approved exams.
 - **Admin: People and routing**: the eight made-up people with their roles; Riley Ford shown as turned off.
-- **Admin: Topics**: six topics with their SMEs, and "Legacy Seamanship (turned off)".
+- **Admin: Topics**: six topics with their SMEs, "Rules of the Road" with no SMEs yet, and "Legacy Seamanship", which is turned off (its state reads Off here, and other lists show it as "Legacy Seamanship (off)").
 - **Admin: Templates**: Basic Qualification Board (9 questions: DC 3, NAV 2, ENG 2, COM 2), Damage Control Refresher (4: DC 3, ENG 1), Deck and Hazmat Qualification (8: SEA 3, HAZ 3, DC 2) and Comprehensive Board (12: two from each topic).
-- **Admin: Logs**: the audit trail, with dates spread over the last 80 days. The error log should be empty.
+- **Admin: Logs**: the audit trail, with dates spread over the last 80 days, including a "Moved on" row for the prolonged blast question. The error log should be empty.
 
 **Signed in as a made-up person:**
 
 - `achen` **Dashboard**: the Class D fire question sent back by the XO and the anchor question sent back by the DH, with their reasons. **My reviews**: open reviews on E9 (damage control), E10 (every topic Alex Chen reviews), E12 (damage control) and E13.
 - `jpatel` **Question bank**: the Mercator draft, the hazardous materials draft and version 2 of "How many minutes of latitude..." in draft (version 1 stays in the bank until version 2 is approved). **My reviews**: E11's navigation topic, sent back by the SM.
 - `srivera`: a draft, and open reviews on E9, E10, E12 and E13. `ckim`: a draft, and open reviews on E10 and E13.
-- `dreyes` **Approvals**: the six questions and E5 at the DH step. `mhale`: three questions, E6 and E8. `tbrooks`: three questions and E7. You see all of these because you hold all three steps.
+- `achen` and `srivera` **Approvals**: dreyes's material condition question, at the SME step (on their **Dashboard** too). Approving it sends it on to the DH. `jpatel` and `ckim` don't see it: it isn't their topic.
+- `dreyes` **Approvals**: the nine questions and E5 at the DH step (dreyes can't approve the material condition question later, having written it). `mhale`: three questions, E6 and E8. `tbrooks`: three questions and E7. You see all of these because you hold all three steps.
 - `dreyes` **Exams**, **New exam**: topics show as repeats, since the demo exams used most of the bank lately. Generate asks before it goes over the rule.
 
 ## The Word documents
@@ -126,4 +125,4 @@ If a document fails, the approval still stands and the report prints a `FAILED:`
 
 ## Starting over
 
-The seed only fills an empty data file. To run it again, delete `build\ExamGen_BE.accdb` and run the five commands above. The made-up people stay in the Personnel file (they're reused, with their passwords as they are); delete them from Personnel if you don't want them.
+The seed only fills an empty data file. To run it again, delete `build\ExamGen_BE.accdb` and run the five commands above. The made-up people stay in the Personnel file (they're reused, with their passwords as they are); delete them from Personnel if you don't want them. The made-up references stay in the Reference library, where nothing is deleted; retire them there.

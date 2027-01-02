@@ -12,16 +12,16 @@ Option Explicit
 ' A draft or rejected question can be changed; one in review, approved or
 ' retired opens read-only. An approved one is changed with More > Edit as
 ' new version, whose first Save retires the approved version. Submit for
-' approval saves, checks the submission rules too, and sends it to the DH.
+' approval saves, checks the submission rules too, and sends it on: to its
+' topic's SMEs, or to the DH (modQuestions.FirstStepRoleID).
 '
 ' Someone else's save while the editor is open shows as a newer audit row
 ' than the one the editor loaded (m_stamp); Save asks before overwriting it.
 '
 ' Owner: the question bank (build phase 5). Depends on: modAdmin,
-' modApprovals, modErrors, modGlobals, modNotify, modQuestions, modSignIn,
-' modUI; the
-' kit's modKitKeys, modKitLocks, modKitPalette, modKitPurge, modKitUI,
-' modKitUtil, modMenu, modUIKit.
+' modApprovals, modErrors, modGlobals, modNotify, modQuestions,
+' modRefLibrary, modSignIn, modUI; the kit's modKitKeys, modKitLocks,
+' modKitPalette, modKitPurge, modKitUI, modKitUtil, modMenu, modUIKit.
 
 Private Const MSG_TITLE As String = "Question editor"
 
@@ -68,7 +68,9 @@ End Sub
 ' saved, dropped or kept, as the user says.
 Public Function CanLeave() As Boolean
     On Error GoTo Err_Handler
-    If m_readOnly Or Not IsDirty() Then CanLeave = True: Exit Function
+    If m_readOnly Then CanLeave = True: Exit Function
+    If Not CommitTyping() Then Exit Function
+    If Not IsDirty() Then CanLeave = True: Exit Function
     Select Case KitMsgBox("Save your changes to " & Called() & " before you go?" & vbCrLf & vbCrLf & _
             "Yes saves it as a draft. No drops the changes.", vbYesNoCancel + vbQuestion, MSG_TITLE)
         Case vbYes: CanLeave = SaveNow(False)
@@ -96,10 +98,6 @@ Err_Handler:
     Shortcut = True
 End Function
 
-Private Sub txtTopic_KeyDown(KeyCode As Integer, Shift As Integer)
-    KitPickKey Me.txtTopic, KeyCode
-End Sub
-
 ' ---------------------------------------------------------------------------
 ' Header buttons
 ' ---------------------------------------------------------------------------
@@ -117,21 +115,27 @@ Private Sub btnSubmit_Click()
     On Error GoTo Err_Handler
     If m_noRight Then SayNoRight: Exit Sub
     If m_readOnly Then Exit Sub
-    If KitMsgBox("Submit " & Called() & " for approval?" & vbCrLf & vbCrLf & "It goes to the department head, then the XO " & _
-            "and the senior member. You can't change it while it is in review; if it is rejected, it comes back to you.", _
-            vbOKCancel + vbQuestion, MSG_TITLE) <> vbOK Then Exit Sub
+    If KitMsgBox("Submit " & Called() & " for approval?" & vbCrLf & vbCrLf & "Unless you're an SME on its topic, its SMEs " & _
+            "review it first. Then it goes to the department head, the XO and the senior member. You can't change it while " & _
+            "it is in review; if it is rejected, it comes back to you.", vbOKCancel + vbQuestion, MSG_TITLE) <> vbOK Then Exit Sub
     If Not SaveNow(True) Then Exit Sub
     StartNotices                            ' the toast reports this submit's emails only
     problem = SubmitQuestion(m_id)
     If Len(problem) > 0 Then KitMsgBox problem, vbExclamation, MSG_TITLE: Exit Sub
-    SendQueuedNotices                       ' the DHs' emails, straight after the submit
+    SendQueuedNotices                       ' the step's emails, straight after the submit
+    If RoleCodeOf(DLookup("CurrentStepRoleID", "tblQuestions", "QuestionID=" & m_id)) = "SME" Then
+        LoadQuestion m_id, False
+        ToastWithNotice "Submitted to its topic's SMEs (" & TopicReviewersText(m_id) & ") for review.", "success"
+        Exit Sub
+    End If
     who = RoleHolders("DH")
     LoadQuestion m_id, False
     If Len(who) = 0 Then
         KitMsgBox WithNoticeNote("Submitted. Nobody holds the department head role yet, so it waits until the admin gives " & _
             "someone that role on the People and routing page."), vbInformation, MSG_TITLE
     Else
-        KitToast WithNoticeNote("Submitted to " & who & "."), "success"
+        ToastWithNotice IIf(TopicSMEOf(SignedInPersonID(), Nz(Me.cboTopic, 0)), "Submitted to ", _
+            "No SME on its topic can review it, so it went straight to ") & who & ".", "success"
     End If
     Exit Sub
 Err_Handler:
@@ -172,8 +176,8 @@ Err_Handler:
     HandleError "pgQuestionEdit.btnMore_Click", m_id
 End Sub
 
-' A blank question, when this person may write one (an SME) and the one
-' open can be left.
+' A blank question, when this person may write one (anyone who may use the
+' app) and the one open can be left.
 Private Sub NewQuestion()
     Dim problem As String
     problem = QuestionWriteProblem(0)
@@ -184,6 +188,36 @@ End Sub
 ' ---------------------------------------------------------------------------
 ' The question's own fields
 ' ---------------------------------------------------------------------------
+
+' The topics are read again each time the box is entered, so one the admin
+' has just added is in the list.
+Private Sub cboTopic_Enter()
+    On Error GoTo Err_Handler
+    If DataLinked() Then ListTopics
+    Exit Sub
+Err_Handler:
+    HandleError "pgQuestionEdit.cboTopic_Enter", m_id
+End Sub
+
+Private Sub cboTopic_AfterUpdate()
+    On Error GoTo Err_Handler
+    Changed
+    Exit Sub
+Err_Handler:
+    HandleError "pgQuestionEdit.cboTopic_AfterUpdate", m_id
+End Sub
+
+' Typed text that is no topic in the list: say so in the app's own words
+' and go back to the topic picked before.
+Private Sub cboTopic_NotInList(NewData As String, Response As Integer)
+    On Error GoTo Err_Handler
+    Response = acDataErrContinue
+    Me.cboTopic.Undo
+    SayNotInList "cboTopic", NewData
+    Exit Sub
+Err_Handler:
+    HandleError "pgQuestionEdit.cboTopic_NotInList", m_id
+End Sub
 
 Private Sub cboDiff_AfterUpdate()
     On Error GoTo Err_Handler
@@ -400,7 +434,7 @@ End Sub
 Private Sub btnAddRef_Click()
     On Error GoTo Err_Handler
     If m_readOnly Then Exit Sub
-    If RunDialog("dlgReference", "mode=cite") Then
+    If RunDialog("dlgCite", "mode=cite") Then
         m_workDirty = True
         RefreshRefs Nz(TempVars("WorkRefID"), 0)
         ShowState
@@ -632,11 +666,18 @@ End Function
 ' References
 ' ---------------------------------------------------------------------------
 
+' The shared Reference library changed (modRefLibrary.AfterLibraryChange):
+' show the citations as they read now. Its caller handles errors.
+Public Sub LibraryChanged()
+    If Not DataLinked() Then Exit Sub
+    RefreshRefs SelId(Me.sfRefs)
+End Sub
+
 Private Sub EditRef()
     Dim id As Long
     id = SelId(Me.sfRefs)
     If m_readOnly Or id = 0 Then Exit Sub
-    If Not RunDialog("dlgReference", "mode=cite;id=" & id) Then Exit Sub
+    If Not RunDialog("dlgCite", "mode=cite;id=" & id) Then Exit Sub
     m_workDirty = True
     RefreshRefs id
     ShowState
@@ -646,7 +687,7 @@ Private Sub RemoveRef()
     Dim id As Long
     id = SelId(Me.sfRefs)
     If m_readOnly Or id = 0 Then Exit Sub
-    If KitMsgBox("Stop citing " & RefText(Nz(DLookup("RefID", "wq_ref", "id=" & id), 0)) & "? The reference stays in the list.", _
+    If KitMsgBox("Stop citing " & RefText(Nz(DLookup("RefID", "wq_ref", "id=" & id), 0)) & "? The reference stays in the library.", _
             vbYesNo + vbQuestion + vbDefaultButton2, MSG_TITLE) <> vbYes Then Exit Sub
     CurrentDb.Execute "DELETE FROM wq_ref WHERE id=" & id, dbFailOnError
     m_workDirty = True
@@ -666,7 +707,7 @@ Private Sub LoadQuestion(ByVal qid As Long, ByVal asNewVersion As Boolean)
     m_loading = True
     ClearWork
     m_id = 0: m_baseId = 0: m_key = 0: m_ver = 1: m_status = QS_DRAFT
-    Me.txtTopicKey = Null
+    Me.cboTopic = Null
     SetSegment Me, "segType", "mc"
     Me.cboDiff = Null: Me.txtPoints = Null: Me.cboMark = Null: Me.txtText = Null: Me.txtRefAns = Null
     If qid <> 0 Then
@@ -699,7 +740,7 @@ Private Sub LoadQuestion(ByVal qid As Long, ByVal asNewVersion As Boolean)
             m_ver = Nz(rs!VersionNo, 1)
             m_status = st
         End If
-        Me.txtTopicKey = rs!TopicID
+        Me.cboTopic = rs!TopicID
         SetSegment Me, "segType", IIf(Len(TypeKey(QTypeName(Nz(rs!QuestionTypeID, 0)))) > 0, TypeKey(QTypeName(Nz(rs!QuestionTypeID, 0))), "mc")
         Me.cboDiff = rs!DifficultyID
         Me.txtPoints = PointsText(rs!TotalPoints)
@@ -709,13 +750,13 @@ Private Sub LoadQuestion(ByVal qid As Long, ByVal asNewVersion As Boolean)
         rs.Close
         LoadWork qid
     End If
-    ShowTopic
+    ListTopics
     m_type = SegmentValue(Me, "segType")
     ' Read only while it can't be changed, or when this person may not change
     ' it (not its author, nor an SME on its topic). Save checks again.
     m_noRight = False
     If m_id <> 0 And StatusEditable(m_status) Then m_noRight = Not CanWriteQuestion(m_id)
-    If m_id = 0 And m_baseId = 0 Then m_noRight = Not CanWriteQuestion(0)   ' a blank one: SMEs only
+    If m_id = 0 And m_baseId = 0 Then m_noRight = Not CanWriteQuestion(0)   ' a blank one: anyone who may use the app
     m_readOnly = (m_id <> 0 And Not StatusEditable(m_status)) Or m_noRight
     m_stamp = LastQuestionAudit(m_key)
     m_workDirty = False
@@ -733,15 +774,12 @@ Private Sub LoadQuestion(ByVal qid As Long, ByVal asNewVersion As Boolean)
         "OpenQuestion(" & m_id & ")", "E82D"
 End Sub
 
-' The topic's name in the picker; a topic turned off since is shown with (off).
-Private Sub ShowTopic()
-    KitPickShow Me.txtTopic
-    ' The picker lists only active topics this person is an SME on; any other
-    ' topic is named here, with (off) when it is turned off.
-    If IsNull(Me.txtTopic) And Not IsNull(Me.txtTopicKey) Then
-        Me.txtTopic = Nz(DLookup("TopicName", "tblTopics", "TopicID=" & Me.txtTopicKey), "?") & _
-            IIf(Nz(DLookup("IsActive", "tblTopics", "TopicID=" & Me.txtTopicKey), False), "", " (off)")
-    End If
+' The Topic box's list: every topic in use, by name. The picked topic is in it
+' even when it has been turned off since, marked (off), or the box would show
+' nothing for it.
+Private Sub ListTopics()
+    Me.cboTopic.RowSource = TopicPickSql(Nz(Me.cboTopic, 0)) & " ORDER BY TopicName"
+    Me.cboTopic.Requery                     ' the same SQL again: read the topics anew all the same
 End Sub
 
 ' Undo: load the question again as it was saved (or as it is approved,
@@ -764,10 +802,11 @@ Private Sub SaveClicked()
     Dim wasNew As Boolean, oldVer As Long
     If m_noRight Then SayNoRight: Exit Sub
     If m_readOnly Then
-        KitMsgBox Called() & " is " & LCase$(m_status) & ", so it can't be changed." & _
+        KitMsgBox CalledFirst() & " is " & LCase$(m_status) & ", so it can't be changed." & _
             IIf(m_status = QS_APPROVED, " To change it, use More > Edit as new version.", ""), vbInformation, MSG_TITLE
         Exit Sub
     End If
+    If Not CommitTyping() Then Exit Sub
     If m_id <> 0 And Not IsDirty() Then KitToast "Nothing to save.", "info": Exit Sub
     wasNew = (m_baseId <> 0)
     oldVer = m_ver - 1
@@ -785,11 +824,11 @@ End Sub
 Private Function SaveNow(ByVal forSubmit As Boolean) As Boolean
     Dim problems As String, typeName As String, newId As Long, problem As String, last As Long
     If m_readOnly Then Exit Function
-    CommitTyping
+    If Not CommitTyping() Then Exit Function
     typeName = TypeOfKey(SegmentValue(Me, "segType"))
-    problems = QuestionProblems(Me.txtTopicKey, typeName, Me.cboDiff, Me.txtPoints, Me.cboMark, Me.txtText, forSubmit)
+    problems = QuestionProblems(Me.cboTopic, typeName, Me.cboDiff, Me.txtPoints, Me.cboMark, Me.txtText, forSubmit)
     If Len(problems) > 0 Then
-        KitMsgBox Called() & " can't be " & IIf(forSubmit, "submitted", "saved") & " yet:" & vbCrLf & vbCrLf & _
+        KitMsgBox CalledFirst() & " can't be " & IIf(forSubmit, "submitted", "saved") & " yet:" & vbCrLf & vbCrLf & _
             ChrW(&H2022) & " " & Replace(problems, vbCrLf, vbCrLf & ChrW(&H2022) & " "), vbExclamation, MSG_TITLE
         GoToProblem Split(problems, vbCrLf)(0)
         Exit Function
@@ -812,22 +851,64 @@ Private Function SaveNow(ByVal forSubmit As Boolean) As Boolean
                 "Save yours over theirs? No keeps theirs; Undo changes in More then shows it.", _
                 vbYesNo + vbExclamation + vbDefaultButton2, MSG_TITLE) <> vbYes Then Exit Function
     End If
-    problem = SaveQuestion(m_id, m_baseId, CLng(Me.txtTopicKey), typeName, CLng(Me.cboDiff), CDbl(Me.txtPoints), Me.cboMark, _
+    problem = SaveQuestion(m_id, m_baseId, CLng(Me.cboTopic), typeName, CLng(Me.cboDiff), CDbl(Me.txtPoints), Me.cboMark, _
         Me.txtText, Me.txtRefAns, newId)
     If Len(problem) > 0 Then KitMsgBox problem, vbExclamation, MSG_TITLE: Exit Function
     LoadQuestion newId, False
     SaveNow = True
 End Function
 
-' Ctrl+S keeps the focus in the box being typed in, whose value isn't
-' updated yet: take what is typed.
-Private Sub CommitTyping()
-    Dim c As Control
-    On Error Resume Next                    ' no control has the focus
+' Ctrl+S, and leaving by the sidebar, keep the focus in the box being typed
+' in, whose value isn't updated yet: take what is typed. In a list box that
+' is the row whose text it is, since typing the start of a name fills in the
+' rest. False when it is no row of the list (the user was told, and the box
+' is back to its pick).
+Private Function CommitTyping() As Boolean
+    Dim c As Control, ct As Long, i As Long, t As String, typing As Boolean
+    CommitTyping = True
+    On Error Resume Next                    ' no control has the focus (2474), or not this one (2185)
     Set c = Me.ActiveControl
-    If c Is Nothing Then Exit Sub
-    If c.ControlType = acTextBox And Not c.Locked Then
-        If Nz(c.Text, "") <> Nz(c.Value, "") Then c.Value = IIf(Len(c.Text) = 0, Null, c.Text)
+    If Not c Is Nothing Then
+        ct = c.ControlType
+        If ct = acTextBox Or ct = acComboBox Then
+            Err.Clear
+            t = c.Text
+            typing = (Err.Number = 0)
+        End If
+    End If
+    On Error GoTo 0                         ' clears Err too: the shell reads it after CanLeave
+    If Not typing Then Exit Function
+    If c.Locked Then Exit Function
+    If ct = acTextBox Then
+        If StrComp(t, Nz(c.Value, ""), vbBinaryCompare) = 0 Then Exit Function      ' capitals count (Snapshot)
+        c.Value = IIf(Len(t) = 0, Null, t)
+    ElseIf Len(t) = 0 Then
+        If IsNull(c.Value) Then Exit Function
+        c.Value = Null
+    Else
+        For i = 0 To c.ListCount - 1
+            If StrComp(Nz(c.Column(1, i), ""), t, vbTextCompare) = 0 Then Exit For
+        Next
+        If i >= c.ListCount Then
+            CommitTyping = False
+            c.Undo
+            SayNotInList c.Name, t
+            Exit Function
+        End If
+        If Nz(c.Value, 0) = CLng(c.ItemData(i)) Then Exit Function
+        c.Value = CLng(c.ItemData(i))
+    End If
+    If c.Name = "txtPoints" Then ShowPoints ' a value set here fires no AfterUpdate
+    Changed
+End Function
+
+' Typed text that is no row of list box nm.
+Private Sub SayNotInList(ByVal nm As String, ByVal typed As String)
+    If nm = "cboTopic" Then
+        KitMsgBox "No topic in use is called """ & typed & """. Pick one from the list. The admin adds topics on the Topics page.", _
+            vbInformation, MSG_TITLE
+    Else
+        KitMsgBox """" & typed & """ isn't in the list. Pick one from it.", vbInformation, MSG_TITLE
     End If
 End Sub
 
@@ -835,7 +916,7 @@ End Sub
 Private Sub GoToProblem(ByVal line As String)
     On Error Resume Next                    ' a control that can't take the focus is left
     Select Case True
-        Case line Like "Topic*": Me.txtTopic.SetFocus
+        Case line Like "Topic*": Me.cboTopic.SetFocus
         Case line Like "Type*": Me.segType_b0.SetFocus
         Case line Like "Difficulty*": Me.cboDiff.SetFocus
         Case line Like "Points*": Me.txtPoints.SetFocus
@@ -873,14 +954,22 @@ Private Function Called() As String
     If m_key = 0 Then Called = "the new question" Else Called = QuestionRef(m_key, m_ver)
 End Function
 
-' The page's own fields as one string, to tell whether they changed.
+' Called() to start a sentence: "The new question can't be submitted yet".
+Private Function CalledFirst() As String
+    CalledFirst = Called()
+    CalledFirst = UCase$(Left$(CalledFirst, 1)) & Mid$(CalledFirst, 2)
+End Function
+
+' The page's own fields as one string, to tell whether they changed. Compared
+' exactly (vbBinaryCompare): <> takes "navy" and "Navy" as the same text, and
+' an edit of capitals only was then lost.
 Private Function Snapshot() As String
-    Snapshot = Nz(Me.txtTopicKey, "") & "|" & SegmentValue(Me, "segType") & "|" & Nz(Me.cboDiff, "") & "|" & _
+    Snapshot = Nz(Me.cboTopic, "") & "|" & SegmentValue(Me, "segType") & "|" & Nz(Me.cboDiff, "") & "|" & _
         Nz(Me.txtPoints, "") & "|" & Nz(Me.cboMark, "") & "|" & Nz(Me.txtText, "") & "|" & Nz(Me.txtRefAns, "")
 End Function
 
 Private Function IsDirty() As Boolean
-    IsDirty = m_workDirty Or (Snapshot() <> m_snap)
+    IsDirty = m_workDirty Or StrComp(Snapshot(), m_snap, vbBinaryCompare) <> 0
 End Function
 
 ' The subtitle: which question and version, where it stands, and whether
@@ -889,7 +978,7 @@ Private Sub ShowState()
     Dim s As String, stepCode As String, why As String, tip As String
     If m_key = 0 Then
         s = "New question, not saved yet."
-        If m_noRight Then s = s & " Only an SME can write one.": tip = QuestionWriteProblem(0)
+        If m_noRight Then s = s & " You can't write one now.": tip = QuestionWriteProblem(0)
     ElseIf m_baseId <> 0 Then
         s = QuestionRef(m_key, m_ver) & ", a new version of v" & m_ver - 1 & ", not saved yet. v" & m_ver - 1 & _
             " stays in use until this one is approved."
@@ -899,7 +988,7 @@ Private Sub ShowState()
             Case QS_REVIEW
                 stepCode = Nz(DLookup("RoleCode", "tblRoles", "RoleID=" & Nz(DLookup("CurrentStepRoleID", "tblQuestions", _
                     "QuestionID=" & m_id), 0)), "")
-                s = s & IIf(Len(stepCode) > 0, " Waiting on the " & stepCode & ".", "") & " It can't be changed while it is in review."
+                s = s & IIf(Len(stepCode) > 0, " Waiting on " & IIf(stepCode = "SME", "its topic's SMEs", "the " & stepCode) & ".", "") & " It can't be changed while it is in review."
             Case QS_APPROVED
                 s = s & " To change it, use More > Edit as new version."
             Case QS_RETIRED
@@ -912,7 +1001,7 @@ Private Sub ShowState()
         End Select
         If m_noRight Then
             tip = Trim$(QuestionWriteProblem(m_id) & " " & tip)   ' why they can't first, before a long reason
-            s = s & " Only an SME can change it."     ' the whole reason is in the tip
+            s = s & " Only its author or an SME on its topic can change it."     ' the whole reason is in the tip
         End If
     End If
     If Not m_readOnly And IsDirty() Then s = s & "  Unsaved changes."
@@ -924,7 +1013,7 @@ End Sub
 Private Sub ApplyReadOnly()
     Dim nm As Variant, ro As Boolean
     ro = m_readOnly
-    For Each nm In Array("txtTopic", "segType_val", "cboDiff", "txtPoints", "txtText", "txtRefAns")
+    For Each nm In Array("cboTopic", "segType_val", "cboDiff", "txtPoints", "txtText", "txtRefAns")
         Me.Controls(nm).Locked = ro
     Next
     Me.cboMark.Locked = ro Or WorkPartCount() > 0
@@ -933,9 +1022,10 @@ Private Sub ApplyReadOnly()
     For Each nm In Array("btnSave", "btnSubmit")
         SetEnabled Me.Controls(nm), Not ro Or m_noRight
     Next
-    For Each nm In Array("btnAddPart", "btnAddOption", "btnAddRef", "cboOptPart")
+    For Each nm In Array("btnAddPart", "btnAddRef")
         SetEnabled Me.Controls(nm), Not ro
     Next
+    ShowAddOption
     ShowRowState
 End Sub
 
@@ -1021,15 +1111,25 @@ Private Sub RefreshOptions(ByVal id As Long)
     ShowRowState
 End Sub
 
+' Add option and its part box: only a multiple choice question that can be
+' changed has options to add.
+Private Sub ShowAddOption()
+    Dim ok As Boolean
+    ok = Not m_readOnly And SegmentValue(Me, "segType") = "mc"
+    SetEnabled Me.btnAddOption, ok
+    SetEnabled Me.cboOptPart, ok
+End Sub
+
 ' The line over the options: what the submission rules still want of them.
 Private Sub ShowOptionsLine()
     Dim lines As Variant, ln As Variant, first As String, more As Long
+    ShowAddOption
     If SegmentValue(Me, "segType") <> "mc" Then
         ShowAlert Me, "alOptions", "Only multiple choice questions have answer options. Put a true/false or short answer " & _
             "question's answer on the Reference answer tab.", "info"
         Exit Sub
     End If
-    lines = Split(QuestionProblems(Me.txtTopicKey, QT_MC, Me.cboDiff, Me.txtPoints, Me.cboMark, Me.txtText, True), vbCrLf)
+    lines = Split(QuestionProblems(Me.cboTopic, QT_MC, Me.cboDiff, Me.txtPoints, Me.cboMark, Me.txtText, True), vbCrLf)
     For Each ln In lines
         If Left$(ln, 16) = "Answer options: " Then
             If Len(first) = 0 Then first = Mid$(ln, 17) Else more = more + 1

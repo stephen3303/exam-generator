@@ -17,7 +17,7 @@ Each page and dialog has its topic; a key with a dot is a dialog or a part of it
 The Exam Generator keeps an approved question bank and builds inspection exams from it. Each page in the sidebar is one part of that work.
 
 # Signing in
-Your Windows sign-in finds you in the shared Personnel file, so most days you don't sign in at all. The sidebar shows only the pages your Exam Generator roles use: **My reviews** for SMEs, **Approvals** for the Department Head, XO and Senior Member, and the **Admin** pages for the admin. If you have no role yet, the app says so and names the admin to ask.
+Your Windows sign-in finds you in the shared Personnel file, so most days you don't sign in at all. The sidebar shows only the pages your Exam Generator roles use: **My reviews** for SMEs, **Approvals** for SMEs, the Department Head, XO and Senior Member, and the **Admin** pages for the admin. If you have no role yet, the app says so and names the admin to ask.
 
 # Getting help
 Click **Help** in the sidebar, or press **F1**, to open help for the page you are on. Choose any other topic from the list on the left, or type in the search box to find the topics that mention a word. Press **Enter** in the search box to open the first match.
@@ -26,7 +26,7 @@ Click **Help** in the sidebar, or press **F1**, to open help for the page you ar
 Press **Ctrl+K** and start typing the name of a page. Press **Enter** to go to the first match, or use the **Up** and **Down** arrows to choose another. **Esc** closes it.
 
 # Other things in the sidebar
-- **My settings** holds your notice switches, your colors (**Appearance**) and **Sign out**.
+- **My settings** holds your notice switches, your colors (**Appearance**), **Sign out**, **Change my password** and **Data files**.
 - The **arrow** at the top folds the sidebar to icons, to give the page more room. Click it again to open it. Point at an icon to see its name.
 
 === dash | Dashboard
@@ -36,7 +36,7 @@ What waits on you, and the topics short of approved questions, on one page.
 - **Reviews open**: the exam topics you're an SME of that nobody has signed off yet.
 - **Approvals waiting**: the questions and exams at your step in the chain. Only what you may approve is counted: not questions you wrote or changed, and not exams where you signed off a topic.
 - **Sent back to you**: your questions an approver returned, to fix and resubmit.
-- **Topics short**: the active topics with fewer approved questions than their templates need under the overlap rule. The alert under the tiles names them.
+- **Topics short**: the active topics with fewer approved questions than their templates need under the overlap rule. The alert under the tiles names them. While something is still to set up, it tells the admin that instead, and on which page: the people who approve, topics with an SME, a template, and the Reference library.
 
 # Waiting on you
 Everything above in one list, the longest waiting first. Click a row and **Open**, or double-click it, to go there: a review opens on **My reviews**, a question or exam on **Approvals**, and a question sent back in the editor.
@@ -58,8 +58,9 @@ Each exam topic you review. When the department head generates an exam, every SM
 Pick a review to see it on the right: the exam it is on, the questions drawn for the topic, and the picked question in full under them, with its parts, answer options and references. A question marked **Given lately** was on one of the exams generated before this one (as many as the admin set for the overlap rule); one marked **Swapped** was put in by an SME, and **Swapped, given lately** is both. One marked **Replaced** is no longer the approved version in use: a newer version was approved, or the question was retired, after the exam was drawn. Swap it before you sign off: **Sign off** refuses while the topic has one, and **Swap** lists the newer version when there is one, so you can put it in its place. If a question is replaced after the topic was signed off, the topic comes back to its SMEs when the exam's last topic is signed off, so the exam never reaches the DH with an old version.
 
 # Swapping and signing off
-- **Swap** puts another approved question of the topic in place of the picked one. Double-click a question, or right-click it and pick **Swap**, to do the same. See **Swapping a question**.
+- **Swap** puts another approved question of the topic in place of the picked one. Double-click a question, or right-click it and pick **Swap**, to do the same. See **Swapping a question**. Right-click a question for **Show in the question bank** too.
 - **Sign off** says the questions are right. The topic is then complete: its questions are settled for this exam, your review moves to **Done** and the other SMEs' reviews of it close. The app asks first, because it can't be undone.
+- Right-click a topic in the list to sign it off from there.
 - When the exam's last topic is signed off, the exam goes to the **DH** for approval.
 
 # Sent back
@@ -73,11 +74,11 @@ Who may swap and sign off is checked again when you click: you must still be an 
 The note under it says whether the overlap rule allows it. At most the admin's share (30% unless changed) of a topic's questions may have been on the exams generated before this one; a swap that would take the topic over that is refused, so pick a question that wasn't given lately, or swap out one that was. A topic already over the limit (the DH agreed to repeats when the exam was generated) can swap one question given lately for another, but can't take in more. The exams generated after this one count it in their own window, so a question one of them holds can't come in when that would take that exam's topic over the rule. **Swap** puts the picked question on the exam. The exam's history records who swapped which question for which; **History** on the **Exams** page shows it.
 
 === approvals | Approvals
-The questions waiting for your approval. Each approver has their own queue: a submitted question goes to the **DH**, then the **XO**, then the **SM**, and shows here while it waits at a step whose role you hold. The longest waiting is at the top. The **Exams** tab does the same for exams; see **Approving an exam**.
+The questions waiting for your approval. Each approver has their own queue: a submitted question goes to the **DH**, then the **XO**, then the **SM**, and shows here while it waits at a step whose role you hold. A question submitted by someone who isn't an SME on its topic goes first to that topic's **SMEs** for review, and shows here for each SME on the topic; once one approves it, it goes to the DH. If the topic has no SME who can review it yet, it goes straight to the DH. If a question is waiting on its topic's SMEs and none of them can review it any more (taken off the topic, or their role or access turned off), the app moves it on to the DH, and its History shows a **Moved on** row. The longest waiting is at the top. The **Exams** tab does the same for exams; see **Approving an exam**.
 
 # Checking a question
 Pick a row to see it on the right:
-- The steps across the top show where it is: **SME** (written and submitted), **DH**, **XO**, **SM**. The ticked steps have approved it.
+- The steps across the top show where it is: **SME** (written and submitted, or reviewed by its topic's SMEs), **DH**, **XO**, **SM**. The ticked steps have approved it, the filled circle is the step it waits at, and the rings are the steps still to come.
 - Who wrote it, and who submitted it and when.
 - The whole question as submitted: its text, points and portion marking, each part, the answer options with the correct one marked, the reference answers and the references it cites.
 - **History** shows every version and who acted on it, with any reasons given.
@@ -88,12 +89,12 @@ Pick a row to see it on the right:
 - **Reject** sends it back to its author with your reason, which is required. See **Rejecting a question**.
 - Right-click a row for the same actions, and to show it in the question bank.
 
-You can't approve or reject a question you wrote or changed: another holder of the same role has to. One person may hold the DH, XO and SM roles and approve every step. Who may approve is checked again when you click, so a role taken away since you signed in counts at once. If someone else acted on the question first, the app says so and the list shows where it stands now.
+You can't approve or reject a question you wrote or changed: another holder of the same role has to (at the SME step, another SME on its topic). One person may hold the DH, XO and SM roles and approve every step. Who may approve is checked again when you click, so a role taken away since you signed in counts at once. If someone else acted on the question first, the app says so and the list shows where it stands now.
 
 === approvals.reject | Rejecting a question
-**Reject** opens a window that shows who the question goes back to and asks for the reason. The reason is required: say what to change.
+**Reject** opens a window that shows who the question goes back to and asks for the reason. The reason is required: say what to change. **Cancel**, or **Esc** from any box, closes it without rejecting.
 
-The question becomes **Rejected** and leaves every approver's queue. Its author sees the reason in the question editor and in the question's **History**. The author, or any SME on its topic, changes it and submits it again, and it starts again at the **DH**. A rejected new version can't be started again from the approved version; change the rejected one instead.
+The question becomes **Rejected** and leaves every approver's queue. Its author sees the reason in the question editor and in the question's **History**. The author, or any SME on its topic, changes it and submits it again, and it starts the chain again: at its topic's SMEs unless the person submitting is one, otherwise at the **DH**. A rejected new version can't be started again from the approved version; change the rejected one instead.
 
 === approvals.exams | Approving an exam
 When the SMEs have signed off every topic of an exam, it goes to the **DH**, then the **XO**, then the **SM**, like a question. It shows on the **Exams** tab while it waits at a step whose role you hold.
@@ -103,7 +104,8 @@ Pick a row to see it on the right: where it is in the chain, who it is for, who 
 
 # Approve or send back
 - **Approve** sends it to the next step. The **SM**'s approval is final: the app asks first, then stamps the exam's overall marking (its highest portion marking) and makes its Word document. If Word can't make it, the exam stays approved, and **Download a copy** on the **Exams** page makes it later.
-- **Reject** opens a window: pick one topic or **(Every topic)**, check who gets it back, and give the reason, which is required. Those topics lose their sign-off and their SMEs get new reviews under **My reviews**. The exam's version goes up by one (E12 v2), and once every topic is signed off again it starts again at the **DH**. A topic with no active SME can't be sent back until the admin adds one; the window names it and keeps **Send back** greyed out.
+- **Reject** opens a window: pick one topic or **(Every topic)**, check who gets it back, and give the reason, which is required. Those topics lose their sign-off and their SMEs get new reviews under **My reviews**. The exam's version goes up by one (E12 v2), and once every topic is signed off again it starts again at the **DH**. A topic with no active SME can't be sent back until the admin adds one; the window names it and keeps **Send back** greyed out. **Cancel**, or **Esc**, closes the window without sending anything back.
+- Right-click a row for the same actions, its **History**, and **Show on the Exams page**.
 
 You can't approve or send back an exam if you signed off one of its topics: another holder of the same role has to, so it doesn't show on your list. The DH who generated it may approve it, since its questions were drawn at random and checked by the SMEs.
 
@@ -111,7 +113,7 @@ You can't approve or send back an exam if you signed off one of its topics: anot
 Every exam and where it stands, the newest first. The department head starts a new exam here with **New exam**; see **Generating an exam**.
 
 # Finding an exam
-- The chips keep one status: **SME review** (its topics are being checked), **In review** (waiting on an approver; **Waits on** says who), **Rejected** (sent back to its SMEs) and **Approved**.
+- The chips keep one status: **SME review** (its topics are being checked), **In review** (waiting on an approver; **Step** says who), **Rejected** (sent back to its SMEs) and **Approved**.
 - Type in the **search box** to find an exam by who it is for, its template or its number (E12). Use the funnels on the column captions to narrow the list, and click a caption to sort by it.
 
 # The exam on the right
@@ -147,7 +149,7 @@ At most the admin's share (30% unless changed) of each topic's questions may hav
 **Generate** can't be used while a topic is **No SME** or **Short**.
 
 === questions | Question bank
-Every question in the bank, and the references they cite. Everyone can look; SMEs write and change questions.
+Every question in the bank, and the references they cite. Everyone can look, and anyone can write a question in any topic.
 
 # Finding a question
 - Type in the **search box** to find questions by their words, their topic or their number (Q12).
@@ -158,28 +160,33 @@ Every question in the bank, and the references they cite. Everyone can look; SME
 # The question on the right
 Pick a row to see the question: its status and who last acted on it, its text, topic, type, difficulty, points, portion marking, parts and references. **History** shows every version and who wrote, changed, submitted, approved or rejected it.
 
-# Writing and changing questions (SMEs)
-- SMEs write questions in the topics the admin made them an SME of (the **Topics** page). A question can be changed by its author or by any SME on its topic; anyone else opens it read-only.
+# Writing and changing questions
+- Anyone can write a question in any active topic. Its topic's SMEs (set on the **Topics** page) review it before the DH, unless you are one of them, or the topic has no SME who can review it yet.
+- After it is written, only its author or an SME on its topic can change it. Anyone else opens it read-only.
 - **New question** opens the editor on a blank question.
-- **Edit**, or a double-click on the row, opens the question. A draft or a rejected question can be changed; one in review, approved or retired opens read-only.
+- **Edit** (**Open** when you can't change it), or a double-click on the row, opens the question. A draft or a rejected question can be changed; one in review, approved or retired opens read-only.
 - To change an approved question, use **More** > **Edit as new version**. The new version goes through the whole approval again.
 - **More** > **Delete draft** deletes a draft that was never submitted and is on no exam.
+- **More** > **Copy question text** puts the question's text on the clipboard. Right-click a row for the same choices.
 
 # Statuses
 - **Draft**: being written. Only drafts and rejected questions can be changed.
-- **In Review**: submitted, waiting on the DH, then the XO, then the senior member.
+- **In Review**: submitted, waiting on its topic's SMEs (when its writer isn't one), then the DH, the XO and the senior member.
 - **Approved**: can be drawn for exams.
 - **Rejected**: sent back with the approver's reason (shown in the editor and in History). Change it and submit it again.
 - **Retired**: replaced by a newer version once that version was approved. It is kept for the record and never drawn.
 
 # References
-The **References** tab lists the documents questions cite, with how many current questions cite each. SMEs and the admin can:
-- Correct a reference's title, number or revision and click **Save**. Every question citing it shows the change, so a different document should be a new reference instead.
-- Click **New reference** to add one to the list.
-- Use **More** to turn a reference off (it can't be cited again; questions citing it keep it), or to delete one that no question cites.
-- Click **Show in the question list** to see only the questions citing it. **Show all questions** goes back to all of them.
+The **References** tab shows the shared Reference library, the one list of publications every app cites, with how many current questions cite each. Exam Generator has no list of its own.
+- **New reference** adds a publication to the library. Anyone signed in can. If the library already has it, that one is used.
+- **Open document** opens the file or web address the library has for it.
+- **Open the Reference library** (also **Reference library** in the sidebar) opens the library itself. Library editors and Personnel admins change or retire a publication there, and every question citing it shows the change.
+- A retired publication (superseded or cancelled) can't be cited again. Questions citing it keep it, and it stays on this tab with its status.
+- **Not in library** marks a reference from before the shared library. One that had been turned off moves there, as retired, the next time a Library editor or Personnel admin signs in. One whose number another publication has too waits for the admin: **More** > **Put it in the library** adds it under its right number, or picks the publication it is.
+- **Show in the question list** shows only the questions citing it. **Show all questions** goes back to all of them.
+If the tab says the shared library is not connected, it lists the references as they were last read. Open **Reference library** in the sidebar: it says what is wrong, and a Personnel admin can set the library up there.
 
-Each addition, correction, turn off or on and deletion is kept in the audit record with who made it and when; a correction keeps the old title, number and revision too.
+The library keeps its own history of each publication, with who changed it and when. The audit record here shows when a reference was first cited, or matched to the library and how it read before.
 
 === questions.history | A question's history
 Every version of one question, newest first: who wrote, changed, submitted, approved, rejected and retired it, when, at which approval step, and any comments. The rows are never changed or deleted. A draft that was deleted no longer shows here, but its rows stay in the audit record.
@@ -204,11 +211,11 @@ Commas, quotes, line breaks, numbers like 0800 and text starting with = come bac
 # Importing
 **Export** > **Import questions** asks for the workbook, then checks every row before anything is saved.
 - If any row has a problem, nothing is imported. The message lists the problems with their sheet and row, and offers to copy the full list. Fix them in the file and import it again.
-- Otherwise it says how many questions it will import and into which topics, which references are already in the bank and which are new, and which questions it skips. Click **OK** to import them all, or **Cancel**.
+- Otherwise it says how many questions it will import and into which topics, which references are already in the Reference library and which are new, and which questions it skips. Click **OK** to import them all, or **Cancel**.
 - Each question comes in as a new **Draft** in its topic, with you as its author, and goes through the SMEs and the approval chain like any other. It can't be drawn for an exam until it is approved.
 - A question already in its topic, with the same text, parts and options (ignoring spaces and capitals), is skipped, and so is a second copy in the same file.
-- A topic turned off, or a reference turned off in the bank, takes no new questions. A question in one is a problem unless it would be skipped anyway.
-- A reference with the same title and number as one in the bank is that one; any other is added to the shared list.
+- A topic turned off, or a reference retired in the Reference library, takes no new questions. A question in one is a problem unless it would be skipped anyway.
+- A reference that is already in the shared Reference library (the same number, however it is typed) is that one, with the library's title and revision; any other is added to the library. Two new references with one number and different titles are a problem: the library keeps one publication for a number.
 - The **Question ID** numbers in the file only link its sheets; the bank gives each imported question its own number.
 - Each imported question, each new reference and the import itself are kept in the audit record.
 
@@ -216,7 +223,7 @@ Commas, quotes, line breaks, numbers like 0800 and text starting with = come bac
 Write a question with its parts, portion markings, answer options and references. Nothing reaches the bank until you click **Save**, so no one else sees a half-written question.
 
 # The question's own fields
-- **Topic**: type part of its name and pick it from the list. The list shows the topics you are an SME of.
+- **Topic**: click the arrow and pick it from the list, or type the start of its name. The list shows every active topic, including one the admin has just added.
 - **Type**: multiple choice, true/false or short answer. Only multiple choice questions have answer options.
 - **Difficulty** and **Points**. Points go in whole or half points, from 0.5 to 100.
 - **Portion marking**: the question's classification marking. Once a question has parts, it is set from them: the highest part's marking.
@@ -225,15 +232,16 @@ Write a question with its parts, portion markings, answer options and references
 - **Question**: the text as it will print. Extra spaces and blank lines are tidied when you save.
 - **Parts**: a question with parts (A, B...) needs at least two. Each part has its own text, points, portion marking and reference answer, and the parts' points must add up to the question's. Parts are lettered by their order; the arrows move a part.
 - **Answer options**: the choices of a multiple choice question, lettered A, B... in their order. With parts, each part has its own options: pick the part in the box beside the buttons before you click **Add option**. Select an option and click **Mark correct**; each question or part has one correct option.
-- **References**: the documents the answer comes from, with the paragraph. **Cite a reference** picks one from the shared list or adds a new one.
+- **References**: the documents the answer comes from, with the paragraph. **Cite a reference** picks one from the shared Reference library, or adds one it doesn't have. **Change paragraph** (or a double-click) changes the paragraph cited, and **Remove** stops citing it.
 - **Reference answer**: the answer key for the command. It is never printed on the exam.
 - **History**: every version's audit rows.
 
 # Saving and submitting
 - **Save** (Ctrl+S) checks the question and keeps it as a draft. If something is missing, it says what and takes you to it.
-- **Submit for approval** saves it, checks that it has references and, for multiple choice, at least two options with one correct in each group, then sends it to the department head. You can't change it while it is in review.
+- **Submit for approval** saves it, checks that it has references and, for multiple choice, at least two options with one correct in each group, then sends it on: to its topic's SMEs first unless you're one of them (or it has none who can review it), then the department head. You can't change it while it is in review.
 - If someone else saved the question while you had it open, Save says who and asks before saving over their changes.
 - Leaving with unsaved changes asks whether to save them.
+- If you may not change the question, it opens read-only: the line under the title says so, and **Save** and **Submit for approval** say why when you click them.
 
 # Versions
 An approved question is changed by starting a new version (**More** > **Edit as new version**). The approved version stays in use, and can still be drawn for exams, while the new version is written and goes through approval. When the new version gets its final approval it takes over and the old one is retired. A question can have only one new version open at a time. Deleting the new version's draft before it is submitted leaves the approved version as it was.
@@ -254,11 +262,73 @@ A part (A, B...) of a multipart question.
 Click **OK** to keep the part in the question. It is saved to the bank with the question, when you click **Save** in the editor.
 
 === qedit.reference | Citing a reference
-- **Cite one already listed**: type part of its title or number and pick it from the list. Only references turned on are listed.
-- **Add a new reference**: give its title, number and revision as the document shows them. OK adds it to the shared list at once, so other SMEs can cite it too, even if you don't save the question.
+- **Reference**: type part of its title or number and pick it from the list. The list is the shared Reference library's active publications.
+- **Add to the library**: when it isn't listed, add the publication to the library. Every app can cite it at once, even if you don't save the question.
 - **Paragraph**: where in the reference the answer is, such as 3.2.1 or Table 4. It is optional.
 
 To cite a different reference, remove the citation and cite the other one.
+
+=== reflib | Reference library
+One shared Reference library holds the instructions, manuals and notices that
+every app cites, in Access and on the web. Add a publication once and every app
+can cite it.
+
+# Find a reference
+- Type part of its short title, title, publisher, change or notes in the search box.
+- The columns are in the library's order: Short title, Title, Publisher, Classification, Edition, Change, Revised.
+- **Show retired** adds superseded and cancelled references. Citations to them still work.
+- **Document** says whether a file or web address is linked. **Open** shows it.
+- **Fingerprint** shows the first 8 characters of the linked file's fingerprint. Select a reference to see all of it, or why there is none.
+
+# Add a reference
+Anyone signed in can add one with **Add reference**. If the library already has
+the same publication (the same short title, however it is typed, whatever its
+edition or change), that one is used instead of adding it twice.
+
+# Fingerprints
+A fingerprint (SHA-256) is worked out from everything in a file, so the same file always has the same one, whatever it is called or wherever it is kept.
+- When you open this page, the library makes the fingerprint of every linked file that has none. The line under the list shows how many are left. You can keep working; if you close the page, it goes on the next time.
+- **None** means the file couldn't be read: it isn't at its link, this PC can't reach the drive, you have no right to it, it is locked, it is empty, or it is larger than 2 GB. Select the reference to see which. Each time the page opens it tries again. A drive that doesn't answer is tried again after 15 minutes; the page can stop responding for some seconds while Windows waits for it.
+- **Web link** has no fingerprint. Only a file on a drive or share gets one.
+- Opening the page never replaces a fingerprint that is already there.
+- **Changed** means the file at the link isn't the one with the fingerprint that was kept. A Library editor opens the reference and chooses **Save**, then says whether to use the file as it is now, or links the right file.
+
+# Import and export
+- **Export** saves the whole library as an Excel workbook or CSV file, in these columns: Short Title (Publication Number), Title, Publisher, Classification, Current Edition, Current Change, Date of current Revision, then Document, Document SHA-256 (the fingerprint), Notes, Status and Superseded by. The web's Reference library page uses the same layout.
+- **Import** (Library editors) reads a sheet in that layout. It checks every row first and says what it would add and change. A row whose short title is already in the library updates that record; a blank cell keeps what the library has.
+- **Document SHA-256** can be left out or blank. Import keeps it where the library has no fingerprint for that file, then this page compares it with the file. It never replaces a fingerprint the library has: Import says when the two differ.
+- If any row has a problem, nothing is imported: fix the rows it names and import again.
+
+# Change or retire a reference
+Only Library editors and Personnel admins can. Double-click a reference, or pick
+it and choose **Change**. A Personnel admin chooses the editors with **Library
+editors**.
+
+=== reflib.reference | Add or change a reference
+- **Short title (publication number)** is the publication without its edition letter, such as OPNAVINST 3120.32. Leave it blank for a document without one; then its title tells it apart.
+- **Publisher** is who issues it, such as OPNAV.
+- **Classification** is the document's classification marking. A REL TO marking can be typed, such as SECRET//REL TO USA, FVEY.
+- **Current edition** (such as D) and **Current change** (such as CH-1) are kept on this one record. When a new edition or change comes out, change them here rather than adding another reference: everything that cites it stays current.
+- A citation prints the short title with its edition: OPNAVINST 3120.32 with edition D prints OPNAVINST 3120.32D.
+- **Date of current revision** is the date of the edition or change it is at.
+- **Document** is a file on the shared drive (\\server\share\... or S:\...) or a web address. **Browse** opens the Windows file picker. Choose the copy on the shared drive, so everyone can open it.
+- A PDF opens at the page a citation names. Other documents open in their usual program. Programs and scripts are never opened from the library.
+- If the file at the link has changed since its fingerprint was made, **Save** asks whether to use the file as it is now. **Yes** makes a new fingerprint. **No** keeps the old one and marks the reference **Changed**.
+
+# Retire a reference
+Set **Status** to superseded (and choose what replaced it in **Superseded by**)
+or cancelled. References are never deleted: citations to them keep working.
+**History** shows who added and changed it, and from which PC.
+
+# Someone changed it first
+If someone else saved a change after you opened the reference, Save says so.
+Close it, open it again to see their change, then make yours again.
+
+=== reflib.editors | Library editors
+Library editors change, retire and supersede references in every app, Access
+and web. Personnel admins always can, so they aren't listed.
+- Type a name, pick the person, and choose **Add**.
+- Pick an editor in the list and choose **Remove** to take the right away.
 
 === stats | Statistics
 How many questions each topic gave on approved exams over a period, and how much of each topic came from one reference. The figures are per topic, and per reference within a topic.
@@ -276,7 +346,7 @@ A topic where one reference gives 80% or more of the questions given (with 5 que
 **Print** and **Export** take the topics table.
 
 === topics | Admin: Topics
-Topics are the subjects questions are written in. Each has a number of questions it starts with on a template, and the SMEs who review its questions and exams.
+Topics are the subjects questions are written in. Each has a number of questions it starts with on a template, and the SMEs who review its questions and exams. Anyone can write a question in a topic as soon as it is added; until it has an SME, its questions go straight to the DH.
 
 # The list
 Each row shows the topic, its SMEs, how many **approved** questions it has, and its status:
@@ -328,7 +398,7 @@ Type part of a name in the box, pick the person and click **Add person**. Only p
 Click a person in the list, then flip their switches on the right. Each switch saves as soon as you flip it.
 - **Can use the Exam Generator**: off stops them signing in to this app.
 - **Exam Generator admin**: the Admin pages.
-- **Subject matter expert (SME)**: writes questions and reviews the topics they are an SME of (set on the **Topics** page).
+- **Subject matter expert (SME)**: reviews the questions others write in the topics they are an SME of, and those topics on exams (set on the **Topics** page). Anyone can write questions.
 - **Department head**, **Executive officer** and **Senior member**: approve questions and exams at their step.
 
 Nobody can turn off their own access or their own admin, and the app always keeps one admin. Taking SME away from someone who is an SME of topics takes them off those topics too, once you agree.
@@ -373,7 +443,7 @@ Each new copy of the app brings its own wording for the topics, but only for top
 The audit trail and the error log, for the admin. Both tabs share the search box and the dates, which start at the last 30 days.
 
 # Audit trail
-Every change the app records, newest first: who authored, edited, submitted, approved or sent back a question; who generated, swapped, signed off, approved, sent back or downloaded an exam; who added or changed a reference; and who gave or took a role, turned admin or access on or off, added or removed a topic's SMEs, or changed a classification level; and who exported or imported the question bank. **As** is the role the step was taken as. A draft question that was deleted shows as "Question" and its number, marked deleted; its Deleted entry names its key. Nobody can change or delete the audit trail from the app.
+Every change the app records, newest first: who authored, edited, submitted, approved or sent back a question; who generated, swapped, signed off, approved, sent back or downloaded an exam; which references were cited for the first time or matched to the shared Reference library (**Linked**), and, from before the library, who changed one; the library keeps its own history of each publication; and who gave or took a role, turned admin or access on or off, added or removed a topic's SMEs, or changed a classification level; and who exported or imported the question bank. **As** is the role the step was taken as. A draft question that was deleted shows as "Question" and its number, marked deleted; its Deleted entry names its key. Nobody can change or delete the audit trail from the app.
 
 # Errors
 Every error anyone's copy of the app has hit, newest first, with the page, the procedure and the error. Click an entry to see all of it: the call trail, the form and control, and the computer and build. **Copy** puts the whole entry on the clipboard, to paste into an email to whoever maintains the app.
@@ -389,7 +459,7 @@ Every error anyone's copy of the app has hit, newest first, with the page, the p
 **Export** saves the list you see as an Excel or CSV file.
 
 === settings | My settings
-Your notices, your colors and signing out. Each switch saves as soon as you click it, and changes only your own settings.
+Your notices, your colors, signing out and your password. **Sign out** names who is signed in and their sign-in name, which you need to sign back in on the sign-in screen. Each switch saves as soon as you click it, and changes only your own settings.
 
 # Notices
 - **Dashboard list**: the reviews, approvals and questions sent back that wait on you, on the Dashboard. On for everyone to start.
@@ -407,10 +477,38 @@ Click **Sign out** to let someone else sign in on this copy without closing it. 
 - If you sign in with Windows and have no app password yet, Sign out asks you to choose one first, so only you can sign back in as you. If someone else is signed in on your Windows account and you have no app password, Sign out is refused until you or a Personnel admin sets one.
 - Someone signing in on a computer that isn't theirs should leave **Use my Windows sign-in next time** unticked, or this Windows account will sign them in from then on.
 
+# Change my password
+Click **Change my password**, beside **Sign out**, to change the app password you sign in with after Sign out. It asks for your current one first, if you have one, then the new one twice. Passwords need 8 or more characters.
+
+# Data files
+Click **Data files** to see which shared database files this copy uses. A Personnel admin can point it at another one there. See **Data files** in this help.
+
+=== settings.files | Data files
+The shared database files this copy of Exam Generator is linked to. Open it with **Data files** on **My settings**. Each card names a file, shows its full path (select it to copy it) and says whether it opens now. **Check again** looks once more.
+
+# The files
+- **Exam Generator data file**: the questions, exams, approvals, roles, settings and this help.
+- **Personnel file**: the people who can sign in, shared with the other apps.
+- **Reference library**: the publications questions cite, shared with the other apps.
+
+# Change a file
+Only a Personnel admin can do this. To do it on someone else's computer, you need an app password and a role in the data file that copy uses now: click **Sign out** on **My settings** there and sign in as yourself. If no admin has both, that computer needs a fresh copy of Exam Generator. Click **Change** on the file's card and pick the file. The app checks it first, then says what will change and asks. After **Yes** it starts again on that file and comes back to this page.
+- Only this copy uses the new file, on this computer. Other people's copies keep their links.
+- A data file brings along the Personnel file and Reference library that go with it: the ones this copy last used it with, or else the Personnel file in the **Personnel** folder beside the data file's own folder, and the library beside that. The question before the change names them. When there is no Personnel file with it, the question warns you. When the one this copy used it with can't be opened, you can't go on until it is back.
+- A Reference library should be the same for everyone who uses the data file, because each copy matches the data file's references to its own library as it starts. Change it on every copy, and open them all again. A new copy, or one that can't reach its library as it starts, uses the library beside the Personnel file, so keep the library there.
+- You need a role in the data file you pick. If the app can't open with it, it goes back to the files it used before. If those can't be reached either, it closes and tries again when you open it.
+
+# When a file is refused
+The app says why, and nothing changes: the file is another app's, it can only be read from this computer, it was made for a newer version of Exam Generator, or the web edition has taken it over. A data file from an older version is allowed. The app then backs it up and updates it, and older copies of Exam Generator can't open it any more.
+
+# When a file has moved
+If the data file or the Personnel file isn't where it was, Exam Generator asks whoever opens it to find it. No admin is needed for that. To move the data file for everyone, close Exam Generator on every computer, move the file (don't leave a copy behind), and let each copy ask for it at its next start. If a copy of the old file is left where it was, people keep working in that one without a warning: **Data files** shows which one they have.
+
 === directory | Personnel
 One shared Personnel file holds everyone who can use the Navy apps built on
 this kit. Your Windows sign-in finds you in it, so most days you don't sign in
-at all. Only Personnel admins can open this page.
+at all. Only Personnel admins can open this page. In Exam Generator, click
+**Personnel** on **Admin: People and routing**.
 
 # Find someone
 - Type part of a name, rank, sign-in name or Windows account in the search box.
@@ -439,7 +537,7 @@ Double-click them, or pick them and choose **Edit**.
 
 # Passwords
 An app password is only needed on the sign-in screen, after Sign out or on a computer where their Windows account isn't saved.
-- To reset a forgotten password, choose **Reset password**. It makes a one-time password, shows it once and puts it on the clipboard. Give it to them in person.
+- To reset a forgotten password, choose **Reset password**. Their current app password stops working. It makes a one-time password and shows it once; it is on the clipboard until you close that message. Give it to them in person.
 - You can also type a password twice and Save. Either way it is one-time: the first time they sign in with it, they must choose their own, so you never know their password.
 - To change your own password, choose **Change my password** on **My settings**, not this form.
 - Passwords need 8 or more characters, and capitals count.
